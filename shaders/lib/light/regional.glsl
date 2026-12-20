@@ -17,8 +17,17 @@ layout(std430,binding=9) buffer BrickIndex {
     uint changes[16384];
     uvec2 activeBricks[sectionCount];
     uint lampTags[262144];
+    uvec2 spriteRect[65536];
+    uint faceRefs[6*1048576];
     uint regional[];
 };
+// The same unmodified atlas rectangle can be shared by many blocks.
+// A reference also carries that face's tint and its tangent frame.
+int faceSlot(ivec3 c,vec3 n){
+    vec3 a=abs(n);
+    int axis=a.y>max(a.x,a.z)?1:a.x>a.z?0:2;
+    return c.x+128*(c.z+128*c.y)+1048576*(axis*2+int(n[axis]>0.));
+}
 LampBrick loadLampBrick(int k){return LampBrick(regional[3*k],regional[3*k+1],regional[3*k+2]);}
 ivec3 sectionOrigin(){return (cameraPositionInt>>4)-sections/2;}
 int sectionIndex(ivec3 s){return s.x+sections.x*(s.z+sections.z*s.y);}

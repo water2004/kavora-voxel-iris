@@ -5,6 +5,8 @@ uniform sampler2D gtexture;
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
 in vec4 at_midBlock;
+in vec4 at_tangent;
+#include "/lib/light/capture.glsl"
 in vec2 mc_midTexCoord;
 in vec4 mc_Entity;
 layout(r32ui) uniform uimage3D sceneOut,shapeOut;
@@ -25,6 +27,12 @@ void main(){
     ivec3 size=imageSize(sceneOut);
     ivec3 cell=ivec3(floor(cellSpace(center)));
     if(resident(cell,size)) {
+        // Publish once from the low UV corner. A water face must not
+        // replace the cutout carried by a waterlogged plant.
+        if(material!=14 && all(lessThan(tex,mc_midTexCoord))){
+            mat3 basis=mat3(shadowModelViewInverse)*gl_NormalMatrix;
+            recordFace(cell,basis*gl_Normal,basis*at_tangent.xyz,at_tangent.w,mc_midTexCoord,2.*(mc_midTexCoord-tex),vertexColor.rgb);
+        }
         vec3 c=textureLod(gtexture,mc_midTexCoord,2.).rgb*vertexColor.rgb;
         // The shadow stream supplies actual model endpoints, including modded
         // meshes. Keep the occupied coordinates on each axis and an estimate

@@ -27,7 +27,7 @@ bool resident(ivec3 p,ivec3 size) { return all(lessThan(uvec3(p),uvec3(size))); 
 // An explicit presence bit distinguishes a default block from an unobserved cell.
 uint encodeCell(int id,float level,vec3 tint) {
     uvec3 rgb=uvec3(round(clamp(tint,0.,1.)*63.));
-    return (uint(round(level))<<28u)|(1u<<27u)|(uint(max(0,id)&255u)<<18u)|(rgb.r<<12u)|(rgb.g<<6u)|rgb.b;
+    return (uint(round(level))<<28u)|(1u<<27u)|(uint(id!=14)<<26u)|(uint(max(0,id)&255u)<<18u)|(rgb.r<<12u)|(rgb.g<<6u)|rgb.b;
 }
 int cellId(uint v) {return int((v>>18u)&255u);}
 float cellGlow(uint v) { return float(v>>28u)/15.; }

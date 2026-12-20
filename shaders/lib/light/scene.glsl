@@ -39,14 +39,18 @@ float skyAccess(uvec2 v){
     return float(max(0,findMSB(v.y>>27u)))*.25;
 #endif
 }
-bool shapeHit(uvec2 v,vec3 o,vec3 inv,float enter,float leave,out vec3 n){
+bool shapeHit(uvec2 v,vec3 o,vec3 inv,float enter,float leave,out vec3 n,out float t){
     uvec3 m=modelAxes(v);
     vec3 a=(vec3(findLSB(m))*.125-o)*inv;
     vec3 b=(vec3(findMSB(m))*.125-o)*inv;
     vec3 low=min(a,b),high=max(a,b);
-    float t=max(low.x,max(low.y,low.z));
+    t=max(low.x,max(low.y,low.z));
     n=-sign(inv)*vec3(equal(low,vec3(t)));
     return min(leave,min(high.x,min(high.y,high.z)))>max(enter,t);
+}
+bool shapeHit(uvec2 v,vec3 o,vec3 inv,float enter,float leave,out vec3 n){
+    float t;
+    return shapeHit(v,o,inv,enter,leave,n,t);
 }
 float probeOpening(uvec2 v,int face){
     if(worldKind(v)!=KV_PARTIAL) return 1.;
