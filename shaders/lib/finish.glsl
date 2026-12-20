@@ -119,7 +119,7 @@ DryMaterial finishAt(int id,inout vec3 albedo,vec4 s,vec3 n,float openness,out f
     DryMaterial m=dryMaterial(id,albedo);
     if(hasSpec(s)){
         uint code=uint(round(s.g*255.));
-        m.f0=code>=230u?metalF0(code,albedo):vec3(s.g);
+        m.f0=code>=230u?metalF0(code,albedo):vec3(max(s.g,KV_DIELECTRIC_FLOOR));
         m.metallic=float(code>=230u);
         m.roughness=saturate(KV_ROUGHNESS*(1.-s.r));
         m.porosity=s.b<=.251?s.b*3.984:0.;
