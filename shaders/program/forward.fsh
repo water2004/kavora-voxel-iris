@@ -1,5 +1,8 @@
 in vec2 tex,lm;
 in vec4 tint;
+#ifdef KV_PARTICLE
+in vec4 particleLight;
+#endif
 uniform sampler2D gtexture;
 uniform float alphaTestRef;
 uniform vec4 entityColor;
@@ -14,7 +17,9 @@ void main(){
 #ifdef KV_ENTITY
     c.rgb=mix(c.rgb,entityColor.rgb,entityColor.a);
 #endif
-#ifdef KV_BRIGHT
+#ifdef KV_PARTICLE
+    layer=vec4(c.rgb*c.rgb*particleLight.rgb,c.a*particleLight.a);
+#elif defined(KV_BRIGHT)
     layer=vec4(c.rgb*c.rgb*1.45,c.a);
 #else
     layer=vec4(c.rgb*c.rgb*(.13+.55*lm.y+lm.x),c.a);
