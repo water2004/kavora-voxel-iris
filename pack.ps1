@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $output = New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist')
-$path = Join-Path $output.FullName 'KavoraVoxelIris.zip'
+$path = Join-Path $output.FullName 'kavora-voxel.zip'
 $files = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'shaders') -Recurse -File)
 $files += Get-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSE'),(Join-Path $PSScriptRoot 'NOTICE')
 $file = [IO.File]::Create($path)
