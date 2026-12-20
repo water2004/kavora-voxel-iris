@@ -88,7 +88,7 @@ vec3 waterRadiance(vec3 color,vec3 p,vec3 ray,float path,float openness){
     vec3 sun=keyLight()*shadowAt(p,k,1)*openness*cloudShadow(p);
     return waterPath(color,ray,path,skyIrradiance()*openness,local,sun,k,viewerClimate());
 }
-vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,vec4 glass,float backDistance){
+vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,vec4 glass,float backDistance,out float parallax){
     bool water=id==14;
     float sigma=.006;
     vec3 n=normal;
@@ -102,8 +102,8 @@ vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,
     if(dot(bend,bend)<.01) F=1.;
     else if(submerged) F=waterFresnel(abs(dot(n,bend)));
     vec3 transmissionColor=hdr;
+    float depth=backDistance;
     if(water && !submerged && F<.999){
-        float depth;
         vec3 bottom=sceneRay(p-.045*normal,bend,openness,true,hdr,backDistance,depth);
         transmissionColor=waterRadiance(bottom,p,bend,depth,openness);
     }else if(!water){
@@ -120,6 +120,10 @@ vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,
     float align=1.-clamp(dot(k,reflected),-1.,1.);
     vec3 glitter=keyLight()*shadowAt(p,normal,3)*cloudShadow(p)*smoothstep(.12,.76,openness)
         *exp(-align/(.00045+2.*a))*(.025/(a+.00045));
+    bool transmitted=luminance(transmissionColor)*(1.-F)>luminance(incident+glitter)*F;
+    float dist=length(p);
+    float ratio=dist/max(.001,dist+(transmitted?depth:travel));
+    parallax=(transmitted ? 1. : 0.)+.99*ratio;
     return mix(transmissionColor,incident+glitter,F);
 }
 vec3 gloss(vec3 hdr,vec3 p,vec3 d,float r,vec4 face){
@@ -131,7 +135,7 @@ vec3 gloss(vec3 hdr,vec3 p,vec3 d,float r,vec4 face){
     float wet;
     DryMaterial mat=finishAt(int(round(face.z*255.)),a,textureLod(colortex2,uv,0.),n,surface.w,wet);
     if(wet>.001 && n.y>.9){
-        vec2 slope=rainSlope(p.xz+cameraPosition.xz,2.*length(p)/viewHeight);
+        vec2 slope=rainPatch(eye+p,2.*length(p)/viewHeight,false)[2].xz;
         ns=normalize(mix(ns,n,.7*wet)-vec3(slope.x,0.,slope.y)*wet);
     }
     vec3 reflected=reflect(d,ns);

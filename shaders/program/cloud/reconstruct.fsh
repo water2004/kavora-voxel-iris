@@ -1,9 +1,11 @@
 #include "/lib/cloud/screen.glsl"
 in vec2 uv;
 uniform sampler2D colortex14,colortex15,colortex9,colortex13;
-/* RENDERTARGETS: 9,13 */
+/* RENDERTARGETS: 9,13,11 */
 layout(location=0) out vec4 history;
 layout(location=1) out vec2 guide;
+// The first bloom target is free until the temporal resolve consumes it.
+layout(location=2) out vec4 lastLayer;
 // Separable Catmull-Rom with the four small corner weights omitted.
 // Renormalize, then clip overshoot against valid current samples below.
 vec4 fetchCloudHistory(vec2 uv,vec2 res) {
@@ -106,6 +108,7 @@ void main() {
             value=mix(value,clipped,keep);
         }
     }
+    lastLayer=texelFetch(colortex9,ivec2(gl_FragCoord.xy),0);
     history=value;
     guide=vec2(t,stop);
 }

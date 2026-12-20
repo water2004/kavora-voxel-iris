@@ -1,20 +1,5 @@
 #include "/lib/wave_strength.glsl"
-vec2 rainSlope(vec2 x,float footprint){
-    if(rainStrength<.01 || footprint>.17) return vec2(0.);
-    vec2 cell=floor(x*1.5);
-    vec2 slope=vec2(0.);
-    for(int y=-1;y<=1;y++) for(int i=-1;i<=1;i++) {
-        vec2 id=cell+vec2(i,y);
-        float t=frameTimeCounter*1.47+hash12(id);
-        vec2 st=id+vec2(hash12(id+floor(t)),hash12(id.yx-17.-floor(t)));
-        vec2 delta=x*1.5-st;
-        float r=length(delta);
-        float wave=r-.65*fract(t);
-        float w=exp(-wave*wave*170.)*(1.-fract(t));
-        slope+=delta*sin(wave*69.)*w/max(.05,r);
-    }
-    return slope*rainStrength*.13*(1.-smoothstep(.024,.17,footprint));
-}
+#include "/lib/ripple.glsl"
 // Project the pixel onto the horizontal wave field. Filter more strongly
 // along the long direction, retaining cross-wave detail at grazing angles.
 vec4 filteredBand(sampler2D field,vec2 coord,vec2 axis,vec2 footprint,float period,float peak,out float retained) {
@@ -41,7 +26,7 @@ vec3 waveNormal(vec3 pos,vec3 ray,float dist,float open,vec3 geometry,out float 
     float wind = waveStrength(x)*mix(.22,1.,open);
     vec4 wave = (KV_SWELL*a+KV_CHOP*b)*wind;
     vec2 slope = wave.zw;
-    if (geometry.y>.92) slope += rainSlope(x,footprint.x)*open;
+    if (geometry.y>.92) slope += rainPatch(eye+pos,footprint.x,false)[2].xz*open;
     vec3 n = normalize(geometry-vec3(slope.x,0.,slope.y));
     sigma = .004+wind*.031*sqrt(max(0.,KV_SWELL*KV_SWELL*(1.-longBand*longBand)
             +KV_CHOP*KV_CHOP*(1.-shortBand*shortBand)));
