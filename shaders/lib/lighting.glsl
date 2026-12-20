@@ -2,6 +2,7 @@
 #define KV_LIGHTING
 #include "/lib/light/mobile.glsl"
 #include "/lib/light/emitters.glsl"
+#include "/lib/light/distant.glsl"
 #include "/lib/weather.glsl"
 #include "/lib/light/water_sun.glsl"
 #include "/lib/caustic_sample.glsl"
@@ -22,7 +23,7 @@ vec3 irradianceAt(ivec3 local,vec3 n,float open) {
     return mix(coarse,value*KV_BOUNCE,fine);
 }
 
-vec3 cellFlux(vec3 p,float vanilla){
+vec3 cellFlux(vec3 p){
     vec3 local=cellSpace(p)-.5;
     ivec3 base=ivec3(floor(local));
     vec3 f=fract(local);
@@ -34,7 +35,7 @@ vec3 cellFlux(vec3 p,float vanilla){
     }
     vec3 border=min(local,vec3(extent)-local);
     float trust=smoothstep(0.,8.,min(border.x,min(border.y,border.z)));
-    return mix(vec3(1.,.6,.27)*pow(vanilla,3.)*.86,sum,trust);
+    return sum*trust;
 }
 // Traverse recorded optical cells. A query may leave the captured scene
 // without finding a surface. The caller owns the sky fallback.
@@ -155,15 +156,14 @@ vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
                    vec3 albedo,bool secondary,out vec3 specular) {
     vec3 q=cellSpace(p)+n*.026;
     ivec3 receiver=ivec3(floor(q));
-    vec3 gap=min(q,vec3(extent)-q);
-    float trust=smoothstep(0.,8.,min(gap.x,min(gap.y,gap.z)));
+    float trust=lampCoverage(p);
     float open=skyLight;
 #ifndef KV_OVERWORLD
     open=1.;
 #endif
     vec3 incoming=ambientSky(n,open);
-    vec3 vanilla=vec3(1.,.6,.27)*pow(blockLight,3.)*.86;
-    vec3 local=vanilla;
+    vec3 regionalLight=trust<1. ? regionalLighting(p+n*.026,n,blockLight) : vec3(0.);
+    vec3 local=regionalLight;
     specular=vec3(0.);
     if(trust>0.){
         float ao;
@@ -177,7 +177,7 @@ vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
             ivec3 cell=receiver-gridBase();
             if(inGrid(cell)) direct+=max(vec3(0.),lampIrradiance(receiver,n)-cosineResponse(lampAt(receiver),n));
         }
-        local=mix(vanilla,direct,trust);
+        local=mix(regionalLight,direct,trust);
         specular*=trust*KV_LAMPS;
     }
     return incoming+local*KV_LAMPS;

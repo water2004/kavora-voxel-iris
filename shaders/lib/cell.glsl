@@ -5,7 +5,7 @@
 vec3 lampTint(int id) {
     if (id==40) return vec3(1.,.463,.157);
     if (id==41) return vec3(.196,.871,1.);
-    if (id==42) return vec3(.725,.918,1.);
+    if (id==42 || id==48) return vec3(.725,.918,1.);
     if (id==43) return vec3(1.,.086,.031);
     if (id==44) return vec3(1.,.678,.341);
     if (id==45) return vec3(.588,.329,1.);
@@ -14,6 +14,8 @@ vec3 lampTint(int id) {
     if (id==15) return vec3(1.,.259,.031);
     return vec3(1.,.71,.43);
 }
+// Power affects transport only. The luminous surface keeps its own tint.
+vec3 lampFlux(int id){return lampTint(id)*(id==48?.20:1.);}
 // Keep receiver tiles aligned with world space. The eye stays within
 // four cells of the centre, including across Iris camera recentres.
 const ivec3 extent=ivec3(128,64,128);

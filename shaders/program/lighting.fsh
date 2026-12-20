@@ -46,7 +46,7 @@ void main() {
     diffuse+=incidentLight(p,n,id,opening,float(source>>4)/255.,scatter,depth,h,false,sunSpec,tr);
     vec3 F=m.f0+(1.-m.f0)*pow(1.-saturate(dot(ns,v)),5.);
     vec3 c=albedo*((1.-m.metallic)*(1.-F)*diffuse*base.a+.0035)+sunSpec+lampSpec;
-    c+=F*(skyIrradiance()*opening*.49+cellFlux(p+.48*n,info.z))*(.34+.66*r);
+    c+=F*(skyIrradiance()*opening*.49+cellFlux(p+.48*n))*(.34+.66*r);
     float glow=s.a<.999?s.a*(255./254.):0.;
     c+=KV_EMISSION*(5.*glow*albedo+lampTint(id)*level*level*(.04+3.4*albedo));
     if(id==15) c=molten(albedo);
@@ -57,7 +57,7 @@ void main() {
 #elif KV_DEBUG == 3
     c=tr;
 #elif KV_DEBUG == 4
-    c=cellFlux(p+.48*n,0.);
+    c=cellFlux(p+.48*n);
 #elif KV_DEBUG == 5
     c=vec3(info.zw,level);
 #elif KV_DEBUG == 6

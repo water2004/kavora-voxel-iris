@@ -28,7 +28,7 @@ vec3 movingLight(vec3 p,vec3 n,bool probe,Highlight h,inout vec3 specular,inout 
         vec3 rest=.5*forward+side*(hand==0 ? .34 : -.34)-vec3(0.,.37,0.);
         int id=hand==0 ? heldItemId : heldItemId2;
         vec3 tint=hand==0 ? heldBlockLightColor : heldBlockLightColor2;
-        vec4 power=vec4(id>0 ? lampTint(id) : tint,.083);
+        vec4 power=vec4(id>0 ? lampFlux(id) : tint,.083);
         vec3 delta=eye+rest-p;
         float r2=dot(delta,delta);
         float intensity=lampIntensity(level,r2);

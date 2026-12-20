@@ -27,7 +27,7 @@ uint worldKind(uvec2 v){
     return KV_SOLID;
 }
 float worldEmission(uvec2 v){return cellGlow(v.x);}
-vec3 worldTint(uvec2 v){return lampTint(cellId(v.x));}
+vec3 worldTint(uvec2 v){return lampFlux(cellId(v.x));}
 vec3 worldAlbedo(uvec2 v){return cellColor(v.x);}
 float skyAccess(uvec2 v){
 #ifdef KV_END

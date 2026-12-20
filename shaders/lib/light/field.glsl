@@ -36,13 +36,8 @@ layout(std430,binding=8) buffer LampCache {
 };
 
 
-layout(std430,binding=9) buffer BrickIndex {
-    uvec2 pointSources[16384];
-    uvec2 previousCells[1048576];
-    uint changes[16384];
-};
+#include "/lib/light/regional.glsl"
 int brickIndex(ivec3 p){ivec3 b=p>>2;return b.x+32*(b.z+32*b.y);}
-ivec3 worldOffset4(int k){return ivec3(k&3,k>>4,(k>>2)&3);}
 int worldTakeBit(inout uvec2 mask){
     int halfIndex=mask.x==0u?1:0;
     int k=32*halfIndex+findLSB(mask[halfIndex]);

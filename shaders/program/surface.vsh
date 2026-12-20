@@ -1,5 +1,7 @@
 #include "/lib/view.glsl"
 #ifdef KV_TERRAIN
+#define KV_RECORD_LAMPS
+#include "/lib/light/regional.glsl"
 in vec4 mc_Entity;
 in vec4 at_midBlock;
 in vec2 mc_midTexCoord;
@@ -33,6 +35,11 @@ void main(){
 #ifdef KV_TERRAIN
     material=max(1,int(mc_Entity.x+.5));
     emission=clamp(at_midBlock.w,0.,15.)/15.;
+    // Visible geometry can extend beyond the shadow frustum.
+    if(at_midBlock.w>.5){
+        vec3 center=player+at_midBlock.xyz/64.+cameraPositionFract;
+        recordLamp(cameraPositionInt+ivec3(floor(center)),material,uint(round(at_midBlock.w)));
+    }
     mid=mc_midTexCoord; halfTile=abs(tex-mid);
     if(material==10 || material==2) {
         vec3 q=cameraPosition+player;
@@ -49,4 +56,3 @@ void main(){
     gl_Position=gl_ProjectionMatrix*view;
     gl_Position.xy+=2.*currentJitter()*gl_Position.w;
 }
-

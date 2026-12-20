@@ -1,0 +1,64 @@
+#ifndef KV_DISTANT_LAMPS
+#define KV_DISTANT_LAMPS
+#include "/lib/light/field.glsl"
+// Keep all lamp stencils inside the fine window. The transition depends on
+// the eye, not on the 8 m recentering of the voxel storage.
+float lampCoverage(vec3 p) {
+    return (1.-smoothstep(37.,46.,length(p.xz)))*(1.-smoothstep(10.,15.,abs(p.y)));
+}
+
+// The game light level constrains the visibility of each distant source.
+// When no source is resident its scalar value carries no colour information.
+vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
+    if(blockLight<=0.) return vec3(0.);
+    vec3 q=p+cameraPositionFract+vec3(cameraPositionInt-sectionOrigin()*16);
+    const float radius=LAMP_RADIUS+1.;
+    ivec3 lo=max(ivec3(0),ivec3(floor((q-radius)/16.)));
+    ivec3 hi=min(sections-1,ivec3(floor((q+radius)/16.)));
+    vec3 sum=vec3(0.);
+    float nearest=1e6, moltenDistance=1e6;
+    for(int y=lo.y;y<=hi.y;y++) for(int z=lo.z;z<=hi.z;z++) for(int x=lo.x;x<=hi.x;x++){
+        ivec3 s=ivec3(x,y,z);
+        int page=sectionIndex(s);
+        uvec2 mask=activeBricks[page];
+        if((mask.x|mask.y)==0u) continue;
+        vec3 base=vec3(s*16)-q;
+        while((mask.x|mask.y)!=0u){
+            int b=worldTakeBit(mask);
+            vec3 brick=base+vec3(worldOffset4(b)*4);
+            vec3 edge=max(abs(brick+2.)-2.,vec3(0.));
+            if(dot(edge,edge)>=radius*radius) continue;
+            LampBrick lamps=loadLampBrick(page*64+b);
+            uvec2 cells=uvec2(lamps.low,lamps.high);
+            // Adjacent lava cells form one radiating medium. Integrate its
+            // nearest visible surface once rather than summing the volume.
+            if((lamps.representative&255u)==15u){
+                float d2=dot(edge,edge);
+                moltenDistance=min(moltenDistance,d2);
+                continue;
+            }
+            while((cells.x|cells.y)!=0u){
+                int index=worldTakeBit(cells);
+                vec3 delta=brick+vec3(worldOffset4(index))+.5;
+                float r2=dot(delta,delta);
+                if(r2>=radius*radius) continue;
+                nearest=min(nearest,r2);
+                uint hash=lampHash(lampTag(page*64+b,index));
+                uint entry=lampTags[hash&0x3ffffu];
+                uint code=(entry&255u)==(hash>>18u) ? entry>>8u : lamps.representative;
+                float power=float(code>>8u);
+                vec3 color=lampFlux(int(code&255u));
+                float detour=power-15.*blockLight-dot(abs(delta),vec3(1.));
+                float vis=1.-smoothstep(1.,3.,detour);
+                float cosine=max(0.,dot(n,delta))*inversesqrt(max(.0001,r2));
+                sum+=color*(vis*cosine*lampIntensity(power/15.,r2));
+            }
+        }
+    }
+    if(moltenDistance<radius*radius){
+        float d=max(.77,12.075*(1.-blockLight)-.205);
+        sum+=lampFlux(15)*lampIntensity(1.,d*d);
+    }else if(nearest>=radius*radius) return vec3(.48)*blockLight*blockLight*blockLight;
+    return sum*smoothstep(0.,.12,blockLight);
+}
+#endif

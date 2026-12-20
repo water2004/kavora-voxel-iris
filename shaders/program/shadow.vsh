@@ -2,6 +2,8 @@
 uniform mat4 shadowModelViewInverse;
 uniform sampler2D gtexture;
 #ifdef KV_TERRAIN
+#define KV_RECORD_LAMPS
+#include "/lib/light/regional.glsl"
 in vec4 at_midBlock;
 in vec2 mc_midTexCoord;
 in vec4 mc_Entity;
@@ -19,6 +21,7 @@ void main(){
 #ifdef KV_TERRAIN
     material=max(0,int(mc_Entity.x+.5));
     vec3 center=(shadowModelViewInverse*pos).xyz+at_midBlock.xyz/64.;
+    if(at_midBlock.w>.5) recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(at_midBlock.w)));
     ivec3 size=imageSize(sceneOut);
     ivec3 cell=ivec3(floor(cellSpace(center)));
     if(resident(cell,size)) {

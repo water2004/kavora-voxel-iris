@@ -84,7 +84,7 @@ vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,vec3 continuation,float 
 
 vec3 waterRadiance(vec3 color,vec3 p,vec3 ray,float path,float openness){
     vec3 k=keyDir();
-    vec3 local=cellFlux(p,0.);
+    vec3 local=cellFlux(p);
     vec3 sun=keyLight()*shadowAt(p,k,1)*openness*cloudShadow(p);
     return waterPath(color,ray,path,skyIrradiance()*openness,local,sun,k,viewerClimate());
 }
@@ -109,7 +109,7 @@ vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,
     }else if(!water){
         float density=id==4?max(.58,glass.a):glass.a;
         transmissionColor*=mix(vec3(1.),glass.rgb*glass.rgb,density);
-        transmissionColor+=glass.rgb*glass.rgb*density*(.18*skyIrradiance()*openness+.2*cellFlux(p,0.));
+        transmissionColor+=glass.rgb*glass.rgb*density*(.18*skyIrradiance()*openness+.2*cellFlux(p));
     }
     vec3 reflected=reflect(d,n);
     float travel;
