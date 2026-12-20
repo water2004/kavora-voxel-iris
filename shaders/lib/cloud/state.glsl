@@ -30,7 +30,6 @@ const float CLOUD_EXTENT=3072.;
 const float CLOUD_PITCH=32.;
 const vec4 CLOUD_LEVELS=vec4(0.,160.,384.,1000.);
 const vec2 CLOUD_WIND=vec2(9.3969262,3.4202014);
-const float SUN_RADIUS=.0265;
 const uint cloudSeed=uint(KV_CLOUD_SEED);
 const int cloudQuality=KV_CLOUD_QUALITY;
 vec2 cloudAdvection(float altitude) {

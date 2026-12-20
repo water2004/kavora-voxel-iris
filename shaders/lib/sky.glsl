@@ -3,14 +3,27 @@
 #else
 #include "/lib/galaxy.glsl"
 #endif
+#ifdef KV_OVERWORLD
+vec3 solarDisc(){
+    return (56./AIR_PI)*airLight(0)*(1.-rainStrength);
+}
+vec3 skyDiscs(vec3 d,vec3 sun){
+    float c=dot(d,sun);
+    if(abs(c)<.9985) return vec3(0.);
+    vec3 t=normalize(cross(sun,abs(sun.z)<.98?vec3(0,0,1):vec3(1,0,0)));
+    vec2 q=vec2(dot(t,d),dot(cross(sun,t),d));
+    float mask=1.-smoothstep(.025,.028,max(abs(q.x),abs(q.y)));
+    float lunar=1.-smoothstep(.001,.0012,dot(q,q));
+    vec3 moon=vec3(.99,.94,.82)*airLight(1)/vec3(.157,.244,.322)*(1.-rainStrength);
+    float limit=tangentMu(airHeight());
+    return (c>0.?solarDisc()*mask:moon*lunar)*smoothstep(limit-.004,limit+.004,d.y);
+}
+#endif
 vec3 skyRadiance(vec3 d) {
 #ifdef KV_OVERWORLD
     vec3 solar=sunDir();
     vec3 c=skyAir(d,solar,rainStrength);
-    float cosAngle=dot(d,solar);
-    float width=.038*length(gbufferProjectionInverse[1].xyz)/viewHeight;
-    c+=airLight(0)*smoothstep(.99983-width,.99983+width,cosAngle)*5.;
-    c+=airLight(1)*smoothstep(.99956-width,.99956+width,-cosAngle)*4.;
+    c+=skyDiscs(d,solar);
     float amount=stellarVisibility(d);
     if(amount>0.) {
         vec3 g=galacticDirection(d);

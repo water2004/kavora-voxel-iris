@@ -8,6 +8,7 @@ uniform vec3 cameraPosition, previousCameraPosition;
 uniform mat4 gbufferModelView, gbufferModelViewInverse, gbufferProjection, gbufferProjectionInverse;
 uniform mat4 gbufferPreviousModelView, gbufferPreviousProjection;
 uniform vec3 sunPosition, shadowLightPosition;
+const float SUN_RADIUS=.0265;
 uniform float rainStrength, wetness;
 uniform int isEyeInWater;
 uniform vec3 fogColor;
@@ -45,8 +46,9 @@ vec3 worldRay(vec2 uv) {
 vec3 sunDir() {return vec3(sin(1.254),cos(1.254),0.);}
 vec3 keyDir() {return sunDir();}
 #else
-vec3 sunDir() { return normalize(mat3(gbufferModelViewInverse)*sunPosition); }
-vec3 keyDir() { return normalize(mat3(gbufferModelViewInverse)*shadowLightPosition); }
+// Iris supplies positions in view space, including camera translation.
+vec3 sunDir() { return normalize((gbufferModelViewInverse*vec4(sunPosition,1.)).xyz); }
+vec3 keyDir() { return normalize((gbufferModelViewInverse*vec4(shadowLightPosition,1.)).xyz); }
 #endif
 vec3 toScreen(vec3 player) {
     vec4 q=gbufferProjection*gbufferModelView*vec4(player,1.);

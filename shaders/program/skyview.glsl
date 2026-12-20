@@ -58,7 +58,7 @@ vec3 skyIntegral(float h, float mu, float azimuth, float sy, float rain) {
 // Solar attenuation averaged over the finite vertical extent of the square
 // sun. The partial horizon cut is integrated before sampling the lit interval.
 vec3 clearBeam(float h, float mu, float rain) {
-    float halfY = .017*sqrt(max(1e-5,1.-mu*mu));
+    float halfY = SUN_RADIUS*sqrt(max(1e-5,1.-mu*mu));
     float lo = max(tangentMu(h),mu-halfY);
     float hi = mu+halfY;
     if (lo>=hi) return vec3(0.);
