@@ -23,8 +23,8 @@ vec3 hazeTint(vec4 c) {
 // Extinction at sea level in inverse blocks. The analytic continuation
 // and the participating medium share the same background aerosol.
 float hazeDensity(vec4 c,float rain) {
-    return KV_FOG*(.00072+dot(c,vec4(.00076,.00048,.00025,.00054)))
-        +.0035*KV_FOG*rain*(1.-.85*c.y+.24*c.z);
+    return (.00072+dot(c,vec4(.00076,.00048,.00025,.00054)))
+        +.0035*rain*(1.-.85*c.y+.24*c.z);
 }
 
 // Relative dissolved matter and suspended sediment. Vary in-scattering

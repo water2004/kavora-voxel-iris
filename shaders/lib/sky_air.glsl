@@ -1,3 +1,5 @@
+#ifndef KV_SKY_AIR
+#define KV_SKY_AIR
 #include "/lib/air_model.glsl"
 uniform sampler2D skyView;
 vec3 airLight(int index) { return texelFetch(skyView,ivec2(index,0),0).rgb; }
@@ -23,3 +25,4 @@ vec3 skyAir(vec3 d, vec3 sun, float rain) {
     }
     return sky;
 }
+#endif

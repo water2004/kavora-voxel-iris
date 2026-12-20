@@ -7,7 +7,6 @@
 #include "/lib/light/field.glsl"
 uniform sampler2D shadowtex0,shadowtex1,shadowcolor0;
 uniform mat4 shadowModelView,shadowProjection;
-uniform int heldBlockLightValue,heldBlockLightValue2,heldItemId,heldItemId2;
 vec3 keyLight(){
 #ifdef KV_OVERWORLD
     return airLight(dot(sunDir(),keyDir())>0.?0:1)/AIR_PI;

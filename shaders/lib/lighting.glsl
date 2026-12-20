@@ -1,6 +1,6 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
-#include "/lib/light/daylight.glsl"
+#include "/lib/light/mobile.glsl"
 #include "/lib/light/emitters.glsl"
 
 vec3 irradianceAt(ivec3 local,vec3 n,float open) {
@@ -16,25 +16,9 @@ vec3 irradianceAt(ivec3 local,vec3 n,float open) {
         uvec2 pair = lobes[id+axis];
         value += n[axis]*n[axis]*energy(n[axis]>0. ? pair.x : pair.y);
     }
-    return mix(coarse,value,fine*KV_BOUNCE);
+    return mix(coarse,value*KV_BOUNCE,fine);
 }
 
-// E+ - E- equals four times the first moment of the incoming radiance.
-// The mean of the six lobes estimates its zeroth moment. Convolve those
-// moments with the phase function, excluding the separate directional beam.
-vec3 probeScatter(int index,vec3 ray,float g) {
-    int id = 3*index;
-    vec3 mean = vec3(0.), first = vec3(0.);
-    for (int axis=0;axis<3;axis++) {
-        uvec2 pair = lobes[id+axis];
-        vec3 a = energy(pair.x), b = energy(pair.y);
-        mean += a+b;
-        first += (a-b)*ray[axis];
-    }
-    return max(vec3(0.),mean/6.+.75*g*first);
-}
-// Integrate the volume on continuous world-space coordinates. The probe
-// stores the mean plus its first angular moment in the two spare bytes.
 vec3 cellFlux(vec3 p,float vanilla){
     vec3 local=cellSpace(p)-.5;
     ivec3 base=ivec3(floor(local));
@@ -43,7 +27,7 @@ vec3 cellFlux(vec3 p,float vanilla){
     for(int i=0;i<8;i++){
         ivec3 stepCell=ivec3(i&1,(i>>1)&1,i>>2);
         vec3 w=mix(1.-f,f,vec3(stepCell));
-        sum+=w.x*w.y*w.z*energy(lampAt(base+stepCell).y);
+        sum+=w.x*w.y*w.z*lampEstimate(base+stepCell);
     }
     vec3 border=min(local,vec3(extent)-local);
     float trust=smoothstep(0.,8.,min(border.x,min(border.y,border.z)));
@@ -80,22 +64,6 @@ bool traceWorld(vec3 p,vec3 d,float reach,out vec3 hit,out vec3 normal,out uint 
         return true;
     }
     return false;
-}
-vec3 heldLighting(vec3 p,vec3 n) {
-    vec3 light=vec3(0.);
-    for(int i=0;i<2;i++) {
-        float power=float(i==0?heldBlockLightValue:heldBlockLightValue2)/15.;
-        if(power<=0.) continue;
-        vec3 delta=mat3(gbufferModelViewInverse)*vec3(i==0?.32:-.32,-.24,-.46)-p;
-        float r=length(delta);
-        float gain=lampIntensity(power,r*r)*max(0.,dot(n,delta)/max(.001,r));
-        if(gain<=0.) continue;
-        vec3 hit,face;
-        uint data;
-        if(traceWorld(p+.035*n,delta/max(r,.001),r-.12,hit,face,data)) continue;
-        light+=lampTint(i==0?heldItemId:heldItemId2)*gain;
-    }
-    return light;
 }
 
 // Resolve irradiance on the receiving side of the surface. Cells touching
@@ -146,6 +114,12 @@ vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float blockLight,Highlig
         vec3 distant=sampleLight(cellSpace(p)+n*.499,n,open,bounce,ao).rgb;
         incoming=mix(incoming,bounce*ao,trust);
         vec3 direct=localRadiance(q,n,distant,h,albedo,.01+peak(incoming*albedo),secondary,specular);
+        vec3 unused=vec3(0.);
+        if (!secondary) direct+=movingLight(q,n,false,h,specular,unused);
+        else if (hasMovingLights) {
+            ivec3 cell=receiver-gridBase();
+            if(inGrid(cell)) direct+=max(vec3(0.),lampIrradiance(receiver,n)-cosineResponse(lampAt(receiver),n));
+        }
         local=mix(vanilla,direct,trust);
         specular*=trust*KV_LAMPS;
     }

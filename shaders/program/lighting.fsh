@@ -27,12 +27,11 @@ void main() {
     int source=int(round(meta.w*4095.));
     tr*=float(source>>4)/255.;
     float level=float(source&15)/15.;
-    vec3 local=heldLighting(p,n);
     float opening=info.w;
     float r=max(.045,m.roughness);
     Highlight h=Highlight(ns,v,m.f0,r*r*r*r);
     vec3 lampSpec;
-    vec3 diffuse=directDiffuse(p,n,tr,opening,info.z,h,albedo,false,lampSpec)+local*KV_LAMPS;
+    vec3 diffuse=directDiffuse(p,n,tr,opening,info.z,h,albedo,false,lampSpec);
     vec3 beam=keyLight()*tr*smoothstep(0.,.64,opening);
     diffuse+=beam*(min(max(dot(ns,k),0.),2.*max(dot(n,k),0.))-max(dot(n,k),0.));
     float backscatter=s.b>.251?(s.b*255.-64.)/191.:0.;

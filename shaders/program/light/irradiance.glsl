@@ -55,7 +55,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir) {
         float cosine = max(0.,dot(n,submerged ? refractedSun(lightDir) : lightDir));
         if (cosine>.0 && (open>.0 || submerged)) {
             ivec3 q = adjacent-gridBase();
-            vec3 trans = inGrid(q) ? unpackUnorm4x8(solarCells[gridIndex(q)]).rgb :
+            vec3 trans = inGrid(q) ? unpackUnorm4x8(directCells[gridIndex(q)].x).rgb :
                 vec3(smoothstep(.68,1.,open));
             flux += direct*cosine*trans;
         }

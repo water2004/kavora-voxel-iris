@@ -1,4 +1,4 @@
-uniform sampler2D swellTex,chopTex;
+#include "/lib/wave_strength.glsl"
 vec2 rainSlope(vec2 x,float footprint){
     if(rainStrength<.01 || footprint>.17) return vec2(0.);
     vec2 cell=floor(x*1.5);
@@ -15,14 +15,6 @@ vec2 rainSlope(vec2 x,float footprint){
     }
     return slope*rainStrength*.13*(1.-smoothstep(.024,.17,footprint));
 }
-#ifndef WAVES_GLSL
-#define WAVES_GLSL
-float waveStrength(vec2 x) {
-    float gust = .76+.16*sin(dot(x,vec2(.072,.053))-.45*frameTimeCounter)+.08*cos(dot(x,vec2(-.13,.22))-.68*frameTimeCounter);
-    return (.69+1.05*rainStrength)*gust;
-}
-#endif
-
 // Project the pixel onto the horizontal wave field. Filter more strongly
 // along the long direction, retaining cross-wave detail at grazing angles.
 vec4 filteredBand(sampler2D field,vec2 coord,vec2 axis,vec2 footprint,float period,float peak,out float retained) {

@@ -38,7 +38,7 @@ void main(){
     }else if(surface && hasBottom && opaque.a<.48 && !hand) hdr=gloss(hdr,p,ray,opaque.a,face);
     vec4 overlay=textureLod(colortex8,uv,0.);
     hdr=hdr*(1.-overlay.a)+overlay.rgb;
-    if(!hand) hdr=cameraMedium(hdr,ray,surface?range:120.,opening);
+    if(!hand) hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface);
 #endif
     result=vec4(clamp(hdr,vec3(0.),vec3(4096.)),range);
 }

@@ -1,10 +1,12 @@
 #ifndef KV_FIELD
 #define KV_FIELD
 #include "/lib/light/scene.glsl"
+uniform int heldBlockLightValue,heldBlockLightValue2,heldItemId,heldItemId2;
+#define hasMovingLights (KV_HELD>0. && (heldBlockLightValue>0 || heldBlockLightValue2>0))
 layout(std430,binding=7) buffer LightGrid {
     uvec2 lobes[491520];
     uvec2 draft[491520];
-    uint solarCells[163840];
+    uvec2 directCells[163840];
 };
 const ivec3 gridSize = ivec3(64,40,64);
 ivec3 gridBase() { return ivec3(floor(eye))-gridSize/2; }
@@ -107,7 +109,18 @@ vec3 cosineResponse(uvec2 entry,vec3 n) {
     return energy(entry.y)*gain;
 }
 
-vec3 lampIrradiance(ivec3 cell,vec3 n){return cosineResponse(lampAt(cell),n);}
+vec3 lampIrradiance(ivec3 cell,vec3 n) {
+    vec3 local = cosineResponse(lampAt(cell),n);
+    ivec3 q = cell-gridBase();
+    if (!hasMovingLights || !inGrid(q)) return local;
+    return mix(local,cosineResponse(directCells[gridIndex(q)],n),gridCoverage(q));
+}
+vec3 lampEstimate(ivec3 cell) {
+    uvec2 entry = lampAt(cell);
+    ivec3 q = cell-gridBase();
+    if (!hasMovingLights || !inGrid(q)) return energy(entry.y);
+    return mix(energy(entry.y),energy(directCells[gridIndex(q)].y),gridCoverage(q));
+}
 // Low eight bits in x identify connected receiver samples on each face.
 ivec3 cornerOffset(int i) { return ivec3(i&1,(i>>2)&1,(i>>1)&1); }
 bool openCorner(uint mask,ivec3 d) {

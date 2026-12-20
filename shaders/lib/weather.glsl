@@ -1,16 +1,9 @@
 #ifndef KV_WEATHER
 #define KV_WEATHER
 #include "/lib/view.glsl"
-float airNoise(vec2 p){
-    vec2 a=floor(p),f=fract(p);
-    f=f*f*(3.-2.*f);
-    return mix(mix(hash12(a),hash12(a+vec2(1.,0.)),f.x),
-               mix(hash12(a+vec2(0.,1.)),hash12(a+vec2(1.)),f.x),f.y);
-}
 #include "/lib/cloud/state.glsl"
 #include "/lib/cloud/plane.glsl"
 uniform sampler2D cloudShadowTex;
-vec2 windOffset(){return CLOUD_WIND*cloudClock;}
 float cloudShadow(vec3 local) {
 #if defined(KV_CLOUDS) && defined(KV_OVERWORLD)
     vec3 light=keyDir();

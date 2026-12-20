@@ -1,0 +1,28 @@
+#include "/lib/caustic.glsl"
+#include "/lib/wave_strength.glsl"
+layout(local_size_x=8,local_size_y=8) in;
+const ivec3 workGroups=ivec3(32,32,1);
+// Four equal incident packets per texel in the 16 m FFT band.
+// Deposit the full footprint, including folds and overlaps. Assign the
+// fixed-point rounding residual to the last two taps of each row.
+void deposit(vec2 at,int layer) {
+    ivec2 p = ivec2(floor(at));
+    vec2 f = fract(at);
+    uint bottom = uint(round(f.y*FOCUS_SCALE));
+    uvec2 total = uvec2(uint(FOCUS_SCALE)-bottom,bottom);
+    uvec2 right = uvec2(round(f.x*vec2(total)));
+    for (int i=0;i<2;i++) {
+        atomicAdd(packets[focusIndex(ivec3(p+ivec2(0,i),layer))],total[i]-right[i]);
+        atomicAdd(packets[focusIndex(ivec3(p+ivec2(1,i),layer))],right[i]);
+    }
+}
+
+void main() {
+    vec2 uv = (vec2(gl_GlobalInvocationID.xy)+.5)/256.;
+    vec2 slope = textureLod(chopTex,uv,0.).zw;
+    vec3 light = keyDir();
+    vec2 delta = deflection(slope*FOCUS_WIND,light,refractedSun(light));
+    vec2 offset = delta*(FOCUS_DEPTH*8.);
+    for (int layer=0;layer<8;layer++)
+        deposit(uv*128.-.5+offset*float(layer+1),layer);
+}
