@@ -17,6 +17,7 @@ option.KV_SUN=阳光强度
 option.KV_MOON=月光强度
 option.KV_SKY=天空光强度
 option.KV_LAMPS=局部光源亮度
+option.KV_LEAF_LIGHT=植被透光强度
 option.KV_HELD=手持光源亮度
 option.KV_BOUNCE=间接光亮度
 option.KV_GI_RAYS=每个探针的射线数

@@ -2,6 +2,9 @@
 #define KV_LIGHTING
 #include "/lib/light/mobile.glsl"
 #include "/lib/light/emitters.glsl"
+#include "/lib/weather.glsl"
+#include "/lib/light/water_sun.glsl"
+#include "/lib/caustic_sample.glsl"
 
 vec3 irradianceAt(ivec3 local,vec3 n,float open) {
     vec3 coarse = ambientSky(n,open);
@@ -94,7 +97,61 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
 
 // Receiver position, hit BRDF and normal are shared by primary and
 // secondary queries. Only the visibility budget differs for reflections.
-vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float blockLight,Highlight h,
+vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
+                   float depth,Highlight h,bool secondary,out vec3 specular,out vec3 tr) {
+    vec3 air=keyDir();
+    bool leaves=id==2 || id==10;
+    bool submerged=depth>0.;
+    vec3 face=leaves && dot(n,air)<0. ? -n : n;
+    float cosine=dot(n,air);
+    vec3 direct=vec3(0.);
+    tr=vec3(0.);
+    specular=vec3(0.);
+    if(submerged) {
+        vec3 bent=refractedSun(air);
+        vec3 sigma=waterAttenuation(viewerClimate());
+        float path=depth/bent.y;
+        vec3 entry=p+bent*path;
+        tr=shadowAt(entry,air,1)*cloudShadow(entry)*waterBeamThrough(air,bent,path,sigma);
+        vec3 q=cellSpace(p)+.025*n;
+        if(worldContains(ivec3(floor(q)))){
+            float traced;
+            vec3 detail=waterSunlight(q,air,bent,sigma,traced);
+            if(traced>0.){
+                float trust=1.-smoothstep(37.,53.,length(p.xz));
+                tr=mix(tr,detail,trust);
+                path=mix(path,traced,trust);
+            }
+        }
+        float footprint=2.*length(gbufferProjectionInverse[1].xyz)*length(p)/viewHeight;
+        tr*=mix(1.,causticGain(q,air,bent,path),1.-smoothstep(.08,.35,footprint));
+        cosine=dot(n,bent);
+    } else if(open>0. && (cosine>0. || leaves)) {
+        tr=id==32 ? vec3(1.) : shadowAt(p,face,secondary?1:KV_SHADOW_TAPS)*cloudShadow(p);
+        tr*=relief*smoothstep(0.,.64,open);
+        if(h.alpha2>0.){
+            float shading=max(0.,dot(h.normal,air));
+            if(!leaves) cosine=min(shading,cosine*2.);
+#ifdef KV_END
+            const float radius2=.096;
+#else
+            const float radius2=SUN_RADIUS*SUN_RADIUS;
+#endif
+            specular=keyLight()*tr*shading*ggx(h,air,radius2);
+        }
+    }
+    float response=leaves ? (.23+.63*abs(cosine))*(cosine<0. ? KV_LEAF_LIGHT : 1.) : max(0.,cosine);
+    direct=keyLight()*tr*response;
+    if(!submerged && scatter>0. && h.alpha2>0. && dot(h.normal,air)<0.){
+        vec3 exitPoint=p-n*(leaves ? .04 : 1.025);
+        vec3 visibility=shadowAt(exitPoint,-n,1)*cloudShadow(exitPoint);
+        float forward=pow(saturate(dot(air,-h.view)),4.);
+        direct+=keyLight()*visibility*scatter*max(0.,-dot(h.normal,air))*(.36+.52*forward);
+    }
+    return direct;
+}
+
+vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
                    vec3 albedo,bool secondary,out vec3 specular) {
     vec3 q=cellSpace(p)+n*.026;
     ivec3 receiver=ivec3(floor(q));
@@ -123,19 +180,19 @@ vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float blockLight,Highlig
         local=mix(vanilla,direct,trust);
         specular*=trust*KV_LAMPS;
     }
-    return incoming+keyLight()*tr*(max(0.,dot(n,keyDir()))*smoothstep(.0,.64,open))+local*KV_LAMPS;
+    return incoming+local*KV_LAMPS;
 }
 // A secondary hit and a GI probe see the same incident field as the primary
 // surface. The captured voxel only carries a coarse diffuse reflectance.
-vec3 voxelRadiance(vec3 p,vec3 n,uint data,float opening){
+vec3 voxelRadiance(vec3 p,vec3 n,uint data,float opening,float depth){
     int id=cellId(data);
     vec3 a=cellColor(data);
     a*=a;
     if(id==15) return molten(a);
     vec3 at=p+.055*n;
-    vec3 tr=shadowAt(at,n,1);
-    vec3 specular;
-    vec3 light=directDiffuse(at,n,tr,opening,0.,diffuseOnly(),a,true,specular);
+    vec3 specular,tr;
+    vec3 light=diffuseField(at,n,opening,0.,diffuseOnly(),a,true,specular);
+    light+=incidentLight(at,n,id,opening,1.,0.,depth,diffuseOnly(),true,specular,tr);
     float level=cellGlow(data);
     return a*light+KV_EMISSION*lampTint(id)*level*level*(.04+3.4*a);
 }

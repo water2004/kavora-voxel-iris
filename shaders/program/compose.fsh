@@ -25,25 +25,45 @@ void main(){
     float range=surface?length(p):0.;
     float tag=surface ? 1. : -1.;
 #if KV_DEBUG == 0
-#if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
-    vec4 cloud=resolveCloud(uv);
-    if(!surface && cloud.a>.001) tag=-1.-4096./max(1.,textureLod(colortex13,uv,0.).x);
-    hdr=cloud.rgb+(1.-cloud.a)*hdr;
-#endif
-    float opening=hasBottom?textureLod(colortex1,uv,0.).w:1.;
     bool hand=round(face.z*255.)==32.;
     if(surface && (hand || round(face.z*255.)==16.)) tag=.5;
+    bool pane=surface && front.z>0. && !hand && round(front.z*255.)!=14.;
+#if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
+    // Resolve visibility behind a pane before tracing its own reflection.
+    // The first segment to the pane will be integrated by cameraMedium.
+    if(pane && isEyeInWater==0){
+        float t;
+        vec4 layer=resolveCloud(uv,t);
+        vec4 mist=fogAt(uv,range);
+        vec3 behind=max(vec3(0.),layer.rgb-mist.rgb*layer.a)/max(.001,mist.a);
+        hdr=behind+(1.-layer.a)*hdr;
+    }
+#endif
     if(surface && front.z>0. && !hand){
         vec4 glass=textureLod(colortex4,uv,0.);
         float depth=hasBottom?length(bottom-p):0.;
-        opening=front.w;
+        float opening=front.w;
         float parallax;
         hdr=interfaceRadiance(hdr,p,ray,octDecode(front.xy),int(round(front.z*255.)),opening,glass,depth,parallax);
         tag=round(front.z*255.)==14. ? 2.+parallax : 4.;
     }else if(surface && hasBottom && opaque.a<.48 && !hand) hdr=gloss(hdr,p,ray,opaque.a,face);
+    if(!hand) hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface);
+#if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
+    if(!hand && !pane && isEyeInWater==0){
+        float t;
+        vec4 cloud=resolveCloud(uv,t);
+        bool hidden=tag==1. && cloud.a>.85 && t*1.3<range;
+        if(t>0. && ((!surface && cloud.a>.01) || hidden)){
+            float covered=luminance(cloud.rgb);
+            float portion=covered/max(.00001,covered+luminance(hdr)*(1.-cloud.a));
+            float m=4096.*portion*cloud.a/max(t,1.);
+            if(m>.0005) tag=-1.-m;
+        }
+        hdr=cloud.rgb+(1.-cloud.a)*hdr;
+    }
+#endif
     vec4 overlay=textureLod(colortex8,uv,0.);
     hdr=hdr*(1.-overlay.a)+overlay.rgb;
-    if(!hand) hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface);
 #endif
     result=vec4(clamp(hdr,vec3(0.),vec3(4096.)),tag);
 }

@@ -19,7 +19,7 @@ Reprojection reprojectPixel(ivec2 p, vec2 uv, float tag) {
     // History lives at unjittered output centres. Cancel the two raster
     // sample offsets before evaluating velocity or filtering the old image.
     vec3 pos;
-    bool sky=!surfaceAt(uv,true,pos);
+    bool sky=!surfaceAt(uv,true,pos) || tag<0.;
     bool actor=tag==.5;
     bool liquid=tag>1.5 && tag<4.;
     vec3 d=worldRay(uv);

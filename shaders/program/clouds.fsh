@@ -1,5 +1,6 @@
 #include "/lib/cloud/screen.glsl"
 #include "/lib/cloud/cloud_ray.glsl"
+#include "/lib/fog.glsl"
 in vec2 uv;
 uniform sampler2D colortex14;
 /* RENDERTARGETS: 14,15 */
@@ -15,6 +16,10 @@ void main(){
     float t=0.;
 #ifdef KV_CLOUDS
     layer=traceClouds(ray,stop,offset,false,t);
+    if(layer.a>0.){
+        vec4 mist=fogAt(physical,t);
+        layer.rgb=mist.a*layer.rgb+mist.rgb*layer.a;
+    }
 #else
     layer=vec4(0.);
 #endif

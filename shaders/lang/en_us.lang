@@ -17,6 +17,7 @@ option.KV_SUN=Sunlight
 option.KV_MOON=Moonlight
 option.KV_SKY=Sky light
 option.KV_LAMPS=Local lights
+option.KV_LEAF_LIGHT=Foliage transmission
 option.KV_HELD=Handheld lights
 option.KV_BOUNCE=Indirect brightness
 option.KV_GI_RAYS=Rays per probe

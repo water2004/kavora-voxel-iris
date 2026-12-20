@@ -3,7 +3,7 @@
 #include "/lib/sky.glsl"
 #include "/lib/weather.glsl"
 in vec2 uv;
-uniform sampler2D colortex0,colortex1,colortex2,colortex3;
+uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex5;
 /* RENDERTARGETS: 6 */
 layout(location=0) out vec4 lit;
 void main() {
@@ -22,10 +22,7 @@ void main() {
     vec4 s=textureLod(colortex2,uv,0.);
     float waterFilm;
     DryMaterial m=finishAt(id,albedo,s,n,info.w,waterFilm);
-    vec3 k=keyDir();
-    vec3 tr=id==32?vec3(1.):shadowAt(p,n,KV_SHADOW_TAPS)*cloudShadow(p);
     int source=int(round(meta.w*4095.));
-    tr*=float(source>>4)/255.;
     float level=float(source&15)/15.;
     float opening=info.w;
 #ifdef KV_END
@@ -34,13 +31,19 @@ void main() {
     float r=max(.045,m.roughness);
     Highlight h=Highlight(ns,v,m.f0,r*r*r*r);
     vec3 lampSpec;
-    vec3 diffuse=directDiffuse(p,n,tr,opening,info.z,h,albedo,false,lampSpec);
-    vec3 beam=keyLight()*tr*smoothstep(0.,.64,opening);
-    diffuse+=beam*(min(max(dot(ns,k),0.),2.*max(dot(n,k),0.))-max(dot(n,k),0.));
-    float backscatter=s.b>.251?(s.b*255.-64.)/191.:0.;
-    if(id==2 || id==10) backscatter=max(backscatter,.53);
-    diffuse+=beam*max(0.,-dot(n,k))*backscatter;
-    vec3 sunSpec=beam*max(0.,dot(ns,k))*ggx(h,k,.00035);
+    vec3 diffuse=diffuseField(p,n,opening,info.z,h,albedo,false,lampSpec);
+    vec3 front;
+    float depth=0.;
+#ifdef KV_OVERWORLD
+    if(id!=32){
+        if(isEyeInWater==1 && round(texelFetch(colortex5,ivec2(gl_FragCoord.xy),0).z*255.)!=14.) depth=max(.05,-p.y);
+        else if(isEyeInWater!=1 && round(texelFetch(colortex5,ivec2(gl_FragCoord.xy),0).z*255.)==14. && surfaceAt(uv,true,front))
+            depth=max(0.,front.y-p.y);
+    }
+#endif
+    vec3 sunSpec,tr;
+    float scatter=s.b>.251?(s.b*255.-64.)/191.:0.;
+    diffuse+=incidentLight(p,n,id,opening,float(source>>4)/255.,scatter,depth,h,false,sunSpec,tr);
     vec3 F=m.f0+(1.-m.f0)*pow(1.-saturate(dot(ns,v)),5.);
     vec3 c=albedo*((1.-m.metallic)*(1.-F)*diffuse*base.a+.0035)+sunSpec+lampSpec;
     c+=F*(skyIrradiance()*opening*.49+cellFlux(p+.48*n,info.z))*(.34+.66*r);

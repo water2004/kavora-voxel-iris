@@ -65,7 +65,7 @@ vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,vec3 continuation,float 
     uint data;
     vec3 other;
     if(traceWorld(p,d,through?36.:54.,hit,n,data)){
-        other=voxelRadiance(hit,n,data,openness);
+        other=voxelRadiance(hit,n,data,openness,through?max(.0,p.y-hit.y):0.);
         travel=length(hit-p);
         if(through && backDistance>0.){
             float sameDepth=1.-smoothstep(.34,2.,abs(travel-backDistance));
