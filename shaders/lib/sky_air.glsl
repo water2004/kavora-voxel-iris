@@ -10,7 +10,7 @@ vec3 skyAir(vec3 d, vec3 sun, float rain) {
     float horizon = tangentMu(h);
     vec2 size = textureSize(skyView,0);
     float x = .5+u*(size.x-1.);
-    float y = 17.5+(size.y-18.)*sqrt(max(0.,d.y-horizon)/(1.-horizon));
+    float y = 17.5+(size.y-18.)*skyRow(d.y,horizon);
     vec3 sky = textureLod(skyView,vec2(x,y)/size,0.).rgb;
     if (d.y<horizon) {
         float down = 17.5-16.*sqrt((horizon-d.y)/(1.+horizon));

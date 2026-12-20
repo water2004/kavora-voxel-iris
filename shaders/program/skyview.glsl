@@ -150,7 +150,7 @@ void main() {
     float az = AIR_PI*float(p.x)/float(res.x-1);
     float horizon = tangentMu(h);
     float v = float(p.y-17)/float(p.y<17 ? 16 : res.y-18);
-    float mu = horizon+v*abs(v)*(v<0. ? 1.+horizon : 1.-horizon);
+    float mu = v<0. ? horizon-v*v*(1.+horizon) : skyElevation(v,horizon);
     vec3 radiance = skyIntegral(h,mu,az,sy,rainStrength) + stormLight()*smoothstep(-.22,.28,mu);
     imageStore(skyViewOut,p,vec4(radiance,1.));
 }

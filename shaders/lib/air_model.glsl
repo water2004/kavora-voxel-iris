@@ -22,6 +22,18 @@ float tangentMu(float h) {
     return -sqrt(h*(2.*PLANET+h))/(PLANET+h);
 }
 
+// Reserve angular resolution at both ends of the sky dome. A square
+// mapping in elevation cosine alone gives the final row an eleven-degree
+// footprint at zenith and puts a visible ring around the forward lobe.
+float skyElevation(float row,float horizon) {
+    float a=row*row, b=(1.-row)*(1.-row);
+    return mix(horizon,1.,a/(a+b));
+}
+float skyRow(float mu,float horizon) {
+    float a=sqrt(max(0.,mu-horizon)), b=sqrt(max(0.,1.-mu));
+    return a/(a+b);
+}
+
 // Use factored differences of squares for sea-level observers and short segments.
 float altitude(float h, float mu, float s) {
     float r = PLANET+h;

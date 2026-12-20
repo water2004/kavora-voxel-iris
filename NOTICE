@@ -9,3 +9,12 @@ chromaticity of the galactic band and subpixel star locations have been
 repacked for the renderer. No endorsement is implied.
 https://svs.gsfc.nasa.gov/4851/
 https://svs.gsfc.nasa.gov/help/
+
+shaders/textures/moon.rgba8
+CGI Moon Kit
+https://science.nasa.gov/svs/cgi-moon-kit/
+Visualization by Ernie Wright, NASA Goddard Scientific Visualization Studio
+Lunar Reconnaissance Orbiter, LROC (NASA/GSFC/Arizona State University)
+and LOLA (NASA/GSFC/MIT). Near-side projection of the 2025 LROC colour
+map and 2019 LOLA elevation, with artistic photometry. The data is
+credited to its original providers and excluded from the code license.
