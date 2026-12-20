@@ -23,16 +23,19 @@
 #define KV_EMISSION 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define KV_WET 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_PARALLAX
-#define KV_HEIGHT 0.1 // [0.025 0.05 0.075 0.1 0.125 0.15 0.2]
+#define KV_HEIGHT 0.25 // [0.025 0.05 0.075 0.1 0.125 0.15 0.2 0.25 0.3 0.35 0.4 0.5]
 #define KV_SWELL 1.0 // [0.0 0.25 0.5 0.8 1.0 1.25 1.5 2.0]
 #define KV_CHOP 1.0 // [0.0 0.25 0.5 0.8 1.0 1.25 1.5 2.0]
 #define KV_WATER_DENSITY 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SSR_STEPS 24 // [8 12 16 20 24 32 48]
 #define KV_TAA
 #define KV_BLOOM 0.08 // [0.0 0.02 0.04 0.06 0.08 0.1 0.15 0.2]
+#define KV_AUTO_EXPOSURE
+#define KV_GAMMA 1.0 // [0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5]
+#define KV_CONTRAST 1.0 // [0.8 0.85 0.9 0.95 1.0 1.05 1.1 1.15 1.2]
+#define KV_TWILIGHT 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
+#define KV_WARMTH 0.0 // [-1.0 -0.75 -0.5 -0.25 0.0 0.25 0.5 0.75 1.0]
 #define KV_EV 0.0 // [-2.0 -1.5 -1.0 -0.5 -0.25 0.0 0.25 0.5 1.0 1.5 2.0]
 #define KV_SATURATION 1.0 // [0.5 0.75 0.9 1.0 1.1 1.2 1.4]
 #define KV_DEBUG 0 // [0 1 2 3 4 5 6 7]
 #endif
-
-

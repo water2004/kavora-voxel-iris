@@ -19,6 +19,6 @@ void voxy_emitFragment(VoxyFragmentParameters f) {
     kvAlbedo=vec4(c.rgb,1.);
     kvSurface=vec4(n,lm);
     kvSpecular=vec4(0.,0.,0.,1.);
-    kvFace=vec4(n,float(id)/255.,id>=40u?lm.x:0.);
+    kvFace=vec4(n,float(id)/255.,(4080.+(id>=40u?round(lm.x*15.):0.))/4095.);
 #endif
 }

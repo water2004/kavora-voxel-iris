@@ -24,6 +24,9 @@ void main() {
     DryMaterial m=finishAt(id,albedo,s,n,info.w,waterFilm);
     vec3 k=keyDir();
     vec3 tr=id==32?vec3(1.):shadowAt(p,n,KV_SHADOW_TAPS)*cloudShadow(p);
+    int source=int(round(meta.w*4095.));
+    tr*=float(source>>4)/255.;
+    float level=float(source&15)/15.;
     vec3 local=heldLighting(p,n);
     float opening=info.w;
     vec4 gather=(id==32 || id==16 || KV_BOUNCE==0.)?vec4(0.,0.,0.,1.):diffuseGather(p,n,opening);
@@ -41,7 +44,7 @@ void main() {
     vec3 c=albedo*((1.-m.metallic)*(1.-F)*diffuse*base.a+.0035)+sunSpec;
     c+=F*(skyIrradiance()*opening*.49+cellFlux(p+.48*n,info.z))*(.34+.66*r);
     float glow=s.a<.999?s.a*(255./254.):0.;
-    c+=KV_EMISSION*(5.*glow*albedo+lampTint(id)*meta.w*meta.w*(.04+3.4*albedo));
+    c+=KV_EMISSION*(5.*glow*albedo+lampTint(id)*level*level*(.04+3.4*albedo));
     if(id==15) c=molten(albedo);
 #if KV_DEBUG == 1
     c=albedo;
@@ -52,7 +55,7 @@ void main() {
 #elif KV_DEBUG == 4
     c=cellFlux(p+.48*n,0.);
 #elif KV_DEBUG == 5
-    c=vec3(info.zw,meta.w);
+    c=vec3(info.zw,level);
 #elif KV_DEBUG == 6
     c=s.rgb;
 #elif KV_DEBUG == 7
@@ -63,4 +66,3 @@ void main() {
 #endif
     lit=vec4(c,r);
 }
-
