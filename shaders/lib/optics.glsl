@@ -51,46 +51,72 @@ vec4 registeredBed(vec3 at){
 }
 // The only input to secondary rays is opaque, unattenuated radiance.
 // Validate depth against a ray segment rather than sampling a displaced UV.
-float screenRay(vec3 p,vec3 d,float reach,bool through,out vec2 tc,out float distanceHit){
+// Keep the ray homogeneous during the walk. The scene depth is already
+// projected. Reconstruct one world position at the accepted pixel only.
+bool screenBehind(vec3 x,vec3 ndc,ivec2 pixel) {
+    float z=texelFetch(depthtex1,pixel,0).r;
+    if(z<1.) return ndc.z>z;
+#ifdef VOXY
+    z=texelFetch(vxDepthTexOpaque,pixel,0).r;
+    if(z>0. && z<1.) {
+        vec3 h=projectPoint(vxViewProjInv,vec3(ndc.xy-currentJitter(),z)*2.-1.);
+        return dot(x-h,x)>0.;
+    }
+#endif
+    return false;
+}
+
+float screenRay(vec3 p,vec3 d,float reach,bool through,out vec2 tc,out float distanceHit) {
+    distanceHit=0.;
+    tc=vec2(0.);
+    vec4 a=gbufferProjection*(gbufferModelView*vec4(p,1.));
+    vec4 b=gbufferProjection*(gbufferModelView*vec4(d,0.));
+    vec3 bias=vec3(.5+currentJitter(),.5);
+    vec2 size=vec2(viewWidth,viewHeight);
     float t=.045;
-    float stepLength=max(.078,length(p)*1.9/viewHeight);
+    float stride=max(.078,length(p)*1.9/viewHeight);
     for(int i=0;i<KV_SSR_STEPS;i++){
-        float a=t;
-        t=min(t+stepLength,reach);
-        vec3 x=p+d*t;
-        vec3 screen=toScreen(x);
-        if(screen.z<=0. || any(greaterThanEqual(abs(screen.xy-.5),vec2(.5)))) break;
-        vec3 h;
-        if(surfaceAt(screen.xy,false,h) && dot(x-h,x)>0.){
-            float miss=length(x)-length(h);
-            if(miss<max(.18,.028*length(x)+stepLength)){
-                for(int b=0;b<5;b++){
-                    float middle=.5*(a+t);
-                    vec3 r=p+middle*d, q=toScreen(r), y;
-                    if(surfaceAt(q.xy,false,y) && dot(r-y,r)>0.) t=middle;
-                    else a=middle;
-                }
-                vec3 r=p+d*t;
-                tc=(floor(toScreen(r).xy/pixelSize())+.5)*pixelSize();
-                if(any(greaterThanEqual(abs(tc-.5),vec2(.5))) || !surfaceAt(tc,false,h)) return 0.;
-                float travel=dot(h-p,d);
-                if(travel<.03 || travel>reach) return 0.;
-                distanceHit=travel;
-                if(through){
-                    float error=length(h-(p+travel*d));
-                    float tolerance=max(.035,1.25*pixelSpan(length(h)));
-                    return bedSupport(tc)*(1.-smoothstep(.65*tolerance,1.25*tolerance,error))
-                        *(1.-smoothstep(.8*reach,reach,travel));
-                }
-                float tolerance=.095+.013*length(r);
-                vec2 edge=min(tc,1.-tc);
-                return smoothstep(.0,.07,min(edge.x,edge.y))*(1.-smoothstep(tolerance,2.*tolerance,length(h-r)));
+        float prev=t;
+        t=min(t+stride,reach);
+        vec4 clip=a+t*b;
+        vec3 q=clip.xyz*(.5/clip.w)+bias;
+        if(clip.w<=0. || any(greaterThanEqual(abs(q.xy-.5),vec2(.5)))) break;
+        if(screenBehind(p+d*t,q,ivec2(q.xy*size))){
+            vec3 h;
+            if(!surfaceAt(q.xy,false,h)) break;
+            vec3 x=p+d*t;
+            if(length(x)-length(h)>=max(.18,.028*length(x)+stride)) break;
+            for(int j=0;j<5;j++){
+                float m=(prev+t)*.5;
+                vec4 c=a+m*b;
+                vec3 z=c.xyz*(.5/c.w)+bias;
+                if(screenBehind(p+m*d,z,ivec2(z.xy*size))) t=m;
+                else prev=m;
             }
-            // A closer occluder hides the rest of the projected segment.
-            break;
+            vec4 c=a+t*b;
+            tc=(floor((c.xy*(.5/c.w)+bias.xy)*size)+.5)/size;
+            if(any(greaterThanEqual(abs(tc-.5),vec2(.5))) || !surfaceAt(tc,false,h)) return 0.;
+            float travel=dot(h-p,d);
+            if(travel<.03 || travel>reach) return 0.;
+            distanceHit=travel;
+            if(through){
+                float error=length(h-(p+travel*d));
+                float tolerance=max(.035,1.25*pixelSpan(length(h)));
+                return bedSupport(tc)*(1.-smoothstep(.65*tolerance,1.25*tolerance,error))
+                    *(1.-smoothstep(.8*reach,reach,travel));
+            }
+            // A front depth can be the back of an overhanging ledge
+            // when seen in a reflection. Keep two-sided cutouts.
+            vec4 face=texelFetch(colortex3,ivec2(tc*size),0);
+            int id=int(round(face.z*255.));
+            if(id!=0 && id!=16 && id!=2 && id!=10 && dot(octDecode(face.xy),d)>=0.) return 0.;
+            vec3 r=p+d*t;
+            float tolerance=.095+.013*length(r);
+            vec2 edge=min(tc,1.-tc);
+            return smoothstep(.0,.07,min(edge.x,edge.y))*(1.-smoothstep(tolerance,2.*tolerance,length(h-r)));
         }
         if(t>=reach) break;
-        stepLength*=1.+5.6/float(KV_SSR_STEPS);
+        stride*=1.+5.6/float(KV_SSR_STEPS);
     }
     return 0.;
 }

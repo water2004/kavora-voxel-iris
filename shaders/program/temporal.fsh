@@ -65,12 +65,14 @@ void main() {
     float moving = smoothstep(.035,.82,velocity);
     vec3 lo = current.rgb, hi = lo;
     bool pureSky = motion.sky;
+    bool allWater = motion.liquid;
     vec3 mean = vec3(0.);
     float weight = 0.;
     for (int i=-1;i<=1;i++) for (int j=-1;j<=1;j++) {
         vec4 pix = texelFetch(colortex7,clamp(p+ivec2(i,j),ivec2(0),screen-1),0);
         vec3 tap = pix.rgb;
         pureSky = pureSky && pix.w<0.;
+        allWater = allWater && pix.w>1.5 && pix.w<4.;
         lo = min(lo,tap);
         hi = max(hi,tap);
         vec2 d = vec2(i,j)+jitter(frameCounter);
@@ -153,11 +155,15 @@ void main() {
 #endif
         // Parallel subpixel edges can vanish from the entire 3x3 footprint
         // at one jitter phase. The current range is not a bound on integrated
-        // coverage. Relax it for coherent opaque reprojections only.
+        // coverage. A stationary optical path can also integrate coverage
+        // inside a water surface. Keep the hard clip at its outline.
         vec3 bounded = clamp(prev,lo,hi);
         bool geometry = !motion.actor && !wasActor && !motion.liquid && (!pureSky || !wasSky);
         if (localEdit) geometry=false;
         float support = geometry ? (1.-separated)/(1.+.5*velocity) : 0.;
+        float stableWater=allWater && !localEdit && !wasActor && !wasSky
+            ? (1.-moving)*motion.optical*(1.-smoothstep(.005,.025,depthError)) : 0.;
+        support=max(support,stableWater);
         support*=1.-response;
         bounded = mix(bounded,prev,support);
         float contrast = abs(luminance(bounded-color))/(.06+luminance(color)+luminance(bounded));
@@ -168,7 +174,8 @@ void main() {
         if (pureSky && current.a < -1.) keep *= .65;
         if (motion.liquid) {
             float shift = translation*float(screen.y)/z;
-            keep *= motion.optical*mix(.70,mix(.63,.24,smoothstep(5.,16.,shift)),moving);
+            float retention=mix(.70,mix(.63,.24,smoothstep(5.,16.,shift)),moving);
+            keep *= motion.optical*mix(retention,1.,stableWater);
         }
         if (tag==FORWARD_HISTORY || coverage>0.) {
             // Previous layer depth may belong to the background. Only reuse
