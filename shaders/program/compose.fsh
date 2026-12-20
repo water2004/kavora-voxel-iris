@@ -4,8 +4,6 @@
 #include "/lib/weather.glsl"
 #ifdef KV_OVERWORLD
 #include "/lib/cloud/resolve.glsl"
-#else
-uniform sampler2D colortex5;
 #endif
 in vec2 uv;
 uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex4,colortex6,colortex8;
@@ -23,14 +21,16 @@ void main(){
     vec3 p,bottom;
     bool surface=surfaceAt(uv,true,p);
     bool hasBottom=surfaceAt(uv,false,bottom);
-    vec4 front=textureLod(colortex5,uv,0.);
-    vec4 face=textureLod(colortex3,uv,0.);
+    InterfaceLayer front=interfaceAt(uv);
+    vec4 face=texelFetch(colortex3,ivec2(gl_FragCoord.xy),0);
     float range=surface?length(p):0.;
     float tag=surface ? 1. : -1.;
 #if KV_DEBUG == 0
     bool hand=round(face.z*255.)==32.;
     if(surface && (hand || round(face.z*255.)==16.)) tag=.5;
-    bool pane=surface && front.z>0. && !hand && round(front.z*255.)!=14.;
+    bool hasInterface=surface && front.material!=0 && !hand;
+    bool water=hasInterface && front.material==14;
+    bool pane=hasInterface && !water;
 #if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
     // Resolve visibility behind a pane before tracing its own reflection.
     // The first segment to the pane will be integrated by cameraMedium.
@@ -42,15 +42,14 @@ void main(){
         hdr=behind+(1.-layer.a)*hdr;
     }
 #endif
-    if(surface && front.z>0. && !hand){
-        vec4 glass=textureLod(colortex4,uv,0.);
-        bool water=round(front.z*255.)==14.;
+    if(hasInterface){
+        vec4 glass=texelFetch(colortex4,ivec2(gl_FragCoord.xy),0);
         if(water) hdr=opaque.rgb;
-        float depth=hasBottom && dot(bottom-p,ray)>0. && (!water || dot(bottom-p,octDecode(front.xy))<0.) ? length(bottom-p) : 0.;
-        float opening=front.w;
+        vec3 normal=octDecode(front.normal);
+        float depth=hasBottom && dot(bottom-p,ray)>0. && (!water || dot(bottom-p,normal)<0.) ? length(bottom-p) : 0.;
         float parallax;
-        hdr=interfaceRadiance(hdr,p,ray,octDecode(front.xy),int(round(front.z*255.)),opening,glass,depth,parallax);
-        tag=round(front.z*255.)==14. ? 2.+parallax : 4.;
+        hdr=interfaceRadiance(hdr,p,ray,normal,front.material,front.sky,glass,depth,parallax);
+        tag=water ? 2.+parallax : 4.;
     }else if(surface && hasBottom && opaque.a<.56 && !hand) hdr=gloss(hdr,p,ray,face);
     if(!hand) hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface);
 #if defined(KV_OVERWORLD) && defined(KV_CLOUDS)

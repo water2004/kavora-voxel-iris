@@ -1,3 +1,4 @@
+#include "/lib/interface.glsl"
 // Voxy emits faces in Y, Z, X order. Store the same octahedral normal
 // and light levels as the Iris terrain program before any scene lighting.
 layout(location=0) out vec4 kvAlbedo;
@@ -14,7 +15,7 @@ void voxy_emitFragment(VoxyFragmentParameters f) {
     vec4 c=f.sampledColour*f.tinting;
 #ifdef KV_TRANSPARENT
     kvAlbedo=c;
-    kvSurface=vec4(n,float(id)/255.,lm.y);
+    kvSurface=packInterface(n,id,lm.y,true);
 #else
     kvAlbedo=vec4(c.rgb,1.);
     kvSurface=vec4(n,lm);

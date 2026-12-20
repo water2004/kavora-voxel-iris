@@ -34,7 +34,7 @@ Reprojection reprojectPixel(ivec2 p, vec2 uv, float tag) {
     }
 #endif
     float optical=1.;
-    if(liquid && abs(octDecode(texelFetch(colortex5,p,0).xy).y)>.9)
+    if(liquid && abs(octDecode(interfaceAt(uv).normal).y)>.9)
         before.xz+=opticalOffset(pos,tag-2.,optical);
     vec4 oldClip=gbufferPreviousProjection*gbufferPreviousModelView*vec4(before,directional?0.:1.);
     vec2 oldUV=oldClip.xy/max(.0001,oldClip.w)*.5+.5;

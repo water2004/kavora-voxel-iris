@@ -11,6 +11,7 @@ flat in vec2 mid,halfTile;
 flat in int material;
 flat in float emission;
 #ifdef KV_TRANSPARENT
+#include "/lib/interface.glsl"
 /* RENDERTARGETS: 4,5 */
 layout(location=0) out vec4 front;
 layout(location=1) out vec4 interfaceData;
@@ -38,7 +39,7 @@ void main(){
 #ifdef KV_TRANSPARENT
     if(c.a<.001 && material!=14) discard;
     front=c;
-    interfaceData=vec4(octEncode(n),float(material)/255.,lm.y);
+    interfaceData=packInterface(octEncode(n),uint(material),lm.y,false);
 #else
     if(c.a<max(.01,alphaTestRef)) discard;
     vec4 normalMap=textureGrad(normals,st,dx,dy);

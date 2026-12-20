@@ -1,6 +1,5 @@
 #include "/lib/dimensions.glsl"
 #include "/lib/cloud/state.glsl"
-uniform sampler2D colortex5;
 #ifdef KV_TAA
 const float temporalEnabled=1.;
 #else
@@ -9,7 +8,7 @@ const float temporalEnabled=0.;
 // Water is the front endpoint. Glass is composed after its opaque background.
 float cloudEndpoint(vec2 tc){
     vec3 p;
-    bool water=round(textureLod(colortex5,tc,0.).z*255.)==14.;
+    bool water=interfaceAt(tc).material==14;
     return surfaceAt(tc,water,p)?min(CLOUD_SKY-32.,length(p)):CLOUD_SKY;
 }
 vec2 cloudOffset() {

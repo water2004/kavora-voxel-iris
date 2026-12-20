@@ -3,7 +3,7 @@
 #include "/lib/sky.glsl"
 #include "/lib/weather.glsl"
 in vec2 uv;
-uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex5;
+uniform sampler2D colortex0,colortex1,colortex2,colortex3;
 /* RENDERTARGETS: 6,0,2 */
 layout(location=1) out vec4 camera;
 layout(location=2) out vec4 reflected;
@@ -30,7 +30,7 @@ void main() {
     opening=1.;
 #endif
     float depth=0.;
-    bool water=id!=32 && round(texelFetch(colortex5,ivec2(gl_FragCoord.xy),0).z*255.)==14.;
+    bool water=id!=32 && interfaceAt(uv).material==14;
 #ifdef KV_OVERWORLD
     if(id!=32){
         if(isEyeInWater==1 && !water) depth=max(.05,-p.y);

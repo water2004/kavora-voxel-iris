@@ -1,7 +1,7 @@
 #include "/lib/dimensions.glsl"
 #include "/lib/light/field.glsl"
 #include "/lib/cloud/state.glsl"
-uniform sampler2D colortex3,colortex5,colortex7,colortex8,colortex9,colortex10,colortex11;
+uniform sampler2D colortex3,colortex7,colortex8,colortex9,colortex10,colortex11;
 #include "/lib/motion.glsl"
 in vec2 uv;
 /* RENDERTARGETS: 10 */
