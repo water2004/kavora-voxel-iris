@@ -16,6 +16,9 @@ layout(location=0) out vec4 result;
 void main(){
     vec4 opaque=textureLod(colortex6,uv,0.);
     vec3 hdr=opaque.rgb;
+#if KV_DEBUG == 0
+    hdr=texelFetch(colortex0,ivec2(gl_FragCoord.xy),0).rgb;
+#endif
     vec3 ray=worldRay(uv);
     vec3 p,bottom;
     bool surface=surfaceAt(uv,true,p);
@@ -46,7 +49,7 @@ void main(){
         float parallax;
         hdr=interfaceRadiance(hdr,p,ray,octDecode(front.xy),int(round(front.z*255.)),opening,glass,depth,parallax);
         tag=round(front.z*255.)==14. ? 2.+parallax : 4.;
-    }else if(surface && hasBottom && opaque.a<.48 && !hand) hdr=gloss(hdr,p,ray,opaque.a,face);
+    }else if(surface && hasBottom && opaque.a<.56 && !hand) hdr=gloss(hdr,p,ray,face);
     if(!hand) hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface);
 #if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
     if(!hand && !pane && isEyeInWater==0){

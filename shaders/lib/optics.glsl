@@ -65,7 +65,8 @@ vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,vec3 continuation,float 
     uint data;
     vec3 other;
     if(traceWorld(p,d,through?36.:54.,hit,n,data)){
-        other=voxelRadiance(hit,n,data,openness,through?max(.0,p.y-hit.y):0.);
+        Receiver h=Receiver(hit,n,n,cellColor(data),vec4(0.),cellId(data),1.,1.,openness,cellGlow(data),0.,through?max(.0,p.y-hit.y):0.);
+        other=shadeSurface(h,-d,true,false).outgoing;
         travel=length(hit-p);
         if(through && backDistance>0.){
             float sameDepth=1.-smoothstep(.34,2.,abs(travel-backDistance));
@@ -126,14 +127,13 @@ vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,
     parallax=(transmitted ? 1. : 0.)+.99*ratio;
     return mix(transmissionColor,incident+glitter,F);
 }
-vec3 gloss(vec3 hdr,vec3 p,vec3 d,float r,vec4 face){
+vec3 gloss(vec3 hdr,vec3 p,vec3 d,vec4 face){
     vec4 surface=textureLod(colortex1,uv,0.);
     vec3 n=octDecode(face.xy);
     vec3 ns=visibleNormal(n,octDecode(surface.xy),-d);
-    vec3 a=textureLod(colortex0,uv,0.).rgb;
-    a*=a;
-    float wet;
-    DryMaterial mat=finishAt(int(round(face.z*255.)),a,textureLod(colortex2,uv,0.),n,surface.w,wet);
+    vec4 response=texelFetch(colortex2,ivec2(gl_FragCoord.xy),0);
+    if(peak(response.rgb)<=0.) return hdr;
+    float wet=response.a;
     if(wet>.001 && n.y>.9){
         vec2 slope=rainPatch(eye+p,2.*length(p)/viewHeight,false)[2].xz;
         ns=normalize(mix(ns,n,.7*wet)-vec3(slope.x,0.,slope.y)*wet);
@@ -142,7 +142,5 @@ vec3 gloss(vec3 hdr,vec3 p,vec3 d,float r,vec4 face){
     if(dot(n,reflected)<0.) reflected=reflect(d,n);
     float travel;
     vec3 radiance=sceneRay(p+n*.049,reflected,surface.w,false,vec3(0.),0.,travel);
-    vec3 f=filmFresnel(mat,wet);
-    vec3 F=f+(1.-f)*pow(1.-saturate(-dot(ns,d)),5.);
-    return hdr+F*radiance*(1.-smoothstep(.14,.48,r));
+    return hdr+response.rgb*response.rgb*radiance;
 }

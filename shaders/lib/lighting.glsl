@@ -1,6 +1,7 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
 #include "/lib/light/mobile.glsl"
+#include "/lib/lobe.glsl"
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/distant.glsl"
 #include "/lib/weather.glsl"
@@ -99,9 +100,9 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
 // Receiver position, hit BRDF and normal are shared by primary and
 // secondary queries. Only the visibility budget differs for reflections.
 vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
-                   float depth,Highlight h,bool secondary,out vec3 specular,out vec3 tr) {
+                   float depth,Highlight h,bool secondary,bool mapped,out vec3 specular,out vec3 tr) {
     vec3 air=keyDir();
-    bool leaves=id==2 || id==10;
+    bool leaves=(id==2 || id==10) && !mapped;
     bool submerged=depth>0.;
     vec3 face=leaves && dot(n,air)<0. ? -n : n;
     float cosine=dot(n,air);
@@ -130,9 +131,9 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
     } else if(open>0. && (cosine>0. || leaves)) {
         tr=id==32 ? vec3(1.) : shadowAt(p,face,secondary?1:KV_SHADOW_TAPS)*cloudShadow(p);
         tr*=relief*smoothstep(0.,.64,open);
+        float shading=max(0.,dot(h.normal,air));
+        if(!leaves) cosine=min(shading,cosine*2.);
         if(h.alpha2>0.){
-            float shading=max(0.,dot(h.normal,air));
-            if(!leaves) cosine=min(shading,cosine*2.);
 #ifdef KV_END
             const float radius2=.096;
 #else
@@ -143,7 +144,7 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
     }
     float response=leaves ? (.23+.63*abs(cosine))*(cosine<0. ? KV_LEAF_LIGHT : 1.) : max(0.,cosine);
     direct=keyLight()*tr*response;
-    if(!submerged && scatter>0. && h.alpha2>0. && dot(h.normal,air)<0.){
+    if(!submerged && scatter>0. && dot(h.normal,air)<0.){
         vec3 exitPoint=p-n*(leaves ? .04 : 1.025);
         vec3 visibility=shadowAt(exitPoint,-n,1)*cloudShadow(exitPoint);
         float forward=pow(saturate(dot(air,-h.view)),4.);
@@ -153,7 +154,7 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
 }
 
 vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
-                   vec3 albedo,bool secondary,out vec3 specular) {
+                   vec3 albedo,bool secondary,out vec3 specular,out vec3 incoming) {
     vec3 q=cellSpace(p)+n*.026;
     ivec3 receiver=ivec3(floor(q));
     float trust=lampCoverage(p);
@@ -161,7 +162,7 @@ vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
 #ifndef KV_OVERWORLD
     open=1.;
 #endif
-    vec3 incoming=ambientSky(n,open);
+    incoming=ambientSky(n,open);
     vec3 regionalLight=trust<1. ? regionalLighting(p+n*.026,n,blockLight) : vec3(0.);
     vec3 local=regionalLight;
     specular=vec3(0.);
@@ -180,21 +181,69 @@ vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
         local=mix(regionalLight,direct,trust);
         specular*=trust*KV_LAMPS;
     }
-    return incoming+local*KV_LAMPS;
-}
-// A secondary hit and a GI probe see the same incident field as the primary
-// surface. The captured voxel only carries a coarse diffuse reflectance.
-vec3 voxelRadiance(vec3 p,vec3 n,uint data,float opening,float depth){
-    int id=cellId(data);
-    vec3 a=cellColor(data);
-    a*=a;
-    if(id==15) return molten(a);
-    vec3 at=p+.055*n;
-    vec3 specular,tr;
-    vec3 light=diffuseField(at,n,opening,0.,diffuseOnly(),a,true,specular);
-    light+=incidentLight(at,n,id,opening,1.,0.,depth,diffuseOnly(),true,specular,tr);
-    float level=cellGlow(data);
-    return a*light+KV_EMISSION*lampTint(id)*level*level*(.04+3.4*a);
+    return local*KV_LAMPS;
 }
 
+// Radiance returned to another ray excludes the specular lobe seen only by
+// the camera. Primary pixels and off-screen hits share the same material.
+struct Receiver {
+    vec3 p;
+    vec3 n;
+    vec3 normal;
+    vec3 base;
+    vec4 spec;
+    int id;
+    float ao,visibility,opening,level,blockLight,depth;
+};
+struct Shading {
+    vec3 outgoing;
+    vec3 camera;
+    vec3 sharp;
+    vec3 transmittance;
+    float roughness;
+    float film;
+};
+Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
+    vec3 n=hit.n;
+    vec3 ns=visibleNormal(n,hit.normal,v);
+    vec3 albedo=hit.base*hit.base;
+    float film;
+    DryMaterial m=finishAt(hit.id,albedo,hit.spec,n,hit.opening,film);
+    bool mapped=hasSpec(hit.spec);
+    float r=max(.045,m.roughness);
+    bool directView=!secondary && !covered;
+    Highlight h=Highlight(ns,v,m.f0,directView ? r*r*r*r : 0.);
+    vec3 lampSpec,ambient;
+    vec3 lamps=diffuseField(hit.p,n,hit.opening,hit.blockLight,h,albedo,secondary,lampSpec,ambient);
+    vec3 sunSpec,tr;
+    float scatter=max(0.,(hit.spec.b*255.-65.)/190.);
+    vec3 sun=incidentLight(hit.p,n,hit.id,hit.opening,hit.visibility,scatter,hit.depth,h,secondary,mapped,sunSpec,tr);
+    vec3 f0=filmFresnel(m,film);
+    vec4 integral=lobe(dot(ns,v),r);
+    vec3 energy=reflectedFraction(integral,f0);
+    vec3 loss=m.metallic>0. ? reflectedFraction(integral,vec3(.043)) : energy;
+    vec3 diffuse=(1.-loss)*(1.-m.metallic)*albedo;
+    ambient*=hit.ao;
+    vec3 glow;
+    if(mapped){
+        float strength=hit.spec.a<.999?hit.spec.a*(255./254.):0.;
+        glow=5.*strength*albedo;
+    }else{
+        float core=smoothstep(.07,.49,peak(albedo));
+        float mask=hit.id==40 || hit.id==41 || hit.id==48 ? .023+.977*core : .28+.72*core;
+        glow=lampTint(hit.id)*(hit.level*hit.level*mask)*(.65+3.4*albedo);
+    }
+    vec3 body=KV_EMISSION*glow+diffuse*(ambient+sun+lamps+.0035);
+    vec3 outgoing=body+energy*ambient;
+    vec3 sharp=vec3(0.);
+    bool matte=(hit.id==2 || hit.id==10 || hit.id==16) && !mapped;
+    if(directView && !matte) sharp=sharpFraction(integral,f0,length(hit.p),r);
+    vec3 camera=body+sunSpec+lampSpec+(energy-sharp)*ambient;
+    if(hit.id==15 && !mapped){
+        outgoing=molten(albedo);
+        camera=outgoing;
+        sharp=vec3(0.);
+    }
+    return Shading(outgoing,camera,sharp,tr,r,film);
+}
 #endif
