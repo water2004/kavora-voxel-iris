@@ -1,75 +1,59 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
-#include "/lib/cell.glsl"
-#include "/lib/finish.glsl"
-#include "/lib/sky_air.glsl"
-#include "/lib/climate.glsl"
-uniform sampler3D voxelLight;
-uniform usampler3D voxelScene;
-uniform sampler2D shadowtex0,shadowtex1,shadowcolor0;
-uniform mat4 shadowModelView,shadowProjection;
-uniform int heldBlockLightValue,heldBlockLightValue2,heldItemId,heldItemId2;
-vec3 keyLight(){
-#ifdef KV_OVERWORLD
-    return airLight(dot(sunDir(),keyDir())>0.?0:1)/AIR_PI;
-#elif defined(KV_END)
-    return vec3(.23,.21,.39);
-#else
-    return vec3(.0);
-#endif
-}
-vec3 skyIrradiance() {
-#ifdef KV_OVERWORLD
-    return max(airLight(6),vec3(.005,.009,.018))*KV_SKY*skyReturn(viewerClimate());
-#elif defined(KV_NETHER)
-    return .025+fogColor*fogColor*.56;
-#else
-    return vec3(.085,.072,.146);
-#endif
-}
-vec3 shadowAt(vec3 p,vec3 n,int taps) {
-#ifndef KV_OVERWORLD
-    return vec3(1.);
-#else
-    vec3 q=(shadowProjection*shadowModelView*vec4(p+n*.028,1.)).xyz;
-    float stretch=.16+.84*length(q.xy);
-    q.xy/=stretch;
-    q.z*=.35;
-    float fade=smoothstep(.89,.995,max(abs(q.x),abs(q.y)));
-    if(fade>=1. || abs(q.z)>=1.) return vec3(1.);
-    q=q*.5+.5;
-    q.z-=.000055+.000165*stretch;
-    vec3 tr=vec3(0.);
-    vec3 world=p+mod(cameraPosition,256.);
-    float angle=hash12(floor(world.xz*32.)+floor(world.y*31.)) * 6.28318;
-    float texel=1./float(textureSize(shadowtex1,0).x);
-    float blocker=textureLod(shadowtex1,q.xy,0.).r;
-    float radius=texel*(1.15+clamp((q.z-blocker)*120.,0.,3.));
-    for(int i=0;i<taps;i++){
-        float phi=angle+float(i)*2.399963;
-        vec2 tc=q.xy+vec2(cos(phi),sin(phi))*sqrt(float(i)/float(taps))*radius;
-        float a=textureLod(shadowtex0,tc,0.).r;
-        if(q.z<=a) tr+=1.;
-        else if(q.z<=textureLod(shadowtex1,tc,0.).r) tr+=textureLod(shadowcolor0,tc,0.).rgb;
+#include "/lib/light/daylight.glsl"
+#include "/lib/light/emitters.glsl"
+
+vec3 irradianceAt(ivec3 local,vec3 n,float open) {
+    vec3 coarse = skyIrradiance()*(.59+.33*n.y)*open*open;
+    ivec3 q = local-gridBase();
+    float fine = inGrid(q) ? gridCoverage(q) : 0.;
+    if (fine<1.) coarse+=KV_LAMPS*outerIrradiance(local,2.*n);
+    if (fine<=0.) return coarse;
+    int id = 3*gridIndex(q);
+    vec3 value = vec3(0.);
+    for (int axis=0;axis<3;axis++) {
+        if (abs(n[axis])<.001) continue;
+        uvec2 pair = lobes[id+axis];
+        value += n[axis]*n[axis]*energy(n[axis]>0. ? pair.x : pair.y);
     }
-    return mix(tr/float(taps),vec3(1.),fade);
-#endif
+    return mix(coarse,value,fine*KV_BOUNCE);
 }
-vec3 cellFlux(vec3 p,float vanilla) {
-    ivec3 size=textureSize(voxelLight,0);
-    vec3 q=cellSpace(p,size);
-    vec3 outside=vec3(1.,.6,.27)*pow(vanilla,3.)*.86;
-    vec3 gap=min(q,vec3(size)-q);
-    float coverage=smoothstep(0.,5.,min(gap.x,min(gap.y,gap.z)));
-    if(coverage<=0.) return outside;
-    vec3 field=textureLod(voxelLight,q/vec3(size),0.).rgb;
-    return mix(outside,field+outside*(.16+.5*(1.-smoothstep(.003,.06,peak(field)))),coverage);
+
+// E+ - E- equals four times the first moment of the incoming radiance.
+// The mean of the six lobes estimates its zeroth moment. Convolve those
+// moments with the phase function, excluding the separate directional beam.
+vec3 probeScatter(int index,vec3 ray,float g) {
+    int id = 3*index;
+    vec3 mean = vec3(0.), first = vec3(0.);
+    for (int axis=0;axis<3;axis++) {
+        uvec2 pair = lobes[id+axis];
+        vec3 a = energy(pair.x), b = energy(pair.y);
+        mean += a+b;
+        first += (a-b)*ray[axis];
+    }
+    return max(vec3(0.),mean/6.+.75*g*first);
+}
+// Integrate the volume on continuous world-space coordinates. The probe
+// stores the mean plus its first angular moment in the two spare bytes.
+vec3 cellFlux(vec3 p,float vanilla){
+    vec3 local=cellSpace(p)-.5;
+    ivec3 base=ivec3(floor(local));
+    vec3 f=fract(local);
+    vec3 sum=vec3(0.);
+    for(int i=0;i<8;i++){
+        ivec3 stepCell=ivec3(i&1,(i>>1)&1,i>>2);
+        vec3 w=mix(1.-f,f,vec3(stepCell));
+        sum+=w.x*w.y*w.z*energy(lampAt(base+stepCell).y);
+    }
+    vec3 border=min(local,vec3(extent)-local);
+    float trust=smoothstep(0.,8.,min(border.x,min(border.y,border.z)));
+    return mix(vec3(1.,.6,.27)*pow(vanilla,3.)*.86,sum,trust);
 }
 // Traverse recorded optical cells. A query may leave the captured scene
 // without finding a surface. The caller owns the sky fallback.
 bool traceWorld(vec3 p,vec3 d,float reach,out vec3 hit,out vec3 normal,out uint data){
     ivec3 size=textureSize(voxelScene,0);
-    vec3 o=cellSpace(p,size);
+    vec3 o=cellSpace(p);
     ivec3 cell=ivec3(floor(o));
     ivec3 stepDir=ivec3(sign(d));
     vec3 inv=1./max(abs(d),vec3(1e-6));
@@ -81,9 +65,15 @@ bool traceWorld(vec3 p,vec3 d,float reach,out vec3 hit,out vec3 normal,out uint 
         side[axis]+=inv[axis];
         cell[axis]+=stepDir[axis];
         if(!resident(cell,size)) break;
-        data=texelFetch(voxelScene,cell,0).r;
+        uvec2 record=worldLoad(cell);
+        data=record.x;
         int id=cellId(data);
         if(data==0u || id==14 || id==4 || id==5 || id==10) continue;
+        if(worldKind(record)==KV_PARTIAL){
+            vec3 n;
+            if(!shapeHit(record,o-vec3(cell),mix(-inv,inv,greaterThanEqual(d,vec3(0.))),
+                         distance,min(side.x,min(side.y,side.z)),n)) continue;
+        }
         hit=p+d*distance;
         normal=vec3(0.);
         normal[axis]=-float(stepDir[axis]);
@@ -107,14 +97,59 @@ vec3 heldLighting(vec3 p,vec3 n) {
     }
     return light;
 }
-vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float lamp,vec3 bounce) {
-    vec3 sky=skyIrradiance()*(.59+.33*n.y);
-#ifdef KV_OVERWORLD
-    sky*=skyLight*skyLight;
+
+// Resolve irradiance on the receiving side of the surface. Cells touching
+// the receiver have a finite footprint. Missing solid-angle support at a
+// corner contributes local occlusion independently of the normalized light.
+vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
+    bounce = vec3(0.);
+    vec3 f = fract(p-.5);
+    ivec3 base = ivec3(floor(p-.5));
+    vec4 light = vec4(0.);
+    float sum = 0.;
+    for (int i=0;i<8;i++) {
+        ivec3 delta = (ivec3(i)>>ivec3(0,1,2))&1;
+        vec3 w = mix(1.-f,f,vec3(delta));
+        float k = w.x*w.y*w.z;
+        if (k<.0005) continue;
+        uvec2 c = worldLoad(base+delta);
+        if (worldKind(c)==2u || worldKind(c)==0u) continue;
+        vec3 farLight = cosineResponse(distantCells[lampIndex(base+delta)],n);
+        light += vec4(farLight,open)*k;
+        sum += k;
+        bounce += irradianceAt(base+delta,n,open)*k;
+    }
+    ao = .35+.65*sqrt(min(1.,sum));
+    bounce /= max(.001,sum);
+    return light/max(.001,sum);
+}
+
+// Receiver position, hit BRDF and normal are shared by primary and
+// secondary queries. Only the visibility budget differs for reflections.
+vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float blockLight,Highlight h,
+                   vec3 albedo,bool secondary,out vec3 specular) {
+    vec3 q=cellSpace(p)+n*.026;
+    ivec3 receiver=ivec3(floor(q));
+    vec3 gap=min(q,vec3(extent)-q);
+    float trust=smoothstep(0.,8.,min(gap.x,min(gap.y,gap.z)));
+    float open=skyLight;
+#ifndef KV_OVERWORLD
+    open=1.;
 #endif
-    vec3 local=cellFlux(p+.48*n,lamp);
-    return sky+keyLight()*tr*(max(0.,dot(n,keyDir()))*smoothstep(.0,.64,skyLight))+
-           local*KV_LAMPS+bounce*KV_BOUNCE;
+    vec3 incoming=skyIrradiance()*(.59+.33*n.y)*open*open;
+    vec3 vanilla=vec3(1.,.6,.27)*pow(blockLight,3.)*.86;
+    vec3 local=vanilla;
+    specular=vec3(0.);
+    if(trust>0.){
+        float ao;
+        vec3 bounce;
+        vec3 distant=sampleLight(cellSpace(p)+n*.499,n,open,bounce,ao).rgb;
+        incoming=mix(incoming,bounce*ao,trust);
+        vec3 direct=localRadiance(q,n,distant,h,albedo,.01+peak(incoming*albedo),secondary,specular);
+        local=mix(vanilla,direct,trust);
+        specular*=trust*KV_LAMPS;
+    }
+    return incoming+keyLight()*tr*(max(0.,dot(n,keyDir()))*smoothstep(.0,.64,skyLight))+local*KV_LAMPS;
 }
 // A secondary hit and a GI probe see the same incident field as the primary
 // surface. The captured voxel only carries a coarse diffuse reflectance.
@@ -125,30 +160,10 @@ vec3 voxelRadiance(vec3 p,vec3 n,uint data,float opening){
     if(id==15) return molten(a);
     vec3 at=p+.055*n;
     vec3 tr=shadowAt(at,n,1);
-    vec3 light=directDiffuse(at,n,tr,opening,0.,vec3(0.));
+    vec3 specular;
+    vec3 light=directDiffuse(at,n,tr,opening,0.,diffuseOnly(),a,true,specular);
     float level=cellGlow(data);
     return a*light+KV_EMISSION*lampTint(id)*level*level*(.04+3.4*a);
 }
-vec4 diffuseGather(vec3 p,vec3 n,float opening){
-    vec3 extent=vec3(textureSize(voxelScene,0))*.5-abs(p);
-    float blend=smoothstep(0.,7.,min(extent.x,min(extent.y,extent.z)));
-    if(blend<=0.) return vec4(0.,0.,0.,1.);
-    vec3 tangent=normalize(cross(n,abs(n.y)>.86?vec3(0.,0.,1.):vec3(0.,1.,0.)));
-    vec3 binormal=cross(n,tangent);
-    vec3 h,face;
-    uint data;
-    float occlusion=0.;
-    vec3 sum=vec3(0.);
-    // Fixed cosine quadrature in face space. No rotating grain or temporal
-    // convergence is required to get the first bounce after a block edit.
-    for(int i=0;i<4;i++) {
-        vec3 d=n*.62+tangent*((i&1)==0?.555:-.555)+binormal*((i&2)==0?.555:-.555);
-        if(!traceWorld(p+.04*n,d,6.,h,face,data)) continue;
-        float r=length(h-p);
-        float weight=1.-smoothstep(1.,6.,r);
-        sum+=voxelRadiance(h,face,data,opening)*weight;
-        occlusion+=1.-smoothstep(.0,2.6,r);
-    }
-    return vec4(.15*blend*sum,1.-occlusion*.176*blend);
-}
+
 #endif

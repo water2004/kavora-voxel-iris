@@ -5,7 +5,7 @@ uniform sampler2D gtexture;
 in vec4 at_midBlock;
 in vec2 mc_midTexCoord;
 in vec4 mc_Entity;
-layout(r32ui) uniform uimage3D sceneOut;
+layout(r32ui) uniform uimage3D sceneOut,shapeOut;
 #endif
 out vec2 tex;
 out vec4 vertexColor;
@@ -20,9 +20,16 @@ void main(){
     material=max(0,int(mc_Entity.x+.5));
     vec3 center=(shadowModelViewInverse*pos).xyz+at_midBlock.xyz/64.;
     ivec3 size=imageSize(sceneOut);
-    ivec3 cell=ivec3(floor(cellSpace(center,size)));
+    ivec3 cell=ivec3(floor(cellSpace(center)));
     if(resident(cell,size)) {
         vec3 c=textureLod(gtexture,mc_midTexCoord,2.).rgb*vertexColor.rgb;
+        // The shadow stream supplies actual model endpoints, including modded
+        // meshes. Keep the occupied coordinates on each axis and an estimate
+        // of adjacent sky light when no Java block model is available.
+        ivec3 q=ivec3(clamp(round(4.-at_midBlock.xyz*.125),0.,8.));
+        uint sky=uint(clamp(round((gl_TextureMatrix[1]*gl_MultiTexCoord1).y*4.),0.,4.));
+        uint axes=(1u<<q.x)|(1u<<(9+q.y))|(1u<<(18+q.z));
+        imageAtomicOr(shapeOut,cell,axes|(1u<<(27u+sky)));
         imageAtomicMax(sceneOut,cell,encodeCell(material,clamp(at_midBlock.w,0.,15.),c));
     }
 #endif

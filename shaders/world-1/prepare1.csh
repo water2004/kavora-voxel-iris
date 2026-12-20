@@ -1,3 +1,6 @@
 #version 430 compatibility
 #define KV_NETHER
-#include "/program/propagate.glsl"
+#define KV_GRID_COMPUTE
+layout(local_size_x=8,local_size_y=8) in;
+const ivec3 workGroups=ivec3(16,16,8);
+#include "/program/light/lamps.glsl"

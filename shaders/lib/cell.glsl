@@ -14,9 +14,12 @@ vec3 lampTint(int id) {
     if (id==15) return vec3(1.,.259,.031);
     return vec3(1.,.71,.43);
 }
-vec3 cellSpace(vec3 p,ivec3 size) {
-    return p+fract(cameraPosition)+vec3(size/2);
-}
+// Keep receiver tiles aligned with world space. The eye stays within
+// four cells of the centre, including across Iris camera recentres.
+const ivec3 extent=ivec3(128,64,128);
+ivec3 cellOrigin(){return ((cameraPositionInt+4)&~7)-extent/2;}
+vec3 eyePoint(){return vec3(cameraPositionInt-cellOrigin())+cameraPositionFract;}
+vec3 cellSpace(vec3 p){return p+eyePoint();}
 bool resident(ivec3 p,ivec3 size) { return all(lessThan(uvec3(p),uvec3(size))); }
 // One stable atomic winner per cell. Emission has priority over non-emissive overlays.
 // An explicit presence bit distinguishes a default block from an unobserved cell.
