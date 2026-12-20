@@ -6,8 +6,8 @@
 
 ## Compatibility
 
-- Minecraft Java Edition 26.3 with [Iris](https://modrinth.com/mod/iris) and [Sodium](https://modrinth.com/mod/sodium)
-- OpenGL 4.3 with compute shaders, shader storage buffers and custom images
+- [Iris](https://modrinth.com/mod/iris) with compute shaders, custom images, SSBOs and block emission attributes
+- OpenGL with GLSL 4.30 support
 - Optional support for [Voxy](https://modrinth.com/mod/voxy) distant terrain and LabPBR 1.3 materials
 
 ## Installation
