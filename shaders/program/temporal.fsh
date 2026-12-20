@@ -24,7 +24,7 @@ void main(){
     vec4 old=textureLod(colortex10,before,0.);
     if(any(isnan(old)) || any(isinf(old))) return;
     if(sky!=(old.a==0.)) return;
-    float weight=sky?.9:.86;
+    float weight=sky?.62:.86;
     if(!sky) weight*=1.-smoothstep(.04,.18,abs(length(previous)-old.a)/max(1.,now.a));
     if(id==32u || id==16u) weight=min(.46,weight);
     vec3 lo=decorrelate(now.rgb),hi=lo;

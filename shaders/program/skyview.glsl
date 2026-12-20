@@ -81,8 +81,11 @@ vec3 stormLight() {
     return lightningBoltPosition.w*vec3(.30,.37,.52);
 }
 
+#define BAKE_CIRRUS
+#include "/lib/cloud/cirrus.glsl"
 void prepareLight(float h, float sy, float rain) {
     uint i = gl_LocalInvocationIndex;
+    iceBeams(i,sy,rain);
     // Deterministic 16x16 quadrature of E_sky/pi. The elevation measure is
     // mu dmu, and a cosine warp resolves both forward scattering lobes.
     vec4 acc = vec4(0.);

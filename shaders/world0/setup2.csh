@@ -1,3 +1,3 @@
 #version 430 compatibility
-#define KV_OVERWORLD
-#include "/program/banks.glsl"
+#define RESET_CLIPMAP
+#include "/program/cloud/update.glsl"

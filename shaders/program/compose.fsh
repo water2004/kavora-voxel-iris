@@ -1,9 +1,14 @@
 #include "/lib/dimensions.glsl"
 #include "/lib/lighting.glsl"
 #include "/lib/sky.glsl"
-#include "/lib/clouds.glsl"
+#include "/lib/weather.glsl"
+#ifdef KV_OVERWORLD
+#include "/lib/cloud/resolve.glsl"
+#else
+uniform sampler2D colortex5;
+#endif
 in vec2 uv;
-uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex4,colortex5,colortex6,colortex8,colortex9;
+uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex4,colortex6,colortex8;
 #include "/lib/optics.glsl"
 #include "/lib/mist.glsl"
 /* RENDERTARGETS: 7 */
@@ -19,9 +24,10 @@ void main(){
     vec4 face=textureLod(colortex3,uv,0.);
     float range=surface?length(p):0.;
 #if KV_DEBUG == 0
-    vec4 cloud=textureLod(colortex9,uv,0.);
-    if(!hasBottom || max(cameraPosition.y,cameraPosition.y+bottom.y)>106.)
-        hdr=hdr*cloud.a+cloud.rgb;
+#if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
+    vec4 cloud=resolveCloud(uv);
+    hdr=cloud.rgb+(1.-cloud.a)*hdr;
+#endif
     float opening=hasBottom?textureLod(colortex1,uv,0.).w:1.;
     bool hand=round(face.z*255.)==32.;
     if(surface && front.z>0. && !hand){

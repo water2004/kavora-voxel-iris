@@ -2,7 +2,7 @@
 uniform sampler2D colortex10;
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(1,1,1);
-layout(rgba16f) uniform image2D meter;
+layout(std430,binding=1) buffer Meter { vec4 exposure; };
 // One workgroup meters a stratified 128 x 72 subset of linear scene light.
 // Histogram clipping limits the influence of small emitters and dark borders.
 shared uint bins[64];
@@ -45,10 +45,10 @@ void main() {
     // and render target changes invalidate the previous meter reading.
     float ev = aim;
     if (frameCounter>1 && length(cameraPosition-previousCameraPosition)<12.) {
-        float old = imageLoad(meter,ivec2(0)).x;
+        float old = exposure.x;
         float rate = aim>old ? 2.12 : 4.35;
         // A short flash should not dim the frames immediately after it.
         ev = lightningBoltPosition.w>0. ? old : mix(aim,old,exp(-frameTime*rate));
     }
-    imageStore(meter,ivec2(0),vec4(ev,average,aim,frameTime));
+    exposure=vec4(ev,average,aim,frameTime);
 }

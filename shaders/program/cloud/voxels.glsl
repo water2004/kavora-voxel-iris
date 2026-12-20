@@ -1,13 +1,27 @@
+#include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud_bounds.glsl"
-layout(local_size_x=8,local_size_y=8) in;
-const ivec3 workGroups=ivec3(33,33,10);
-uniform sampler3D thermals;
-layout(rgba8) uniform writeonly image3D cloudOut;
-const float CLOUD_BASE=96., CLOUD_EXTENT=3072., HEIGHT_SCALE=1.6;
-float cloudHeight(float cell){return CLOUD_BASE+cell*(12.+.09375*cell);}
+uniform sampler3D thermals,thermal1,thermal2,thermal3;
+// Four mip levels are supplied separately because Iris raw textures have one level.
+vec4 thermalField(vec3 tc,float level){
+    if(level<=0.) return textureLod(thermals,tc,0.);
+    if(level<1.) return mix(textureLod(thermals,tc,0.),textureLod(thermal1,tc,0.),level);
+    if(level<2.) return mix(textureLod(thermal1,tc,0.),textureLod(thermal2,tc,0.),level-1.);
+    if(level<3.) return mix(textureLod(thermal2,tc,0.),textureLod(thermal3,tc,0.),level-2.);
+    return textureLod(thermal3,tc,0.);
+}
+#ifdef OUTER
+#include "/lib/storage.glsl"
+layout(std430,binding=4) writeonly buffer RemoteConvection { uint remoteData[]; };
+const float HEIGHT_SCALE=8.;
+#else
+const float HEIGHT_SCALE=1.;
+layout(rgba8) uniform writeonly image3D structureOut;
+layout(r8) uniform writeonly image3D insideOut;
+#endif
 
-// Bake the Voxel convection templates at pack load. Two border columns
-// make trilinear sampling periodic even with clamped Iris image samplers.
+// One thread per column, eight levels at a time. Only entering
+// bricks evaluate the fluid templates.
+
 uint randomBits(uint x) {
     x^=x>>16;
     x*=0x7feb352du;
@@ -21,18 +35,18 @@ vec4 random4(uint key) {
 }
 
 // One globally deterministic placement per power-of-two cell, with
-// independent seed streams for each family. The full horizontal diagonal
+// independent seed streams for each family. The full horizontalScratch diagonal
 // plus centre jitter fits inside the explicitly visited 3 by 3 patch.
-void bank(ivec2 b,int shift,int first,inout vec4 field[8]) {
+void bank(ivec2 b,int shift,int first,int level,inout vec4 field[8],inout float inside[8]) {
     int period=1<<shift;
     ivec2 cell=b>>shift;
     vec2 point=vec2(b&(period-1))-.5*float(period);
     float bottom=cloudHeight((float(first)+.5)*HEIGHT_SCALE);
     float top=cloudHeight((float(first)+7.5)*HEIGHT_SCALE);
     int family=shift-9;
-    if (family==0 && bottom>560.) return;
-    if (family==1 && bottom>1500.) return;
-    if (family==2 && bottom>2200.) return;
+    if (family==0 && bottom>560.+KV_CUMULUS_ALTITUDE) return;
+    if (family==1 && bottom>1500.+KV_CUMULUS_ALTITUDE) return;
+    if (family==2 && bottom>2200.+KV_CUMULUS_ALTITUDE) return;
     // A single uniform scale in world space leaves overhangs, pockets
     // and shear from the fluid simulation intact. XZ rotation and an
     // optional reflection in the cross-wind direction add variation.
@@ -44,13 +58,13 @@ void bank(ivec2 b,int shift,int first,inout vec4 field[8]) {
     const vec4 maxMoist=vec4(.84,.57,.78,.90);
     for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++) {
         ivec2 offset=ivec2(i,j);
-        uvec2 id=uvec2((cell+offset)&((8192>>shift)-1));
-        uint key=randomBits(id.x*0x9e3779b9u+id.y*0xb5297a4du+uint(shift)*193357u+158912u);
+        uvec2 id=uvec2(cell+offset);
+        uint key=randomBits(id.x*0x9e3779b9u+id.y*0xb5297a4du+uint(shift)*193357u+cloudSeed);
         vec4 a=random4(key);
         vec2 q=point-float(period)*(vec2(offset)+.73*(a.xy-.5));
         if (dot(q,q)>1.24*float(period*period)) continue;
         vec4 m=random4(randomBits(key^0x3c6ef372u));
-        float base=mix(minBase[family],maxBase[family],m.x);
+        float base=mix(minBase[family],maxBase[family],m.x)+KV_CUMULUS_ALTITUDE;
         int asset=family*8+int(randomBits(key^0xb3f661d9u)>>29);
         vec4 box=CLOUD_BOX[asset];
         float scale=mix(minScale[family],maxScale[family],a.w);
@@ -65,17 +79,19 @@ void bank(ivec2 b,int shift,int first,inout vec4 field[8]) {
         if (m.w<.5) uv.y=-uv.y;
         float threshold=mix(minMoist[family],maxMoist[family],a.z);
         vec3 tile=vec3(asset&3,(asset>>2)&3,asset>>4);
-        float lod=0.;
+        // Account for the horizontalScratch sample footprint before resampling
+        // distant stamps. Keep trilinear taps inside this stamp at all mips.
+        float lod=clamp(log2(.76*cloudResidual[level].z*max(96./box.x,64./box.y)),0.,3.);
         vec3 safe=vec3(4./96.,4./64.,4./96.);
         for (int s=0;s<8;s++) {
             float h=(cloudHeight((float(first+s)+.5)*HEIGHT_SCALE)-floorY)/box.z;
             if (h<=0. || h>=1.) continue;
             vec3 st=vec3(uv+.5,h);
             vec3 tc=(tile+clamp(st,safe,1.-safe))*vec3(.25,.25,.5);
-            vec4 voxel=textureLod(thermals,tc,lod);
+            vec4 voxel=thermalField(tc,lod);
             float hull=voxel.r;
             if (hull<.002) continue;
-
+            inside[s]=max(inside[s],voxel.a*scale);
             // Each atlas sample already stores P, P*W and P*K. Applying
             // the profile a second time here would remove fine shoulders.
             float rh=threshold+(family>1?.13:.08)*(h-.44);
@@ -86,16 +102,39 @@ void bank(ivec2 b,int shift,int first,inout vec4 field[8]) {
         }
     }
 }
-void main(){
-    ivec3 p=ivec3(gl_GlobalInvocationID);
-    if(any(greaterThanEqual(p.xy,imageSize(cloudOut).xy))) return;
-    ivec2 block=(p.xy-1)*32+16;
-    int first=p.z*8;
+
+void main() {
+    ivec3 id=ivec3(gl_GlobalInvocationID);
+#ifdef OUTER
+    if (!farNew(id.xy)) return;
+    int level=3;
+    int first=id.z*8;
+    ivec2 cell=farCell(id.xy);
+    ivec2 block=farBlock(cell);
+#else
+    int level=id.z>>4;
+    if (!cloudNew(id.xy,level)) return; // group uniform by eight-cell alignment
+    int first=(id.z&15)*8;
+    ivec2 cell=cloudWindow[level].xy+id.xy-128;
+    ivec2 block=cloudBlock(cell,level);
+#endif
     vec4 field[8];
-    for(int i=0;i<8;i++) field[i]=vec4(0.);
-    bank(block,10,first,field);
-    bank(block,11,first,field);
-    bank(block,12,first,field);
-    bank(block,9,first,field);
-    for(int i=0;i<8;i++) imageStore(cloudOut,ivec3(p.xy,first+i),field[i]);
+    float inside[8];
+    for (int i=0;i<8;i++) {
+        field[i]=vec4(0.);
+        inside[i]=0.;
+    }
+    bank(block,10,first,level,field,inside);
+    bank(block,11,first,level,field,inside);
+    bank(block,12,first,level,field,inside);
+    bank(block,9,first,level,field,inside);
+    for (int s=0;s<8;s++) {
+#ifdef OUTER
+        remoteData[flatten(ivec3(cell&511,first+s),ivec2(512))]=packUnorm4x8(field[s]);
+#else
+        ivec3 texel=ivec3(cell&255,level*128+first+s);
+        imageStore(insideOut,texel,vec4(inside[s]));
+        imageStore(structureOut,texel,field[s]);
+#endif
+    }
 }

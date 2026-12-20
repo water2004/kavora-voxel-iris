@@ -7,40 +7,28 @@ float airNoise(vec2 p){
     return mix(mix(hash12(a),hash12(a+vec2(1.,0.)),f.x),
                mix(hash12(a+vec2(0.,1.)),hash12(a+vec2(1.)),f.x),f.y);
 }
-vec2 windOffset() {
-    // Integer periods in the advected weather field at the 3600 s timer wrap.
-    return frameTimeCounter*vec2(8192.,8192.)*vec2(3.,1.)/3600.;
-}
-uniform sampler3D cloudGrid;
-float condensation(vec3 q){
-    if(q.y<96. || q.y>3168.) return 0.;
-    float dy=q.y-96.;
-    float z=2.*dy/(12.+sqrt(144.+.375*dy));
-    vec2 local=fract(q.xz/8192.);
-    vec4 m=textureLod(cloudGrid,vec3((local*256.+1.)/258.,z/128.),0.);
-    if(m.r<.001) return 0.;
-    float rh=m.a/max(.008,m.r);
-    float moist=KV_COVER+.28*wetness+.21*(airNoise(q.xz/1430.)-.5);
-    float liquid=m.g*smoothstep(rh-.15,rh+.075,moist);
-    return max(0.,liquid-.028*(1.-m.r));
-}
-float sunColumn(vec3 q,vec3 k){
-    return condensation(q+24.*k)*45.+condensation(q+90.*k)*93.
-        +condensation(q+220.*k)*180.+condensation(q+520.*k)*380.;
-}
-float cloudShadow(vec3 player){
-#if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
-    vec3 k=keyDir();
-    if(k.y<.015) return 1.;
-    vec3 p=player+cameraPosition;
-    p.xz-=windOffset();
-    float slope=1./max(.1,k.y);
-    float optical=0.;
-    for(int i=0;i<6;i++){
-        float y=204.+float(i)*(68.+float(i)*35.);
-        if(y>p.y) optical+=condensation(p+k*((y-p.y)*slope));
-    }
-    return mix(1.,.46+.54*exp(-optical*6.),smoothstep(.015,.23,k.y));
+#include "/lib/cloud/state.glsl"
+#include "/lib/cloud/plane.glsl"
+uniform sampler2D cloudShadowTex;
+vec2 windOffset(){return CLOUD_WIND*cloudClock;}
+float cloudShadow(vec3 local) {
+#if defined(KV_CLOUDS) && defined(KV_OVERWORLD)
+    vec3 light=keyDir();
+    float yWorld=cameraPosition.y+local.y;
+    if(yWorld>=CLOUD_BASE+CLOUD_EXTENT || light.y<=.04) return 1.;
+
+    vec2 uv = (local*cloudPlane(light))/(CLOUD_PITCH*vec2(textureSize(cloudShadowTex,0)));
+    float weight = 1.-smoothstep(.38,.50,length(uv));
+    vec4 t = textureLod(cloudShadowTex,.5+uv,0.);
+    float y = max(0.,yWorld-CLOUD_BASE);
+    vec4 levels = CLOUD_LEVELS;
+    vec4 w = clamp((y-levels)/(vec4(levels.yzw,CLOUD_EXTENT)-levels),0.,1.);
+    float visibility = mix(t.r,t.g,w.x);
+    visibility = mix(visibility,t.b,w.y);
+    visibility = mix(visibility,t.a,w.z);
+    visibility = mix(visibility,1.,w.w);
+    float strength = .90*smoothstep(.04,.085,light.y)*(1.-.36*rainStrength);
+    return mix(1.,visibility,strength*weight*KV_CLOUD_SHADOW);
 #else
     return 1.;
 #endif

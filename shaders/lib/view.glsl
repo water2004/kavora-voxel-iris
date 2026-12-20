@@ -12,6 +12,8 @@ uniform float rainStrength, wetness;
 uniform int isEyeInWater;
 uniform vec3 fogColor;
 uniform ivec2 eyeBrightnessSmooth;
+uniform ivec3 cameraPositionInt;
+uniform vec3 cameraPositionFract;
 uniform float far;
 uniform float nightVision;
 uniform vec4 lightningBoltPosition;

@@ -1,11 +1,22 @@
-#include "/lib/dimensions.glsl"
-#include "/lib/lighting.glsl"
-#include "/lib/clouds.glsl"
+#include "/lib/cloud/screen.glsl"
+#include "/lib/cloud/cloud_ray.glsl"
 in vec2 uv;
-/* RENDERTARGETS: 9 */
+uniform sampler2D colortex14;
+/* RENDERTARGETS: 14,15 */
 layout(location=0) out vec4 layer;
+layout(location=1) out vec2 depths;
 void main(){
-    vec3 p;
-    float limit=surfaceAt(uv,false,p)?length(p):1e6;
-    layer=cloudRay(cameraPosition,worldRay(uv),limit,KV_CLOUD_STEPS);
+    vec2 physical=uv+cloudOffset()/vec2(textureSize(colortex14,0))+currentJitter();
+    float stop=cloudEndpoint(physical);
+    vec3 ray=worldRay(physical);
+    float spatial=hash12(floor(gl_FragCoord.xy));
+    float animated=fract(spatial+.618033989*float(frameCounter&63));
+    vec2 offset=temporalEnabled>.5 ? .07+.86*vec2(animated,spatial) : vec2(.5);
+    float t=0.;
+#ifdef KV_CLOUDS
+    layer=traceClouds(ray,stop,offset,false,t);
+#else
+    layer=vec4(0.);
+#endif
+    depths=vec2(t,stop);
 }

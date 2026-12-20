@@ -3,12 +3,13 @@
 #include "/lib/film.glsl"
 #include "/lib/climate.glsl"
 in vec2 uv;
-uniform sampler2D colortex10,colortex12,exposureValue;
+uniform sampler2D colortex10,colortex12;
+layout(std430,binding=1) readonly buffer Meter { vec4 exposure; };
 layout(location=0) out vec4 pixel;
 vec3 grade(vec3 color){
     float ev=KV_EV;
 #ifdef KV_AUTO_EXPOSURE
-    ev+=texelFetch(exposureValue,ivec2(0),0).r;
+    ev+=exposure.x;
 #endif
     float gain=exp2(ev);
     bool immersed=isEyeInWater!=0;

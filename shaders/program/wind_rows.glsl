@@ -1,6 +1,7 @@
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(128,2,1);
-layout(rgba16f) uniform image2D windScratch;
+#include "/lib/storage.glsl"
+layout(std430,binding=2) writeonly buffer WindTranspose { uvec2 coefficients[]; };
 uniform float frameTimeCounter;
 #include "/lib/wind.glsl"
 
@@ -41,6 +42,6 @@ void main() {
     int lane = indexInLine();
     inverseLine(coefficient(ivec2(lane,row),band),coefficient(ivec2(lane+64,row),band));
     // Transposed scratch keeps both read stages contiguous.
-    imageStore(windScratch,ivec2(row,lane+128*band),transformed(lane));
-    imageStore(windScratch,ivec2(row,lane+64+128*band),transformed(lane+64));
+    coefficients[row+128*(lane+128*band)]=storeHalf4(transformed(lane));
+    coefficients[row+128*(lane+64+128*band)]=storeHalf4(transformed(lane+64));
 }

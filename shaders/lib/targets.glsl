@@ -9,11 +9,17 @@ const int colortex5Format = RGBA16;   // interface normal, class, skylight
 const int colortex6Format = RGBA16F;  // unattenuated, opaque scene radiance
 const int colortex7Format = RGBA16F;  // composed HDR
 const int colortex8Format = RGBA16F;  // forward transparency
-const int colortex9Format = RGBA16F;  // clouds, transmittance
+const int colortex9Format = RGBA16F;  // premultiplied cloud radiance and opacity
 const int colortex10Format = RGBA16F; // history RGB and previous range
 const int colortex11Format = RGBA16F;
 const int colortex12Format = RGBA16F;
+const int colortex13Format = RG16F;  // cloud mean range and receiver distance
+const int colortex14Format = RGBA16F;
+const int colortex15Format = RG16F;
 */
+const bool colortex14Clear = false;
+const bool colortex15Clear = false;
+const bool colortex13Clear = false;
 const bool colortex10Clear = false;
 const bool colortex6Clear = false;
 const bool colortex7Clear = false;
@@ -30,4 +36,3 @@ const float shadowIntervalSize = 2.0;
 const float sunPathRotation = -24.0;
 const float wetnessHalflife = 25.0;
 const float drynessHalflife = 45.0;
-

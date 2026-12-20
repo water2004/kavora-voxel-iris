@@ -1,4 +1,19 @@
 #include "/lib/medium.glsl"
+uniform sampler2D environmentTex;
+vec3 reflectedSky(vec3 d){
+#if defined(KV_CLOUDS) && defined(KV_OVERWORLD)
+    vec2 res=textureSize(environmentTex,0);
+    float u=atan(d.z,d.x+1e-7)*.159154943+.5;
+    float h=asin(clamp(d.y,0.,1.))*.63661977;
+    float v=(sqrt(.16+2.4*h)-.4)/1.2;
+    vec4 sampleSky=textureLod(environmentTex,vec2((1.+u*(res.x-2.))/res.x,v),0.);
+    vec3 discs=airLight(0)*smoothstep(.99968,.99986,dot(d,sunDir()))*5.
+              +airLight(1)*smoothstep(.99941,.99971,-dot(d,sunDir()))*4.;
+    return sampleSky.rgb+sampleSky.a*discs;
+#else
+    return skyRadiance(d);
+#endif
+}
 #include "/lib/waves.glsl"
 // The only input to secondary rays is opaque, unattenuated radiance.
 // Validate depth against a ray segment rather than sampling a displaced UV.
@@ -58,8 +73,7 @@ vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,vec3 continuation,float 
         other=continuation;
     }else{
         travel=1e4;
-        vec4 cloud=cloudRay(cameraPosition+p,d,1e5,max(8,KV_CLOUD_STEPS/2));
-        other=(cloud.rgb+cloud.a*skyRadiance(d))*smoothstep(.0,.86,openness);
+        other=reflectedSky(d)*smoothstep(.0,.86,openness);
     }
     travel=mix(travel,r,trust);
     return mix(other,screenHit,trust);
