@@ -1,0 +1,6 @@
+/.work/
+/dist/
+/evidence/
+*.zip
+*.log
+.DS_Store

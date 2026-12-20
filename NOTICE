@@ -1,0 +1,11 @@
+This port incorporates shader code and material definitions from Kavora Voxel
+by water2004, https://github.com/water2004/kavora-voxel.
+
+The sky data in shaders/textures/galaxy.rg8 and stars.rgba8 is derived from
+Deep Star Maps 2020 by Ernie Wright, NASA/Goddard Space Flight Center
+Scientific Visualization Studio. Gaia DR2 courtesy ESA/Gaia/DPAC. The
+foreground catalogues include Hipparcos-2 and Tycho-2. The intensity and
+chromaticity of the galactic band and subpixel star locations have been
+repacked for the renderer. No endorsement is implied.
+https://svs.gsfc.nasa.gov/4851/
+https://svs.gsfc.nasa.gov/help/

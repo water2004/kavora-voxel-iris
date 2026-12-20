@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.bin binary
+*.rg8 binary
+*.rgba8 binary
