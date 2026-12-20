@@ -3,6 +3,7 @@
 #include "/lib/cell.glsl"
 #include "/lib/finish.glsl"
 #include "/lib/sky_air.glsl"
+#include "/lib/climate.glsl"
 uniform sampler3D voxelLight;
 uniform usampler3D voxelScene;
 uniform sampler2D shadowtex0,shadowtex1,shadowcolor0;
@@ -19,7 +20,7 @@ vec3 keyLight(){
 }
 vec3 skyIrradiance() {
 #ifdef KV_OVERWORLD
-    return max(airLight(6),vec3(.005,.009,.018))*KV_SKY;
+    return max(airLight(6),vec3(.005,.009,.018))*KV_SKY*skyReturn(viewerClimate());
 #elif defined(KV_NETHER)
     return .025+fogColor*fogColor*.56;
 #else
@@ -39,7 +40,8 @@ vec3 shadowAt(vec3 p,vec3 n,int taps) {
     q=q*.5+.5;
     q.z-=.000055+.000165*stretch;
     vec3 tr=vec3(0.);
-    float angle=hash12(floor(p.xz*32.)+floor(p.y*31.)) * 6.28318;
+    vec3 world=p+mod(cameraPosition,256.);
+    float angle=hash12(floor(world.xz*32.)+floor(world.y*31.)) * 6.28318;
     float texel=1./float(textureSize(shadowtex1,0).x);
     float blocker=textureLod(shadowtex1,q.xy,0.).r;
     float radius=texel*(1.15+clamp((q.z-blocker)*120.,0.,3.));
@@ -113,5 +115,40 @@ vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float lamp,vec3 bounce) 
     vec3 local=cellFlux(p+.48*n,lamp);
     return sky+keyLight()*tr*(max(0.,dot(n,keyDir()))*smoothstep(.0,.64,skyLight))+
            local*KV_LAMPS+bounce*KV_BOUNCE;
+}
+// A secondary hit and a GI probe see the same incident field as the primary
+// surface. The captured voxel only carries a coarse diffuse reflectance.
+vec3 voxelRadiance(vec3 p,vec3 n,uint data,float opening){
+    int id=cellId(data);
+    vec3 a=cellColor(data);
+    a*=a;
+    if(id==15) return molten(a);
+    vec3 at=p+.055*n;
+    vec3 tr=shadowAt(at,n,1);
+    vec3 light=directDiffuse(at,n,tr,opening,0.,vec3(0.));
+    float level=cellGlow(data);
+    return a*light+KV_EMISSION*lampTint(id)*level*level*(.04+3.4*a);
+}
+vec4 diffuseGather(vec3 p,vec3 n,float opening){
+    vec3 extent=vec3(textureSize(voxelScene,0))*.5-abs(p);
+    float blend=smoothstep(0.,7.,min(extent.x,min(extent.y,extent.z)));
+    if(blend<=0.) return vec4(0.,0.,0.,1.);
+    vec3 tangent=normalize(cross(n,abs(n.y)>.86?vec3(0.,0.,1.):vec3(0.,1.,0.)));
+    vec3 binormal=cross(n,tangent);
+    vec3 h,face;
+    uint data;
+    float occlusion=0.;
+    vec3 sum=vec3(0.);
+    // Fixed cosine quadrature in face space. No rotating grain or temporal
+    // convergence is required to get the first bounce after a block edit.
+    for(int i=0;i<4;i++) {
+        vec3 d=n*.62+tangent*((i&1)==0?.555:-.555)+binormal*((i&2)==0?.555:-.555);
+        if(!traceWorld(p+.04*n,d,6.,h,face,data)) continue;
+        float r=length(h-p);
+        float weight=1.-smoothstep(1.,6.,r);
+        sum+=voxelRadiance(h,face,data,opening)*weight;
+        occlusion+=1.-smoothstep(.0,2.6,r);
+    }
+    return vec4(.15*blend*sum,1.-occlusion*.176*blend);
 }
 #endif

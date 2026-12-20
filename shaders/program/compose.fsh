@@ -1,21 +1,38 @@
 #include "/lib/dimensions.glsl"
 #include "/lib/lighting.glsl"
+#include "/lib/sky.glsl"
+#include "/lib/clouds.glsl"
 in vec2 uv;
-uniform sampler2D colortex6,colortex4,colortex5,colortex8;
+uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex4,colortex5,colortex6,colortex8,colortex9;
+#include "/lib/optics.glsl"
+#include "/lib/mist.glsl"
 /* RENDERTARGETS: 7 */
 layout(location=0) out vec4 result;
 void main(){
-    vec3 hdr=textureLod(colortex6,uv,0.).rgb;
-    vec4 glass=textureLod(colortex4,uv,0.);
-    vec4 front=textureLod(colortex5,uv,0.);
-    vec4 overlay=textureLod(colortex8,uv,0.);
-    vec3 p;
+    vec4 opaque=textureLod(colortex6,uv,0.);
+    vec3 hdr=opaque.rgb;
+    vec3 ray=worldRay(uv);
+    vec3 p,bottom;
     bool surface=surfaceAt(uv,true,p);
-    if(surface && front.z>0.) {
-        vec3 n=octDecode(front.xy);
-        vec3 ray=normalize(p);
-        float F=.02+.98*pow(1.-saturate(-dot(ray,n)),5.);
-        hdr=mix(hdr*mix(vec3(1.),glass.rgb,glass.a),skyAir(reflect(ray,n),sunDir(),rainStrength),F);
-    }
-    result=vec4(hdr*(1.-overlay.a)+overlay.rgb,surface?length(p):0.);
+    bool hasBottom=surfaceAt(uv,false,bottom);
+    vec4 front=textureLod(colortex5,uv,0.);
+    vec4 face=textureLod(colortex3,uv,0.);
+    float range=surface?length(p):0.;
+#if KV_DEBUG == 0
+    vec4 cloud=textureLod(colortex9,uv,0.);
+    if(!hasBottom || max(cameraPosition.y,cameraPosition.y+bottom.y)>106.)
+        hdr=hdr*cloud.a+cloud.rgb;
+    float opening=hasBottom?textureLod(colortex1,uv,0.).w:1.;
+    bool hand=round(face.z*255.)==32.;
+    if(surface && front.z>0. && !hand){
+        vec4 glass=textureLod(colortex4,uv,0.);
+        float depth=hasBottom?length(bottom-p):0.;
+        opening=front.w;
+        hdr=interfaceRadiance(hdr,p,ray,octDecode(front.xy),int(round(front.z*255.)),opening,glass,depth);
+    }else if(surface && hasBottom && opaque.a<.48 && !hand) hdr=gloss(hdr,p,ray,opaque.a,face);
+    vec4 overlay=textureLod(colortex8,uv,0.);
+    hdr=hdr*(1.-overlay.a)+overlay.rgb;
+    if(!hand) hdr=cameraMedium(hdr,ray,surface?range:120.,opening);
+#endif
+    result=vec4(clamp(hdr,vec3(0.),vec3(4096.)),range);
 }

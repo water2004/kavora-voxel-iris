@@ -7,7 +7,7 @@ in vec2 tex,lm;
 in vec4 vertexColor;
 in vec3 faceNormal,player;
 in vec4 tangent;
-flat in vec2 mid;
+flat in vec2 mid,halfTile;
 flat in int material;
 flat in float emission;
 #ifdef KV_TRANSPARENT
@@ -22,18 +22,13 @@ layout(location=2) out vec4 spec;
 layout(location=3) out vec4 attributes;
 #endif
 vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy) {
-#if defined(KV_PARALLAX) && defined(KV_TERRAIN) && !defined(KV_TRANSPARENT)
+#ifdef KV_PARALLAX
+#if defined(KV_TERRAIN) && !defined(KV_TRANSPARENT)
     float fade=1.-smoothstep(7.,22.,length(player));
     vec3 v=normalize(-player)*tbn;
     if(fade<=0. || v.z<.05 || material==2 || material==10) return st;
     vec2 local=st-mid;
-    vec2 size=2.*abs(vec2(dot(local,vec2(dFdy(st.y),-dFdy(st.x))),dot(local,vec2(-dFdx(st.y),dFdx(st.x)))));
-    float area=abs(dx.x*dy.y-dx.y*dy.x);
-    if(area<1e-14) return st;
-    vec2 uvPerBlock=vec2(length(vec2(dx.x,dy.x)),length(vec2(dx.y,dy.y)))/
-        max(vec2(.00001),vec2(length(vec2(dot(dFdx(player),tbn[0]),dot(dFdy(player),tbn[0]))),
-                              length(vec2(dot(dFdx(player),tbn[1]),dot(dFdy(player),tbn[1])))));
-    vec2 halfTile=.5*uvPerBlock;
+    vec2 uvPerBlock=2.*halfTile;
     vec2 unit=.5/vec2(textureSize(normals,0));
     vec2 span=max(halfTile-unit,vec2(0.));
     if(any(greaterThan(abs(local),halfTile)) || any(lessThan(halfTile,unit))) return st;
@@ -53,9 +48,9 @@ vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy) {
         if(m>=1.-textureGrad(normals,q,dx,dy).a) b=m; else a=m;
     }
     return mid+clamp(local+stepUv*b,-span,span);
-#else
-    return st;
 #endif
+#endif
+    return st;
 }
 void main(){
     vec3 n=length(faceNormal)>.1?normalize(faceNormal):safeUnit(cross(dFdx(player),dFdy(player)));
@@ -90,3 +85,4 @@ void main(){
     attributes=vec4(octEncode(n),float(material)/255.,emission);
 #endif
 }
+

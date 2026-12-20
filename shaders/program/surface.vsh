@@ -12,7 +12,7 @@ out vec2 lm;
 out vec4 vertexColor;
 out vec3 faceNormal,player;
 out vec4 tangent;
-flat out vec2 mid;
+flat out vec2 mid,halfTile;
 flat out int material;
 flat out float emission;
 void main(){
@@ -28,12 +28,12 @@ void main(){
     tangent=vec4(safeUnit(basis*at_tangent.xyz),at_tangent.w);
 #endif
     material=1;
-    mid=vec2(0.);
+    mid=vec2(0.); halfTile=vec2(0.);
     emission=0.;
 #ifdef KV_TERRAIN
     material=max(1,int(mc_Entity.x+.5));
     emission=clamp(at_midBlock.w,0.,15.)/15.;
-    mid=mc_midTexCoord;
+    mid=mc_midTexCoord; halfTile=abs(tex-mid);
     if(material==10 || material==2) {
         vec3 q=cameraPosition+player;
         float f=material==2?.3:smoothstep(.0,.9,.5-at_midBlock.y/64.);
@@ -49,3 +49,4 @@ void main(){
     gl_Position=gl_ProjectionMatrix*view;
     gl_Position.xy+=2.*currentJitter()*gl_Position.w;
 }
+

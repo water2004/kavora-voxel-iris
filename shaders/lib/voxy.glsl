@@ -1,0 +1,24 @@
+// Voxy emits faces in Y, Z, X order. Store the same octahedral normal
+// and light levels as the Iris terrain program before any scene lighting.
+layout(location=0) out vec4 kvAlbedo;
+layout(location=1) out vec4 kvSurface;
+#ifndef KV_TRANSPARENT
+layout(location=2) out vec4 kvSpecular;
+layout(location=3) out vec4 kvFace;
+#endif
+void voxy_emitFragment(VoxyFragmentParameters f) {
+    const vec2 axis[6]=vec2[6](vec2(.5,0.),vec2(.5,1.),vec2(1.),vec2(.5),vec2(0.,.5),vec2(1.,.5));
+    vec2 n=axis[f.face];
+    vec2 lm=clamp((f.lightMap-1./32.)*(16./15.),0.,1.);
+    uint id=(f.customId>0u && f.customId<256u)?f.customId:1u;
+    vec4 c=f.sampledColour*f.tinting;
+#ifdef KV_TRANSPARENT
+    kvAlbedo=c;
+    kvSurface=vec4(n,float(id)/255.,lm.y);
+#else
+    kvAlbedo=vec4(c.rgb,1.);
+    kvSurface=vec4(n,lm);
+    kvSpecular=vec4(0.,0.,0.,1.);
+    kvFace=vec4(n,float(id)/255.,id>=40u?lm.x:0.);
+#endif
+}

@@ -9,9 +9,11 @@
 #define KV_STARS 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_GALAXY 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_CLOUDS
-#define KV_COVER 0.52 // [0.2 0.3 0.4 0.46 0.52 0.6 0.7 0.85 1.0]
+#define KV_COVER 0.46 // [0.2 0.3 0.4 0.46 0.52 0.6 0.7 0.85 1.0]
 #define KV_CLOUD_STEPS 28 // [12 16 20 24 28 32 40 48 64]
+#define KV_BIOMES 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_FOG 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_FOG_STEPS 8 // [4 6 8 12 16 24]
 #define KV_SHAFTS 1.0 // [0.0 0.5 0.8 1.0 1.3 1.6 2.0]
 #define KV_LAMPS 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_BOUNCE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
@@ -30,5 +32,7 @@
 #define KV_BLOOM 0.08 // [0.0 0.02 0.04 0.06 0.08 0.1 0.15 0.2]
 #define KV_EV 0.0 // [-2.0 -1.5 -1.0 -0.5 -0.25 0.0 0.25 0.5 1.0 1.5 2.0]
 #define KV_SATURATION 1.0 // [0.5 0.75 0.9 1.0 1.1 1.2 1.4]
-#define KV_DEBUG 0 // [0 1 2 3 4 5 6]
+#define KV_DEBUG 0 // [0 1 2 3 4 5 6 7]
 #endif
+
+

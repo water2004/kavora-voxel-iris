@@ -114,4 +114,18 @@ vec3 metalF0(uint code, vec3 tint) {
 vec3 visibleNormal(vec3 n,vec3 ns,vec3 v) {
     return normalize(mix(n,ns,smoothstep(.01,.17,dot(ns,v))));
 }
+DryMaterial finishAt(int id,inout vec3 albedo,vec4 s,vec3 n,float openness,out float film){
+    DryMaterial m=dryMaterial(id,albedo);
+    if(any(greaterThan(s.rgb,vec3(0.))) || (s.a>0. && s.a<1.)){
+        uint code=uint(round(s.g*255.));
+        m.f0=code>=230u?metalF0(code,albedo):vec3(s.g);
+        m.metallic=float(code>=230u);
+        m.roughness=saturate(KV_ROUGHNESS*(1.-s.r));
+        m.porosity=s.b<=.251?s.b*3.984:0.;
+    }
+    film=saturate(wetness*KV_WET*smoothstep(.8,.99,openness)*max(0.,n.y));
+    albedo*=1.-.46*film*m.porosity;
+    m.roughness=mix(m.roughness,.08,film*(1.-.7*m.porosity));
+    return m;
+}
 #endif
