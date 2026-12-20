@@ -67,11 +67,11 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
 // Receiver position, hit BRDF and normal are shared by primary and
 // secondary queries. Only the visibility budget differs for reflections.
 vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
-                   float depth,Highlight h,bool secondary,bool mapped,out vec3 specular,out vec3 tr) {
+                   float depth,Highlight h,bool secondary,out vec3 specular,out vec3 tr) {
     vec3 air=keyDir();
-    bool leaves=(id==2 || id==10) && !mapped;
+    bool leaves=id==2 || id==10;
     bool submerged=depth>0.;
-    vec3 face=leaves && dot(n,air)<0. ? -n : n;
+    vec3 face=leaves ? air : n;
     float cosine=dot(n,air);
     vec3 direct=vec3(0.);
     tr=vec3(0.);
@@ -99,7 +99,9 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
         tr=id==32 ? vec3(1.) : shadowAt(p,face,secondary?1:KV_SHADOW_TAPS)*cloudShadow(p);
         tr*=relief*smoothstep(0.,.64,open);
         float shading=max(0.,dot(h.normal,air));
-        if(!leaves) cosine=min(shading,cosine*2.);
+        // Apply the geometric horizon to specular and diffuse together.
+        shading=min(shading,2.*max(0.,cosine));
+        if(!leaves) cosine=shading;
         if(h.alpha2>0.){
 #ifdef KV_END
             const float radius2=.096;
@@ -173,6 +175,15 @@ struct Shading {
     float roughness;
     float film;
 };
+// Crossed plants have no actual volume at the root. Approximate its
+// contact occlusion only above a supporting block. Upper segments of
+// tall plants stay continuous across the cell boundary.
+float plantExposure(vec3 point) {
+    ivec3 below=ivec3(floor(point))-ivec3(0,1,0);
+    if (worldKind(worldLoad(below))!=KV_SOLID) return 1.;
+    return mix(.26,1.,smoothstep(0.,.78,fract(point.y)));
+}
+
 Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     vec3 n=hit.n;
     vec3 ns=visibleNormal(n,hit.normal,v);
@@ -194,10 +205,16 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     vec3 lamps=diffuseField(hit.p,n,hit.opening,hit.blockLight,h,albedo,broad,secondary,lampSpec,ambient);
     vec3 sunSpec,tr;
     float scatter=max(0.,(hit.spec.b*255.-65.)/190.);
-    vec3 sun=incidentLight(hit.p,n,hit.id,hit.opening,hit.visibility,scatter,hit.depth,h,secondary,mapped,sunSpec,tr);
+    vec3 sun=incidentLight(hit.p,n,hit.id,hit.opening,hit.visibility,scatter,hit.depth,h,secondary,sunSpec,tr);
     vec3 loss=m.metallic>0. ? reflectedFraction(integral,vec3(.043)) : energy;
     vec3 diffuse=(1.-loss)*(1.-m.metallic)*albedo;
     ambient*=hit.ao;
+    if(hit.id==10) {
+        float exposure=plantExposure(cellSpace(hit.p));
+        ambient*=exposure;
+        sun*=exposure;
+        sunSpec*=exposure;
+    }
     vec3 glow=vec3(0.);
     float strength=hit.spec.a<.999?hit.spec.a*(255./254.):0.;
     if(strength<=0.) strength=emissionMask(hit.id);

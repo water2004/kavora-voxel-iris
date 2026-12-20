@@ -20,7 +20,7 @@ void main() {
     vec4 info=textureLod(colortex1,uv,0.);
     vec4 meta=textureLod(colortex3,uv,0.);
     vec3 n=octDecode(meta.xy),v=normalize(-p);
-    vec3 ns=visibleNormal(n,octDecode(info.xy),v);
+    vec3 ns=octDecode(info.xy);
     int id=int(round(meta.z*255.));
     vec4 s=textureLod(colortex2,uv,0.);
     int source=int(round(meta.w*4095.));

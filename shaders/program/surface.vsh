@@ -5,6 +5,7 @@ uniform int currentRenderedItemId;
 #ifdef KV_TERRAIN
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
+#include "/lib/vegetation.glsl"
 in vec4 mc_Entity;
 in vec4 at_midBlock;
 in vec2 mc_midTexCoord;
@@ -47,10 +48,7 @@ void main(){
     }
     mid=mc_midTexCoord; halfTile=abs(tex-mid);
     if(material==10 || material==2) {
-        vec3 q=cameraPosition+player;
-        float f=material==2?.3:smoothstep(.0,.9,.5-at_midBlock.y/64.);
-        vec2 motion=vec2(sin(q.x*.51+q.z*.27+frameTimeCounter*2.1),cos(q.z*.51+frameTimeCounter*1.46));
-        player.xz+=motion*f*(.026+.042*rainStrength)*lm.y;
+        player.xz+=windOffset(player,material,at_midBlock.y,lm.y);
         view=gbufferModelView*vec4(player,1.);
     }
 #elif defined(KV_ACTOR)

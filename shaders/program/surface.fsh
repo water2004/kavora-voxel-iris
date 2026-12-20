@@ -41,12 +41,18 @@ void main(){
     vec3 n=length(faceNormal)>.1?normalize(faceNormal):safeUnit(cross(dFdx(player),dFdy(player)));
     if(dot(n,player)>0.) n=-n;
     vec3 t=safeUnit(tangent.xyz-dot(tangent.xyz,n)*n);
-    mat3 tbn=mat3(t,safeUnit(cross(n,t))*sign(tangent.w),n);
+    // Iris encodes the sign relative to T cross N, with V increasing down the sprite.
+    mat3 tbn=mat3(t,safeUnit(cross(t,n))*sign(tangent.w),n);
     vec2 dx=dFdx(tex),dy=dFdy(tex);
     vec3 side;
     float visibility;
     vec2 st=relief(tex,tbn,dx,dy,side,visibility);
-    vec4 c=textureGrad(gtexture,st,dx,dy)*vertexColor;
+    vec4 c=textureGrad(gtexture,st,dx,dy);
+#ifdef KV_TERRAIN
+    c.rgb*=vertexColor.rgb;
+#else
+    c*=vertexColor;
+#endif
 #ifdef KV_INLINE
     glintLayer=vec4(inlineGlint(),0.);
 #endif
@@ -75,6 +81,9 @@ void main(){
         ao=normalMap.b;
     }
     if(dot(side,side)>0.) ns=safeUnit(ns*(1.-length(side))+side);
+#ifdef KV_TERRAIN
+    ao*=vertexColor.a;
+#endif
     base=vec4(c.rgb,ao);
     surface=vec4(octEncode(ns),lm);
     spec=s;

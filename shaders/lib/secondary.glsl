@@ -44,7 +44,7 @@ bool sampleHit(ivec3 cell,uvec2 data,vec3 p,vec3 d,vec3 n,float t,bool sheet,out
     uint frame=(ref>>16u)&15u;
     vec3 T=vec3(0.);
     T[(frame>>1u)&3u]=(frame&1u)!=0u?1.:-1.;
-    vec3 B=cross(n,T)*((frame&8u)!=0u?1.:-1.);
+    vec3 B=cross(T,n)*((frame&8u)!=0u?1.:-1.);
     if(sheet){
         T=vec3(n.z,0.,-n.x);
         B=vec3(0.,-1.,0.);

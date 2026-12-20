@@ -4,6 +4,7 @@ uniform sampler2D gtexture;
 #ifdef KV_TERRAIN
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
+#include "/lib/vegetation.glsl"
 in vec4 at_midBlock;
 in vec4 at_tangent;
 #include "/lib/light/capture.glsl"
@@ -21,8 +22,16 @@ void main(){
     vertexColor=gl_Color;
     material=0;
 #ifdef KV_TERRAIN
+    vertexColor.a=1.; // Terrain alpha carries vertex AO, never opacity.
     material=max(0,int(mc_Entity.x+.5));
-    vec3 center=(shadowModelViewInverse*pos).xyz+at_midBlock.xyz/64.;
+    vec3 player=(shadowModelViewInverse*pos).xyz;
+    vec3 center=player+at_midBlock.xyz/64.;
+    if(material==10 || material==2) {
+        float sky=clamp(((gl_TextureMatrix[1]*gl_MultiTexCoord1).y-1./32.)*(16./15.),0.,1.);
+        vec2 wind=windOffset(player,material,at_midBlock.y,sky);
+        pos.xyz+=transpose(mat3(shadowModelViewInverse))*vec3(wind.x,0.,wind.y);
+        gl_Position=gl_ProjectionMatrix*pos;
+    }
     requestMask(material,mc_midTexCoord,tex);
     float level=opticalLevel(material,at_midBlock.w);
     if(level>.5) recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(level)));

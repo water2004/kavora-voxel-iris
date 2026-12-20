@@ -62,13 +62,11 @@ vec3 shadowAt(vec3 p,vec3 n,int taps) {
     q=q*.5+.5;
     q.z-=.000055+.000165*stretch;
     vec3 tr=vec3(0.);
-    vec3 world=p+mod(cameraPosition,256.);
-    float angle=hash12(floor(world.xz*32.)+floor(world.y*31.)) * 6.28318;
     float texel=1./float(textureSize(shadowtex1,0).x);
     float blocker=textureLod(shadowtex1,q.xy,0.).r;
     float radius=texel*(1.15+clamp((q.z-blocker)*120.,0.,3.));
     for(int i=0;i<taps;i++){
-        float phi=angle+float(i)*2.399963;
+        float phi=float(i)*2.399963;
         vec2 tc=q.xy+vec2(cos(phi),sin(phi))*sqrt(float(i)/float(taps))*radius;
         float a=textureLod(shadowtex0,tc,0.).r;
         if(q.z<=a) tr+=1.;

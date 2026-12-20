@@ -121,7 +121,12 @@ vec3 metalF0(uint code, vec3 tint) {
 }
 
 vec3 visibleNormal(vec3 n,vec3 ns,vec3 v) {
-    return normalize(mix(n,ns,smoothstep(.01,.17,dot(ns,v))));
+    // Keep visible relief walls intact. Only fold a back-facing map
+    // normal back to the horizon of the view.
+    float nv=dot(ns,v);
+    if(nv>=0.) return ns;
+    vec3 tangent=ns-nv*v;
+    return dot(tangent,tangent)>1e-8 ? normalize(tangent) : n;
 }
 bool hasSpec(vec4 s){return any(greaterThan(s.rgb,vec3(0.))) || (s.a>0. && s.a<1.);}
 DryMaterial finishAt(int id,inout vec3 albedo,vec4 s,vec3 n,float openness,out float film){
