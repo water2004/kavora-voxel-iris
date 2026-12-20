@@ -144,7 +144,7 @@ void main() {
         ivec3 cell = base+ivec3(gl_LocalInvocationID.x,y,gl_LocalInvocationID.y);
         int slot = lampIndex(cell);
         uvec2 distant;
-        incidentCells[slot] = directAt(cell,base,distant);
-        distantCells[slot] = distant;
+        lampData[slot] = directAt(cell,base,distant);
+        lampData[distantBase+slot] = distant;
     }
 }

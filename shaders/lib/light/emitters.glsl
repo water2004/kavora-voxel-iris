@@ -194,8 +194,8 @@ vec3 localRadiance(vec3 p,vec3 n,vec3 distant,Highlight h,vec3 diffuse,float bac
     ivec3 q = receiver-gridBase();
     if (!dense && inGrid(q)) {
         int b = 3*gridIndex(q);
-        status = lobes[b]>>24;
-        shapeMasks = lobes[b+1]>>24;
+        status = filteredLobe(b)>>24;
+        shapeMasks = filteredLobe(b+1)>>24;
     }
     for (;;) {
         ivec3 cell;
@@ -221,7 +221,7 @@ vec3 localRadiance(vec3 p,vec3 n,vec3 distant,Highlight h,vec3 diffuse,float bac
         vec3 trans = vec3(1.);
         if ((status.x&bit)==0u && cell!=receiver) {
             if (secondary) {
-                trans = unpackUnorm4x8(distantCells[lampIndex(receiver)].x).rgb;
+                trans = unpackUnorm4x8(distantLight(lampIndex(receiver)).x).rgb;
             } else {
                 // Estimate the shadow's contrast before tracing. A bright
                 // specular response can dominate even on a dark conductor.

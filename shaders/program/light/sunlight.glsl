@@ -30,5 +30,5 @@ void main() {
     } else {
         entry.x = (entry.x&0xff000000u)|packUnorm4x8(vec4(trans,0.));
     }
-    directCells[gridIndex(q)] = entry;
+    probeData[directBase+gridIndex(q)] = entry;
 }

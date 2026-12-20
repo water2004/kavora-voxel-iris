@@ -75,5 +75,5 @@ void main() {
     }
     uvec2 result = packDirect(vec3(0.),total/24.,first/24.);
     result.x |= open;
-    bounceProbes[bounceIndex(base)] = result;
+    lampData[bounceIndex(base)] = result;
 }

@@ -33,6 +33,7 @@ vec3 lampFlux(int id){
 // Keep receiver tiles aligned with world space. The eye stays within
 // four cells of the centre, including across Iris camera recentres.
 const ivec3 extent=ivec3(128,64,128);
+const int cellCount=extent.x*extent.y*extent.z;
 ivec3 cellOrigin(){return ((cameraPositionInt+4)&~7)-extent/2;}
 vec3 eyePoint(){return vec3(cameraPositionInt-cellOrigin())+cameraPositionFract;}
 vec3 cellSpace(vec3 p){return p+eyePoint();}

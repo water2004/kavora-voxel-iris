@@ -12,5 +12,5 @@ void main() {
         neighbor += float(packets[focusIndex(ivec3(p.xy+d,p.z))]);
     }
     float energy = (1.-4.*r)*float(packets[focusIndex(p)])+r*neighbor;
-    focus[focusIndex(p)]=energy/(4.*FOCUS_SCALE);
+    storeFocus(focusIndex(p),energy/(4.*FOCUS_SCALE));
 }

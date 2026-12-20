@@ -13,16 +13,25 @@ struct LampBrick {
 };
 layout(std430,binding=9) buffer BrickIndex {
     uvec2 pointSources[16384];
-    uvec2 previousCells[1048576];
     uint changes[16384];
     uvec2 activeBricks[sectionCount];
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // pending centre, extent, checked centre, authored
-    uint lampTags[262144];
-    uvec2 spriteRect[65536];
-    uint faceRefs[6*1048576];
-    uint regional[];
+    uint directory[];
 };
+// The fixed header describes bricks. Large tables live in a runtime-sized
+// tail: declaring millions of individual elements is expensive at GL link
+// time even for programs that only read the change mask. Units are uints.
+const uint tagCount=1u<<18u;
+const uint spriteCount=1u<<16u;
+const uint spriteBase=tagCount;
+const uint faceBase=spriteBase+2u*spriteCount;
+const uint previousBase=faceBase+6u*uint(cellCount);
+const uint regionalBase=previousBase+2u*uint(cellCount);
+uint tagSlot(uint hash){return hash&(tagCount-1u);}
+uint spriteSlot(uint id){return spriteBase+2u*id;}
+uvec2 directoryPair(uint i){return uvec2(directory[i],directory[i+1u]);}
+uint regionalSlot(int k){return regionalBase+3u*uint(k);}
 float emissionMask(int id){
     float mask=defaultMask(id);
     if(mask>0. && spriteMasks[id-firstMask].w!=0u) return 0.;
@@ -33,12 +42,15 @@ float opticalLevel(int id,float game){
 }
 // The same unmodified atlas rectangle can be shared by many blocks.
 // A reference also carries that face's tint and its tangent frame.
-int faceSlot(ivec3 c,vec3 n){
+uint faceSlot(ivec3 c,vec3 n){
     vec3 a=abs(n);
     int axis=a.y>max(a.x,a.z)?1:a.x>a.z?0:2;
-    return c.x+128*(c.z+128*c.y)+1048576*(axis*2+int(n[axis]>0.));
+    return faceBase+uint(c.x+extent.x*(c.z+extent.z*c.y)+cellCount*(axis*2+int(n[axis]>0.)));
 }
-LampBrick loadLampBrick(int k){return LampBrick(regional[3*k],regional[3*k+1],regional[3*k+2]);}
+LampBrick loadLampBrick(int k){
+    uint i=regionalSlot(k);
+    return LampBrick(directory[i],directory[i+1u],directory[i+2u]);
+}
 ivec3 sectionOrigin(){return (cameraPositionInt>>4)-sections/2;}
 int sectionIndex(ivec3 s){return s.x+sections.x*(s.z+sections.z*s.y);}
 int offsetIndex(ivec3 q){return q.x+4*q.z+16*q.y;}
@@ -65,13 +77,14 @@ void recordLamp(ivec3 block,int id,uint level) {
     atomicOr(activeBricks[page][b>>5],1u<<(b&31));
     if(emissionMask(id)>0.) atomicOr(extraBricks[page][b>>5],1u<<(b&31));
     int k=page*64+b;
+    uint slot=regionalSlot(k);
     int index=offsetIndex(block&3);
-    if(index<32) atomicOr(regional[3*k+1],1u<<index);
-    else atomicOr(regional[3*k+2],1u<<(index-32));
+    if(index<32) atomicOr(directory[slot+1u],1u<<index);
+    else atomicOr(directory[slot+2u],1u<<(index-32));
     uint hash=lampHash(lampTag(k,index));
     uint energyCode=(level<<8u)|uint(id&255);
-    atomicMax(regional[3*k],energyCode);
-    atomicMax(lampTags[hash&0x3ffffu],(energyCode<<8u)|(hash>>18u));
+    atomicMax(directory[slot],energyCode);
+    atomicMax(directory[tagSlot(hash)],(energyCode<<8u)|(hash>>18u));
 }
 #endif
 #endif

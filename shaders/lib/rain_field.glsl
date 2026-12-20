@@ -1,9 +1,9 @@
 // Reuse the wind transpose after begin2. Column coordinates follow
 // the game's 32 by 32 weather lattice, relative to the camera block.
 layout(std430,binding=2) buffer RainField {
-    uint slopes[524288];
     uint columns[1024];
     uint columnRadius;
+    uint slopes[];
 };
 int slopeIndex(ivec2 p){return p.y*512+p.x;}
 ivec2 precipitationAt(ivec2 cell){

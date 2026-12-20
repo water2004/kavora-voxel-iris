@@ -31,7 +31,7 @@ vec3 probeScatter(int index,vec3 ray,float g) {
     int id = 3*index;
     vec3 mean = vec3(0.), first = vec3(0.);
     for (int axis=0;axis<3;axis++) {
-        uvec2 pair = lobes[id+axis];
+        uvec2 pair = filteredLobe(id+axis);
         vec3 a = energy(pair.x), b = energy(pair.y);
         mean += a+b;
         first += (a-b)*ray[axis];
@@ -115,7 +115,7 @@ MediumLight mediumLight(vec3 p,vec3 ray,float g,bool water) {
         float fine=inGrid(q) ? gridCoverage(q) : 0.;
         if (fine>0.) {
             int id=gridIndex(q);
-            uvec2 direct=directCells[id];
+            uvec2 direct=directProbe(id);
             float weight=w*fine;
             m.probes+=weight;
             m.beam+=weight*unpackUnorm4x8(direct.x).rgb;

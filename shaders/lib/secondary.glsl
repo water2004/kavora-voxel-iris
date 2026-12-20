@@ -5,14 +5,14 @@ float pixelSpan(float distanceToEye){
     return 2.*length(gbufferProjectionInverse[1].xyz)*distanceToEye/viewHeight;
 }
 uint faceReference(ivec3 c,vec3 n,bool sheet){
-    uint ref=faceRefs[faceSlot(c,n)];
-    if(ref==0u) ref=faceRefs[faceSlot(c,-n)];
+    uint ref=directory[faceSlot(c,n)];
+    if(ref==0u) ref=directory[faceSlot(c,-n)];
     if(ref==0u && sheet){
         vec3 other=vec3(0.,0.,1.);
-        ref=faceRefs[faceSlot(c,other)];
-        if(ref==0u) ref=faceRefs[faceSlot(c,-other)];
-        if(ref==0u) ref=faceRefs[faceSlot(c,vec3(1.,0.,0.))];
-        if(ref==0u) ref=faceRefs[faceSlot(c,vec3(-1.,0.,0.))];
+        ref=directory[faceSlot(c,other)];
+        if(ref==0u) ref=directory[faceSlot(c,-other)];
+        if(ref==0u) ref=directory[faceSlot(c,vec3(1.,0.,0.))];
+        if(ref==0u) ref=directory[faceSlot(c,vec3(-1.,0.,0.))];
     }
     return ref;
 }
@@ -34,7 +34,7 @@ bool sampleHit(ivec3 cell,uvec2 data,vec3 p,vec3 d,vec3 n,float t,bool sheet,out
         h=OpticalHit(point,n,cellColor(data.x),vec2(0.),-1.,vec3(0.),vec3(0.),data);
         return !sheet;
     }
-    uvec2 rect=spriteRect[ref&65535u];
+    uvec2 rect=directoryPair(spriteSlot(ref&(spriteCount-1u)));
     vec2 size=textureSize(blockAtlas,0);
     vec2 mid=unpackUnorm2x16(rect.x);
     vec2 halfTile=.5*unpackUnorm2x16(rect.y);

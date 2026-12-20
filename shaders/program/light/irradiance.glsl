@@ -47,7 +47,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int samp
         vec3 ambient = sky*open*open*(.65+.35*n.y);
         ivec3 old = adjacent-ivec3(floor(eye-viewDeltaCells()))+gridSize/2;
         if (KV_GI_FEEDBACK>0. && frameCounter>1 && inGrid(old)) {
-            vec3 previous = energy(lobes[3*gridIndex(old)+face][side]);
+            vec3 previous = energy(filteredLobe(3*gridIndex(old)+face)[side]);
             ambient = mix(ambient,previous,KV_GI_FEEDBACK*probeCoverage(vec3(adjacent)+.5-(eye-viewDeltaCells())));
         }
         vec3 flux = ambient+KV_LAMPS*lampIrradiance(adjacent,n);
@@ -55,7 +55,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int samp
         float cosine = max(0.,dot(n,submerged ? refractedSun(lightDir) : lightDir));
         if (cosine>.0 && (open>.0 || submerged)) {
             ivec3 q = adjacent-gridBase();
-            vec3 trans = inGrid(q) ? unpackUnorm4x8(directCells[gridIndex(q)].x).rgb :
+            vec3 trans = inGrid(q) ? unpackUnorm4x8(directProbe(gridIndex(q)).x).rgb :
                 vec3(smoothstep(.68,1.,open));
             flux += direct*cosine*trans;
         }
@@ -79,11 +79,11 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int samp
 void main() {
     ivec3 q = gridInvocation();
     ivec3 cell = gridBase()+q;
-    int base = 3*draftIndex(cell);
+    int base = draftBase+3*draftIndex(cell);
     if (!refreshProbe(cell)) return;
     uint type = worldKind(worldLoad(cell));
     if (type==0u || type==2u) {
-        draft[base] = draft[base+1] = draft[base+2] = uvec2(0);
+        probeData[base] = probeData[base+1] = probeData[base+2] = uvec2(0);
         return;
     }
     vec3 sky = skyIrradiance();
@@ -112,5 +112,5 @@ void main() {
         plus[i] /= weight[i];
         minus[i] /= weight[i];
     }
-    for (int i=0;i<3;i++) draft[base+i] = uvec2(packEnergy(plus[i]),packEnergy(minus[i]));
+    for (int i=0;i<3;i++) probeData[base+i] = uvec2(packEnergy(plus[i]),packEnergy(minus[i]));
 }

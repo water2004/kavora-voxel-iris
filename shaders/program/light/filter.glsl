@@ -89,14 +89,14 @@ void main() {
     uvec2 here = worldLoad(cell);
     uint center = worldKind(here);
     if (center==KV_UNKNOWN || center==KV_SOLID) {
-        lobes[base] = lobes[base+1] = lobes[base+2] = uvec2(0);
+        probeData[base] = probeData[base+1] = probeData[base+2] = uvec2(0);
         return;
     }
     int centerId = 3*draftIndex(cell);
     mat3 plus, minus;
     float sum = 2.;
     for (int i=0;i<3;i++) {
-        uvec2 pair = draft[centerId+i];
+        uvec2 pair = draftLobe(centerId+i);
         plus[i] = sum*energy(pair.x);
         minus[i] = sum*energy(pair.y);
     }
@@ -113,7 +113,7 @@ void main() {
         if (w==0.) continue;
         int id = 3*draftIndex(cell+d);
         for (int a=0;a<3;a++) {
-            uvec2 pair = draft[id+a];
+            uvec2 pair = draftLobe(id+a);
             plus[a] += w*energy(pair.x);
             minus[a] += w*energy(pair.y);
         }
@@ -122,6 +122,6 @@ void main() {
     uint bits = lightMask(cell);
     for (int i=0;i<3;i++) {
         uvec2 extra = i==0 ? uvec2(bits,bits>>8u) : i==1 ? uvec2(bits>>16u,bits>>24u) : uvec2(0u);
-        lobes[base+i] = uvec2(packEnergy(plus[i]/sum),packEnergy(minus[i]/sum)) | (extra<<24u);
+        probeData[base+i] = uvec2(packEnergy(plus[i]/sum),packEnergy(minus[i]/sum)) | (extra<<24u);
     }
 }

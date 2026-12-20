@@ -44,7 +44,7 @@ vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
                 if(r2>=radius*radius) continue;
                 nearest=min(nearest,r2);
                 uint hash=lampHash(lampTag(page*64+b,index));
-                uint entry=lampTags[hash&0x3ffffu];
+                uint entry=directory[tagSlot(hash)];
                 uint code=(entry&255u)==(hash>>18u) ? entry>>8u : lamps.representative;
                 float power=float(code>>8u);
                 int id=int(code&255u);

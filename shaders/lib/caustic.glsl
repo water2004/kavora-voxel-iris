@@ -12,8 +12,10 @@ vec2 deflection(vec2 slope,vec3 light,vec3 bent) {
     vec3 d = refract(-light,n,WATER_ETA);
     return d.xz/max(.25,-d.y)+bent.xz/bent.y;
 }
-layout(std430,binding=11) buffer WaterFocus {
-    uint packets[131072];
-    float focus[131072];
-};
+// Scatter into integer packets. The filter writes a second plane of
+// float bits so the next frame can clear the packets independently.
+const int focusCells=128*128*8;
+layout(std430,binding=11) buffer WaterFocus { uint packets[]; };
+float filteredFocus(int i){return uintBitsToFloat(packets[focusCells+i]);}
+void storeFocus(int i,float value){packets[focusCells+i]=floatBitsToUint(value);}
 int focusIndex(ivec3 p){return (p.x&127)+128*((p.y&127)+128*p.z);}

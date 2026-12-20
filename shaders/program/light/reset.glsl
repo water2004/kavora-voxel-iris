@@ -38,11 +38,13 @@ void inspectMask(uint index){
 void main(){
     if(gl_WorkGroupID.x<uint(maskCount)) inspectMask(gl_WorkGroupID.x);
     uint i=gl_GlobalInvocationID.x;
-    if(i<uint(lampTags.length())) lampTags[i]=0u;
+    if(i<tagCount) directory[i]=0u;
     if(i<uint(activeBricks.length())) activeBricks[i]=extraBricks[i]=uvec2(0u);
-    if(i<uint(spriteRect.length())) spriteRect[i]=uvec2(0u);
-    for(uint face=0u;face<6u;face++) faceRefs[i+1048576u*face]=0u;
-    regional[3u*i]=0u;
-    regional[3u*i+1u]=0u;
-    regional[3u*i+2u]=0u;
+    if(i<spriteCount){
+        uint slot=spriteSlot(i);
+        directory[slot]=directory[slot+1u]=0u;
+    }
+    for(uint face=0u;face<6u;face++) directory[faceBase+i+uint(cellCount)*face]=0u;
+    uint slot=regionalSlot(int(i));
+    directory[slot]=directory[slot+1u]=directory[slot+2u]=0u;
 }

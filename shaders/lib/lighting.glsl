@@ -18,7 +18,7 @@ vec3 irradianceAt(ivec3 local,vec3 n,float open) {
     vec3 value = vec3(0.);
     for (int axis=0;axis<3;axis++) {
         if (abs(n[axis])<.001) continue;
-        uvec2 pair = lobes[id+axis];
+        uvec2 pair = filteredLobe(id+axis);
         value += n[axis]*n[axis]*energy(n[axis]>0. ? pair.x : pair.y);
     }
     return mix(coarse,value*KV_BOUNCE,fine);
@@ -54,7 +54,7 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
         if (k<.0005) continue;
         uvec2 c = worldLoad(base+delta);
         if (worldKind(c)==2u || worldKind(c)==0u) continue;
-        vec3 farLight = cosineResponse(distantCells[lampIndex(base+delta)],n);
+        vec3 farLight = cosineResponse(distantLight(lampIndex(base+delta)),n);
         light += vec4(farLight,open)*k;
         sum += k;
         bounce += irradianceAt(base+delta,n,open)*k;

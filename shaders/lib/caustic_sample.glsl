@@ -10,7 +10,7 @@ float focusAt(vec3 uv){
         vec3 w=mix(1.-f,f,vec3(offset));
         ivec3 cell=p+offset;
         cell.z=clamp(cell.z,0,7);
-        sum+=w.x*w.y*w.z*focus[focusIndex(cell)];
+        sum+=w.x*w.y*w.z*filteredFocus(focusIndex(cell));
     }
     return sum;
 }

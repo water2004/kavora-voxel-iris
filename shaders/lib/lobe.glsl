@@ -8,7 +8,7 @@ layout(std430,binding=1) buffer OpticalResponse {
 layout(std430,binding=1) readonly buffer OpticalResponse {
 #endif
     vec4 exposure;
-    uvec2 integrated[12288];
+    uvec2 integrated[];
 };
 #ifndef BUILD_LOBES
 vec4 integratedAt(ivec2 p){

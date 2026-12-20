@@ -1,5 +1,5 @@
 // The periodic field occupies one SSBO. Preserve all four half floats.
-layout(std430,binding=10) buffer BodyNoise { uvec2 samples3D[884736]; };
+layout(std430,binding=10) buffer BodyNoise { uvec2 samples3D[]; };
 int bodyIndex(ivec3 p) { return p.x+96*(p.y+96*p.z); }
 vec4 cloudBody(vec3 uv) {
     vec3 at=fract(uv)*96.-.5;

@@ -7,12 +7,16 @@ uniform int heldBlockLightValue,heldBlockLightValue2,heldItemId,heldItemId2;
 // the player have left the scene. Gate every light consumer at the source.
 uniform bool isSpectator;
 #define hasMovingLights (!isSpectator && KV_HELD>0. && (opticalLevel(heldItemId,float(heldBlockLightValue))>0. || opticalLevel(heldItemId2,float(heldBlockLightValue2))>0.))
-layout(std430,binding=7) buffer LightGrid {
-    uvec2 lobes[491520];
-    uvec2 draft[491520];
-    uvec2 directCells[163840];
-};
+// Three contiguous planes of uvec2 pairs. Draft probes scroll in world
+// space. Filtered probes and direct light are indexed relative to the eye.
 const ivec3 gridSize = ivec3(64,40,64);
+const int probeCount = gridSize.x*gridSize.y*gridSize.z;
+const int draftBase = 3*probeCount;
+const int directBase = draftBase+3*probeCount;
+layout(std430,binding=7) buffer LightGrid { uvec2 probeData[]; };
+uvec2 filteredLobe(int i) { return probeData[i]; }
+uvec2 draftLobe(int i) { return probeData[draftBase+i]; }
+uvec2 directProbe(int i) { return probeData[directBase+i]; }
 ivec3 gridBase() { return ivec3(floor(eye))-gridSize/2; }
 int gridIndex(ivec3 q) { return q.x + 64*(q.z + 64*q.y); }
 int draftIndex(ivec3 cell) {
@@ -30,14 +34,15 @@ bool inGrid(ivec3 q) { return all(lessThan(uvec3(q),uvec3(gridSize))); }
 const int DETAIL_LIMIT = 8;
 const int TILE_WORDS = DETAIL_LIMIT+2;
 layout(std430,binding=8) buffer LampCache {
-    // The full field feeds scattering and bounce. Surfaces resolve nearby
-    // emitters at the hit position and use only the complementary field.
-    uvec2 incidentCells[1048576];
-    uvec2 distantCells[1048576];
     uint lights[2048*TILE_WORDS];
     uint lampDirty[2048];
-    uvec2 bounceProbes[131072];
+    uvec2 lampData[];
 };
+// Full incident field, complementary field for receivers resolving nearby
+// sources themselves, then one diffuse probe per 2x2x2 group of cells.
+const int distantBase = cellCount;
+const int bounceBase = distantBase+cellCount;
+uvec2 distantLight(int i) { return lampData[distantBase+i]; }
 
 
 int brickIndex(ivec3 p){ivec3 b=p>>2;return b.x+32*(b.z+32*b.y);}
@@ -56,7 +61,7 @@ int lampIndex(ivec3 p) {
 }
 uvec2 lampAt(ivec3 p) {
     if (any(greaterThanEqual(uvec3(p),uvec3(extent)))) return uvec2(0);
-    return incidentCells[lampIndex(p)];
+    return lampData[lampIndex(p)];
 }
 int receiverTile(ivec3 p) {
     ivec3 t = worldSlot(p)>>3;
@@ -111,13 +116,13 @@ vec3 lampIrradiance(ivec3 cell,vec3 n) {
     vec3 local = cosineResponse(lampAt(cell),n);
     ivec3 q = cell-gridBase();
     if (!hasMovingLights || !inGrid(q)) return local;
-    return mix(local,cosineResponse(directCells[gridIndex(q)],n),gridCoverage(q));
+    return mix(local,cosineResponse(directProbe(gridIndex(q)),n),gridCoverage(q));
 }
 vec3 lampEstimate(ivec3 cell) {
     uvec2 entry = lampAt(cell);
     ivec3 q = cell-gridBase();
     if (!hasMovingLights || !inGrid(q)) return energy(entry.y);
-    return mix(energy(entry.y),energy(directCells[gridIndex(q)].y),gridCoverage(q));
+    return mix(energy(entry.y),energy(directProbe(gridIndex(q)).y),gridCoverage(q));
 }
 // Low eight bits in x identify connected receiver samples on each face.
 ivec3 cornerOffset(int i) { return ivec3(i&1,(i>>2)&1,(i>>1)&1); }
@@ -126,7 +131,7 @@ bool openCorner(uint mask,ivec3 d) {
 }
 int bounceIndex(ivec3 cell) {
     ivec3 q = worldSlot(cell)>>1;
-    return q.x+64*(q.z+64*q.y);
+    return bounceBase+q.x+64*(q.z+64*q.y);
 }
 vec3 diffuseResponse(uvec2 entry,vec3 kernel) {
     return energy(entry.y)*max(0.,1.+dot(lampMoment(entry),kernel));
@@ -136,7 +141,7 @@ vec3 diffuseResponse(uvec2 entry,vec3 kernel) {
 vec3 outerIrradiance(ivec3 cell,vec3 kernel) {
     if (!worldContains(cell)) return vec3(0.);
     ivec3 sub = cell&1;
-    uvec2 center = bounceProbes[bounceIndex(cell)];
+    uvec2 center = lampData[bounceIndex(cell)];
     if (!openCorner(center.x,sub)) return vec3(0.);
     float weight = 3.;
     vec3 sum = weight*diffuseResponse(center,kernel);
@@ -144,7 +149,7 @@ vec3 outerIrradiance(ivec3 cell,vec3 kernel) {
         ivec3 other = cell;
         other[axis] += 2*sub[axis]-1;
         if (!worldContains(other)) continue;
-        uvec2 adjacent = bounceProbes[bounceIndex(other)];
+        uvec2 adjacent = lampData[bounceIndex(other)];
         if (!openCorner(adjacent.x,other&1)) continue;
         weight += 1.;
         sum += diffuseResponse(adjacent,kernel);
