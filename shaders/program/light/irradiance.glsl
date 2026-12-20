@@ -88,7 +88,7 @@ void main() {
     }
     vec3 sky = skyIrradiance();
     vec3 lightDir = keyDir();
-    vec3 direct = keyLight();
+    vec3 direct = atmosphericBeam();
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
     mat3 plus = mat3(0.), minus = mat3(0.);

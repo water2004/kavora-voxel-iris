@@ -94,7 +94,7 @@ void ripple(vec2 point,float age,float energy) {
 }
 
 vec3 dropLight(ivec3 q,bool snow) {
-    vec3 sky = skyIrradiance()+.23*keyLight();
+    vec3 sky = skyIrradiance()+.23*atmosphericBeam();
     vec3 lamps = lampEstimate(q);
     return sky*(snow ? 1.4 : 2.7)+lamps*(snow ? .88 : .65);
 }

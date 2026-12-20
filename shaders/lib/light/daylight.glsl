@@ -7,14 +7,23 @@
 #include "/lib/light/field.glsl"
 uniform sampler2D shadowtex0,shadowtex1,shadowcolor0;
 uniform mat4 shadowModelView,shadowProjection;
-vec3 keyLight(){
+vec3 atmosphericBeam(){
 #ifdef KV_OVERWORLD
     return airLight(dot(sunDir(),keyDir())>0.?0:1)/AIR_PI;
 #elif defined(KV_END)
-    return airLight(7)*KV_SUN;
+    return airLight(7);
 #else
     return vec3(.0);
 #endif
+}
+// A surface gain. Do not feed it back into exposure through the sky,
+// in-scattering, bounce light or the independent lunar beam.
+vec3 keyLight(){
+    vec3 beam=atmosphericBeam();
+#ifdef KV_OVERWORLD
+    if(dot(sunDir(),keyDir())>0.) beam*=2.2*KV_SUN;
+#endif
+    return beam;
 }
 vec3 skyIrradiance() {
 #ifdef KV_OVERWORLD

@@ -1,6 +1,6 @@
 #ifndef KAVORA_SETTINGS
 #define KAVORA_SETTINGS
-#define KV_SUN 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5 2.0]
+#define KV_SUN 1.0 // [0.0 0.25 0.5 0.7 0.85 1.0 1.15 1.3 1.5 1.75 2.0 2.25 2.5]
 #define KV_MOON 0.6 // [0.1 0.25 0.4 0.6 0.8 1.0 1.5]
 #define KV_SKY 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
 #define KV_RAYLEIGH 1.0 // [0.65 0.8 1.0 1.2 1.5]

@@ -219,7 +219,7 @@ vec3 submergedSource(vec3 p,vec3 ray,uvec2 v,float width) {
     float mu = clamp(dot(ray,below),-1.,1.);
     float lobe = mix(hg(mu,.47),hg(mu,.78),.24);
     float gain = inEnd || inNether ? 1. : beamGain(p,light,below,path,width*(ray.xz-ray.y*below.xz/below.y));
-    vec3 sun = keyLight()*trans*lobe*gain*vec3(1.24,1.65,1.47);
+    vec3 sun = atmosphericBeam()*trans*lobe*gain*vec3(1.24,1.65,1.47);
     MediumLight lightField=mediumLight(p,ray,g,true);
     return KV_SHAFTS*sun+lightField.indirect+KV_LAMPS*lightField.lamps;
 }
@@ -305,7 +305,7 @@ void main() {
             trans *= cloudShadow(rel);
         if (coarse>0.) trans = mix(trans,field.beam,coarse);
     } else trans = vec3(0.);
-    vec3 beam = keyLight();
+    vec3 beam = atmosphericBeam();
     float lobe = mix(hg(mu,g),hg(mu,.81),.16);
     float lowSun = inEnd ? 0. : (1.-smoothstep(.2,.78,sunDir().y))*smoothstep(.02,.18,sunDir().y)*(1.-rainStrength);
     lobe = mix(lobe,mix(hg(mu,.51),hg(mu,.75),.35),lowSun);
