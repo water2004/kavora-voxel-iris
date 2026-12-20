@@ -1,4 +1,7 @@
 #include "/lib/view.glsl"
+#ifdef KV_ACTOR
+uniform int currentRenderedItemId;
+#endif
 #ifdef KV_TERRAIN
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
@@ -34,11 +37,13 @@ void main(){
     emission=0.;
 #ifdef KV_TERRAIN
     material=max(1,int(mc_Entity.x+.5));
-    emission=clamp(at_midBlock.w,0.,15.)/15.;
+    requestMask(material,mc_midTexCoord,tex);
+    float level=opticalLevel(material,at_midBlock.w);
+    emission=level/15.;
     // Visible geometry can extend beyond the shadow frustum.
-    if(at_midBlock.w>.5){
+    if(level>.5){
         vec3 center=player+at_midBlock.xyz/64.+cameraPositionFract;
-        recordLamp(cameraPositionInt+ivec3(floor(center)),material,uint(round(at_midBlock.w)));
+        recordLamp(cameraPositionInt+ivec3(floor(center)),material,uint(round(level)));
     }
     mid=mc_midTexCoord; halfTile=abs(tex-mid);
     if(material==10 || material==2) {
@@ -50,6 +55,7 @@ void main(){
     }
 #elif defined(KV_ACTOR)
     material=16;
+    if(currentRenderedItemId==80) emission=1.;
 #elif defined(KV_HAND)
     material=32;
 #endif

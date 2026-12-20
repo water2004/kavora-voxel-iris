@@ -74,6 +74,15 @@ struct Highlight {
 
 Highlight diffuseOnly() { return Highlight(vec3(0.),vec3(0.),vec3(0.),0.); }
 
+// The reflected image integrates the narrow peak. Represent only the
+// unresolved tail analytically, using the same roughness boundary as
+// sharpFraction so the proxy cannot create a second image of the light.
+Highlight lampTail(Highlight h,vec3 broad) {
+    float resolved=1.-min(broad.r,min(broad.g,broad.b));
+    if (h.alpha2>0.) h.alpha2=mix(h.alpha2,max(h.alpha2,.56*.56*.56*.56),resolved);
+    return h;
+}
+
 // Return the specular BRDF times pi. Light intensities use E/pi for white
 // Lambertian reflection. Widen the half-vector lobe by the finite emitter
 // radius, retaining a normalized distribution as the emitter approaches.

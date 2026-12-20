@@ -16,11 +16,21 @@ layout(std430,binding=9) buffer BrickIndex {
     uvec2 previousCells[1048576];
     uint changes[16384];
     uvec2 activeBricks[sectionCount];
+    uvec2 extraBricks[sectionCount];
+    uvec4 spriteMasks[maskCount]; // pending centre, extent, checked centre, authored
     uint lampTags[262144];
     uvec2 spriteRect[65536];
     uint faceRefs[6*1048576];
     uint regional[];
 };
+float emissionMask(int id){
+    float mask=defaultMask(id);
+    if(mask>0. && spriteMasks[id-firstMask].w!=0u) return 0.;
+    return mask;
+}
+float opticalLevel(int id,float game){
+    return emissionMask(id)>0. ? maskLevel(id) : nativeLevel(id,game);
+}
 // The same unmodified atlas rectangle can be shared by many blocks.
 // A reference also carries that face's tint and its tangent frame.
 int faceSlot(ivec3 c,vec3 n){
@@ -38,6 +48,14 @@ ivec3 worldOffset4(int k){return ivec3(k&3,k>>4,(k>>2)&3);}
 uint lampHash(uint addr){return (addr*2654435769u)&0x3ffffffu;}
 uint lampTag(int k,int index){return uint(k*64+index);}
 #ifdef KV_RECORD_LAMPS
+void requestMask(int id,vec2 mid,vec2 uv){
+    if(defaultMask(id)<=0. || any(greaterThanEqual(uv,mid))) return;
+    int slot=id-firstMask;
+    uint center=packUnorm2x16(mid);
+    if(spriteMasks[slot].z==center) return;
+    atomicExchange(spriteMasks[slot].x,center);
+    atomicExchange(spriteMasks[slot].y,packUnorm2x16(2.*(mid-uv)));
+}
 void recordLamp(ivec3 block,int id,uint level) {
     if(level==0u) return;
     ivec3 s=(block>>4)-sectionOrigin();
@@ -45,6 +63,7 @@ void recordLamp(ivec3 block,int id,uint level) {
     int page=sectionIndex(s);
     int b=offsetIndex((block>>2)&3);
     atomicOr(activeBricks[page][b>>5],1u<<(b&31));
+    if(emissionMask(id)>0.) atomicOr(extraBricks[page][b>>5],1u<<(b&31));
     int k=page*64+b;
     int index=offsetIndex(block&3);
     if(index<32) atomicOr(regional[3*k+1],1u<<index);

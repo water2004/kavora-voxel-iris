@@ -1,11 +1,12 @@
 #ifndef KV_FIELD
 #define KV_FIELD
 #include "/lib/light/scene.glsl"
+#include "/lib/light/regional.glsl"
 uniform int heldBlockLightValue,heldBlockLightValue2,heldItemId,heldItemId2;
 // Inventory contents persist in spectator mode even though the hands and
 // the player have left the scene. Gate every light consumer at the source.
 uniform bool isSpectator;
-#define hasMovingLights (!isSpectator && KV_HELD>0. && (heldBlockLightValue>0 || heldBlockLightValue2>0))
+#define hasMovingLights (!isSpectator && KV_HELD>0. && (opticalLevel(heldItemId,float(heldBlockLightValue))>0. || opticalLevel(heldItemId2,float(heldBlockLightValue2))>0.))
 layout(std430,binding=7) buffer LightGrid {
     uvec2 lobes[491520];
     uvec2 draft[491520];
@@ -39,7 +40,6 @@ layout(std430,binding=8) buffer LampCache {
 };
 
 
-#include "/lib/light/regional.glsl"
 int brickIndex(ivec3 p){ivec3 b=p>>2;return b.x+32*(b.z+32*b.y);}
 int worldTakeBit(inout uvec2 mask){
     int halfIndex=mask.x==0u?1:0;

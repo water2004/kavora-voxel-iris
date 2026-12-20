@@ -1,5 +1,8 @@
 in vec2 tex,lm;
 in vec4 tint;
+#ifdef KV_ENTITY
+#include "/lib/glint.glsl"
+#endif
 #ifdef KV_PARTICLE
 in vec4 particleLight;
 #endif
@@ -19,9 +22,14 @@ void main(){
 #endif
 #ifdef KV_PARTICLE
     layer=vec4(c.rgb*c.rgb*particleLight.rgb,c.a*particleLight.a);
+#elif defined(KV_GLINT)
+    layer=vec4(c.rgb*tint.a,0.);
 #elif defined(KV_BRIGHT)
     layer=vec4(c.rgb*c.rgb*1.45,c.a);
 #else
     layer=vec4(c.rgb*c.rgb*(.13+.55*lm.y+lm.x),c.a);
+#ifdef KV_ENTITY
+    layer.rgb+=inlineGlint();
+#endif
 #endif
 }

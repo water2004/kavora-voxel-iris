@@ -49,6 +49,8 @@
 #define KV_SHADOW_TAPS 9 // [4 6 9 12 16 24]
 #define KV_NORMAL 1.0 // [0.0 0.4 0.6 0.8 1.0 1.2 1.5]
 #define KV_ROUGHNESS 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
+#define KV_CORAL_GLOW
+#define KV_AMETHYST_GLOW
 #define KV_EMISSION 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define KV_WET 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_PARALLAX

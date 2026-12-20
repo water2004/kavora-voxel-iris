@@ -10,13 +10,27 @@ in vec4 tangent;
 flat in vec2 mid,halfTile;
 flat in int material;
 flat in float emission;
+#if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
+#include "/lib/glint.glsl"
+#define KV_INLINE
+#endif
 #ifdef KV_TRANSPARENT
 #include "/lib/interface.glsl"
+#ifdef KV_INLINE
+/* RENDERTARGETS: 4,5,8 */
+layout(location=2) out vec4 glintLayer;
+#else
 /* RENDERTARGETS: 4,5 */
+#endif
 layout(location=0) out vec4 front;
 layout(location=1) out vec4 interfaceData;
 #else
+#ifdef KV_INLINE
+/* RENDERTARGETS: 0,1,2,3,8 */
+layout(location=4) out vec4 glintLayer;
+#else
 /* RENDERTARGETS: 0,1,2,3 */
+#endif
 layout(location=0) out vec4 base;
 layout(location=1) out vec4 surface;
 layout(location=2) out vec4 spec;
@@ -33,6 +47,9 @@ void main(){
     float visibility;
     vec2 st=relief(tex,tbn,dx,dy,side,visibility);
     vec4 c=textureGrad(gtexture,st,dx,dy)*vertexColor;
+#ifdef KV_INLINE
+    glintLayer=vec4(inlineGlint(),0.);
+#endif
 #if defined(KV_ACTOR) || defined(KV_HAND)
     c.rgb=mix(c.rgb,entityColor.rgb,entityColor.a);
 #endif

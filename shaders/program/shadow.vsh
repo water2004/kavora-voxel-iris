@@ -23,7 +23,9 @@ void main(){
 #ifdef KV_TERRAIN
     material=max(0,int(mc_Entity.x+.5));
     vec3 center=(shadowModelViewInverse*pos).xyz+at_midBlock.xyz/64.;
-    if(at_midBlock.w>.5) recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(at_midBlock.w)));
+    requestMask(material,mc_midTexCoord,tex);
+    float level=opticalLevel(material,at_midBlock.w);
+    if(level>.5) recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(level)));
     ivec3 size=imageSize(sceneOut);
     ivec3 cell=ivec3(floor(cellSpace(center)));
     if(resident(cell,size)) {
@@ -41,7 +43,7 @@ void main(){
         uint sky=uint(clamp(round((gl_TextureMatrix[1]*gl_MultiTexCoord1).y*4.),0.,4.));
         uint axes=(1u<<q.x)|(1u<<(9+q.y))|(1u<<(18+q.z));
         imageAtomicOr(shapeOut,cell,axes|(1u<<(27u+sky)));
-        imageAtomicMax(sceneOut,cell,encodeCell(material,clamp(at_midBlock.w,0.,15.),c));
+        imageAtomicMax(sceneOut,cell,encodeCell(material,level,c));
     }
 #endif
     float stretch=.16+.84*length(gl_Position.xy);

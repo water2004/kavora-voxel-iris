@@ -19,14 +19,14 @@ vec3 movingLight(vec3 p,vec3 n,bool probe,Highlight h,inout vec3 specular,inout 
     vec3 sum=vec3(0.);
     if (!hasMovingLights) return sum;
     for (int hand=0;hand<2;hand++) {
-        float level=float(hand==0 ? heldBlockLightValue : heldBlockLightValue2)/15.;
+        int id=hand==0 ? heldItemId : heldItemId2;
+        float level=opticalLevel(id,float(hand==0 ? heldBlockLightValue : heldBlockLightValue2))/15.;
         if (level<=0.) continue;
         // Iris exposes the two items and the eye transform. Use HeldLights'
         // resting pose when the animated item transform isn't available.
         vec3 forward=-gbufferModelViewInverse[2].xyz;
         vec3 side=gbufferModelViewInverse[0].xyz;
         vec3 rest=.5*forward+side*(hand==0 ? .34 : -.34)-vec3(0.,.37,0.);
-        int id=hand==0 ? heldItemId : heldItemId2;
         vec3 tint=hand==0 ? heldBlockLightColor : heldBlockLightColor2;
         vec4 power=vec4(id>0 ? lampFlux(id) : tint,.083);
         vec3 delta=eye+rest-p;

@@ -2,6 +2,7 @@
 #define KV_CELLS
 #include "/lib/view.glsl"
 #include "/lib/emission.glsl"
+#include "/lib/emitter_material.glsl"
 vec3 lampTint(int id) {
     if (id==40) return vec3(1.,.463,.157);
     if (id==41) return vec3(.196,.871,1.);
@@ -11,11 +12,24 @@ vec3 lampTint(int id) {
     if (id==45) return vec3(.588,.329,1.);
     if (id==46) return vec3(.384,.961,.784);
     if (id==47) return vec3(.97,.72,1.);
+    if (crystal(id)) return vec3(.65,.35,1.);
+    if (id>=58 && id<=62) id-=5;
+    if (id==53) return vec3(1.,.318,.518);
+    if (id==54) return vec3(.737,.349,1.);
+    if (id==55) return vec3(1.,.192,.141);
+    if (id==56) return vec3(1.,.718,.149);
+    if (id==57) return vec3(.247,.420,1.);
     if (id==15) return vec3(1.,.259,.031);
     return vec3(1.,.71,.43);
 }
 // Power affects transport only. The luminous surface keeps its own tint.
-vec3 lampFlux(int id){return lampTint(id)*(id==48?.20:1.);}
+vec3 lampFlux(int id){
+    float power=1.;
+    if(id==48) power=.20;
+    if(crystal(id) && defaultMask(id)>0.) power=vec4(.26,.15,.17,.19)[id-49];
+    if(coral(id)) power=.15;
+    return lampTint(id)*power;
+}
 // Keep receiver tiles aligned with world space. The eye stays within
 // four cells of the centre, including across Iris camera recentres.
 const ivec3 extent=ivec3(128,64,128);

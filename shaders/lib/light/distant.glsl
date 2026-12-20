@@ -10,9 +10,9 @@ float lampCoverage(vec3 p) {
 // The game light level constrains the visibility of each distant source.
 // When no source is resident its scalar value carries no colour information.
 vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
-    if(blockLight<=0.) return vec3(0.);
+    vec3 independent=vec3(0.);
     vec3 q=p+cameraPositionFract+vec3(cameraPositionInt-sectionOrigin()*16);
-    const float radius=LAMP_RADIUS+1.;
+    float radius=(blockLight>0.?LAMP_RADIUS:NEAR_LAMP_RADIUS)+1.;
     ivec3 lo=max(ivec3(0),ivec3(floor((q-radius)/16.)));
     ivec3 hi=min(sections-1,ivec3(floor((q+radius)/16.)));
     vec3 sum=vec3(0.);
@@ -20,7 +20,7 @@ vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
     for(int y=lo.y;y<=hi.y;y++) for(int z=lo.z;z<=hi.z;z++) for(int x=lo.x;x<=hi.x;x++){
         ivec3 s=ivec3(x,y,z);
         int page=sectionIndex(s);
-        uvec2 mask=activeBricks[page];
+        uvec2 mask=blockLight>0. ? activeBricks[page] : extraBricks[page];
         if((mask.x|mask.y)==0u) continue;
         vec3 base=vec3(s*16)-q;
         while((mask.x|mask.y)!=0u){
@@ -47,11 +47,14 @@ vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
                 uint entry=lampTags[hash&0x3ffffu];
                 uint code=(entry&255u)==(hash>>18u) ? entry>>8u : lamps.representative;
                 float power=float(code>>8u);
-                vec3 color=lampFlux(int(code&255u));
-                float detour=power-15.*blockLight-dot(abs(delta),vec3(1.));
+                int id=int(code&255u);
+                vec3 color=lampFlux(id);
+                float detour=nativeLevel(id,power)-15.*blockLight-dot(abs(delta),vec3(1.));
                 float vis=1.-smoothstep(1.,3.,detour);
                 float cosine=max(0.,dot(n,delta))*inversesqrt(max(.0001,r2));
-                sum+=color*(vis*cosine*lampIntensity(power/15.,r2));
+                vec3 energy=color*(cosine*lampIntensity(power/15.,r2));
+                if(emissionMask(id)>0.) independent+=energy*vis*nearLampWeight(r2);
+                else sum+=energy*vis;
             }
         }
     }
@@ -59,6 +62,6 @@ vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
         float d=max(.77,12.075*(1.-blockLight)-.205);
         sum+=lampFlux(15)*lampIntensity(1.,d*d);
     }else if(nearest>=radius*radius) return vec3(.48)*blockLight*blockLight*blockLight;
-    return sum*smoothstep(0.,.12,blockLight);
+    return independent+sum*smoothstep(0.,.12,blockLight);
 }
 #endif

@@ -19,7 +19,7 @@ uint worldKind(uvec2 v){
     if(id==14) return KV_WATER;
     if(id==2) return KV_LEAVES;
     if(id==4 || id==5 || id==6) return KV_GLASS;
-    if(id==10) return KV_THIN;
+    if(id==10 || coral(id)) return KV_THIN;
     uvec3 axes=modelAxes(v);
     ivec3 span=findMSB(axes)-findLSB(axes);
     if(all(greaterThan(span,ivec3(0))) && any(lessThan(span,ivec3(8))))
