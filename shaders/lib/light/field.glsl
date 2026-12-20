@@ -2,7 +2,10 @@
 #define KV_FIELD
 #include "/lib/light/scene.glsl"
 uniform int heldBlockLightValue,heldBlockLightValue2,heldItemId,heldItemId2;
-#define hasMovingLights (KV_HELD>0. && (heldBlockLightValue>0 || heldBlockLightValue2>0))
+// Inventory contents persist in spectator mode even though the hands and
+// the player have left the scene. Gate every light consumer at the source.
+uniform bool isSpectator;
+#define hasMovingLights (!isSpectator && KV_HELD>0. && (heldBlockLightValue>0 || heldBlockLightValue2>0))
 layout(std430,binding=7) buffer LightGrid {
     uvec2 lobes[491520];
     uvec2 draft[491520];
