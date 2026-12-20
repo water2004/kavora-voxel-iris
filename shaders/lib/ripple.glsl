@@ -29,8 +29,9 @@ mat3 rainPatch(vec3 p,float footprint,bool motion) {
     vec2 xz = p.xz-floor(eye.xz);
     float d = length(xz);
     if (d>=7.8) return mat3(0.);
-    int top=topAt(ivec2(floor(p.xz)));
-    if (top<0 || abs(p.y-float(top))>.75) return mat3(0.);
+    ivec2 column=precipitationAt(ivec2(floor(p.xz)));
+    int top=column.x;
+    if (column.y!=1 || abs(p.y-float(top))>.75) return mat3(0.);
     float weight = (1.-smoothstep(6.,7.8,d))*(1.-smoothstep(.025,.12,footprint));
     vec2 pos = xz*32.+255.5;
     ivec2 q = ivec2(floor(pos));

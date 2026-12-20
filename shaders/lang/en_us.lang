@@ -102,3 +102,7 @@ option.KV_SSR_STEPS.comment=Controls the search for reflections and refraction i
 suffix.KV_FOG_PIXEL= px
 suffix.KV_GI_INTERVAL= frames
 suffix.KV_EV= EV
+screen.PRECIPITATION=Precipitation
+option.KV_RAIN_OPACITY=Rain opacity
+option.KV_SNOW_OPACITY=Snow opacity
+option.KV_SPLASHES=Rain splashes

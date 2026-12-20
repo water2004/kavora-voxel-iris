@@ -22,7 +22,7 @@ float orbitColumn(float angle) {
     float hi = float(ORBIT_WIDTH-ORBIT_POLE-1)*sqrt(max(0.,x/(ORBIT_PI-CRITICAL_ANGLE)));
     return (float(ORBIT_POLE)+.5+lo+hi)/float(ORBIT_WIDTH);
 }
-layout(std430,binding=12) buffer Orbits { uvec2 paths[ORBIT_WIDTH*(ORBIT_ARC+1)]; };
+layout(std430,binding=6) buffer Orbits { uvec2 paths[ORBIT_WIDTH*(ORBIT_ARC+1)]; };
 vec4 pathAt(ivec2 pixel){
     pixel=clamp(pixel,ivec2(0),ivec2(ORBIT_WIDTH-1,ORBIT_ARC));
     uvec2 bits=paths[pixel.y*ORBIT_WIDTH+pixel.x];

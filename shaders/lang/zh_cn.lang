@@ -102,3 +102,7 @@ option.KV_SSR_STEPS.comment=控制反射和折射在屏幕内的搜索步数。�
 suffix.KV_FOG_PIXEL= 像素
 suffix.KV_GI_INTERVAL= 帧
 suffix.KV_EV= EV
+screen.PRECIPITATION=雨雪
+option.KV_RAIN_OPACITY=雨丝不透明度
+option.KV_SNOW_OPACITY=雪花不透明度
+option.KV_SPLASHES=雨滴飞溅

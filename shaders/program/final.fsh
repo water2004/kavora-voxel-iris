@@ -2,6 +2,9 @@
 #include "/lib/targets.glsl"
 #include "/lib/film.glsl"
 #include "/lib/climate.glsl"
+#ifdef KV_OVERWORLD
+#include "/lib/weather_pixels.glsl"
+#endif
 in vec2 uv;
 uniform sampler2D colortex10,colortex12;
 layout(std430,binding=1) readonly buffer Meter { vec4 exposure; };
@@ -72,7 +75,15 @@ vec3 grade(vec3 color){
 void main(){
     vec3 c=textureLod(colortex10,uv,0.).rgb;
 #if KV_DEBUG == 0
-    c=grade(c+KV_BLOOM*textureLod(colortex12,uv,0.).rgb);
+    c+=KV_BLOOM*textureLod(colortex12,uv,0.).rgb;
+#ifdef KV_OVERWORLD
+    if(rainStrength>0.){
+        ivec2 p=ivec2(gl_FragCoord.xy);
+        vec4 drops=unpackUnorm4x8(weatherPixels[p.y*int(viewWidth)+p.x]);
+        c=mix(c,4.*drops.rgb*drops.rgb,drops.a);
+    }
+#endif
+    c=grade(c);
     c+=(hash12(gl_FragCoord.xy)-.5)/255.;
 #else
     c=pow(max(c,vec3(0.)),vec3(1./2.2));
