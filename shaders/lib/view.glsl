@@ -40,8 +40,14 @@ vec3 worldRay(vec2 uv) {
     vec4 a=inv*vec4(xy,-1.,1.), b=inv*vec4(xy,1.,1.);
     return normalize(b.xyz*a.w-a.xyz*b.w);
 }
+#ifdef KV_END
+// FrameState's observer in the End is fixed to the disk plane.
+vec3 sunDir() {return vec3(sin(1.254),cos(1.254),0.);}
+vec3 keyDir() {return sunDir();}
+#else
 vec3 sunDir() { return normalize(mat3(gbufferModelViewInverse)*sunPosition); }
 vec3 keyDir() { return normalize(mat3(gbufferModelViewInverse)*shadowLightPosition); }
+#endif
 vec3 toScreen(vec3 player) {
     vec4 q=gbufferProjection*gbufferModelView*vec4(player,1.);
     return vec3(.5+.5*q.xy/max(1e-6,q.w)+currentJitter(),q.w);

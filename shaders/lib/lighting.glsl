@@ -4,7 +4,7 @@
 #include "/lib/light/emitters.glsl"
 
 vec3 irradianceAt(ivec3 local,vec3 n,float open) {
-    vec3 coarse = skyIrradiance()*(.59+.33*n.y)*open*open;
+    vec3 coarse = ambientSky(n,open);
     ivec3 q = local-gridBase();
     float fine = inGrid(q) ? gridCoverage(q) : 0.;
     if (fine<1.) coarse+=KV_LAMPS*outerIrradiance(local,2.*n);
@@ -104,7 +104,7 @@ vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float blockLight,Highlig
 #ifndef KV_OVERWORLD
     open=1.;
 #endif
-    vec3 incoming=skyIrradiance()*(.59+.33*n.y)*open*open;
+    vec3 incoming=ambientSky(n,open);
     vec3 vanilla=vec3(1.,.6,.27)*pow(blockLight,3.)*.86;
     vec3 local=vanilla;
     specular=vec3(0.);
@@ -123,7 +123,7 @@ vec3 directDiffuse(vec3 p,vec3 n,vec3 tr,float skyLight,float blockLight,Highlig
         local=mix(vanilla,direct,trust);
         specular*=trust*KV_LAMPS;
     }
-    return incoming+keyLight()*tr*(max(0.,dot(n,keyDir()))*smoothstep(.0,.64,skyLight))+local*KV_LAMPS;
+    return incoming+keyLight()*tr*(max(0.,dot(n,keyDir()))*smoothstep(.0,.64,open))+local*KV_LAMPS;
 }
 // A secondary hit and a GI probe see the same incident field as the primary
 // surface. The captured voxel only carries a coarse diffuse reflectance.

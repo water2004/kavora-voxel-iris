@@ -11,7 +11,7 @@ bool refreshProbe(ivec3 cell){
 // A continuous sky boundary plus diffuse transport from the first visible
 // face. This is radiance sampled over solid angle, with no inverse-square
 // attenuation on a ray. Sun and direct lamps remain separate terms.
-vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir) {
+vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int sampleDir) {
     ivec3 p = cell;
     ivec3 offset = ivec3(sign(d));
     vec3 stride = 1./max(abs(d),vec3(1e-5));
@@ -67,7 +67,11 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir) {
     }
     float open = skyAccess(worldLoad(p));
     // Opposite rays use opposite signs of the same cached sky gradient.
+    #ifdef KV_END
+    vec3 horizon = sky+(sampleDir<0 ? -1. : 1.)*airLight(abs(sampleDir))*KV_SKY;
+#else
     vec3 horizon = d.y>.0 ? sky : sky*.23+direct*min(.16,lightDir.y*.16);
+#endif
     if (wet>0.) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
     return throughput*horizon*open*open;
 }
@@ -95,8 +99,9 @@ void main() {
     int layer = (world.x + 3*world.y + 5*world.z)&7;
     for (int i=0;i<probePairs();i++) {
         vec3 d = probeDirection(layer,i);
-        vec3 a = gatherRay(cell,d,sky,direct,lightDir);
-        vec3 b = gatherRay(cell,-d,sky,direct,lightDir);
+        int shift = 8+layer*probePairs()+i;
+        vec3 a = gatherRay(cell,d,sky,direct,lightDir,shift);
+        vec3 b = gatherRay(cell,-d,sky,direct,lightDir,-shift);
         vec3 pos = max(vec3(0.),d);
         vec3 neg = max(vec3(0.),-d);
         plus += outerProduct(a,pos)+outerProduct(b,neg);

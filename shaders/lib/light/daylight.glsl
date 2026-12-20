@@ -11,7 +11,7 @@ vec3 keyLight(){
 #ifdef KV_OVERWORLD
     return airLight(dot(sunDir(),keyDir())>0.?0:1)/AIR_PI;
 #elif defined(KV_END)
-    return vec3(.23,.21,.39);
+    return airLight(7)*KV_SUN;
 #else
     return vec3(.0);
 #endif
@@ -20,9 +20,24 @@ vec3 skyIrradiance() {
 #ifdef KV_OVERWORLD
     return max(airLight(6),vec3(.005,.009,.018))*KV_SKY*skyReturn(viewerClimate());
 #elif defined(KV_NETHER)
-    return .025+fogColor*fogColor*.56;
+    return vec3(0.);
 #else
-    return vec3(.085,.072,.146);
+    return airLight(6)*KV_SKY;
+#endif
+}
+#ifdef KV_END
+mat3 endGradient(){
+    return .75*KV_SKY*mat3(airLight(0)-airLight(1),airLight(2)-airLight(3),airLight(4)-airLight(5));
+}
+#endif
+vec3 ambientSky(vec3 n,float open) {
+#ifdef KV_END
+    vec3 dome=n.x*n.x*airLight(int(n.x<0.))
+             +n.y*n.y*airLight(2+int(n.y<0.))
+             +n.z*n.z*airLight(4+int(n.z<0.));
+    return dome*KV_SKY;
+#else
+    return skyIrradiance()*(.59+.33*n.y)*open*open;
 #endif
 }
 vec3 shadowAt(vec3 p,vec3 n,int taps) {

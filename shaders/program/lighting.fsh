@@ -28,6 +28,9 @@ void main() {
     tr*=float(source>>4)/255.;
     float level=float(source&15)/15.;
     float opening=info.w;
+#ifdef KV_END
+    opening=1.;
+#endif
     float r=max(.045,m.roughness);
     Highlight h=Highlight(ns,v,m.f0,r*r*r*r);
     vec3 lampSpec;

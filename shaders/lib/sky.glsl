@@ -1,4 +1,8 @@
+#ifdef KV_END
+#include "/lib/void.glsl"
+#else
 #include "/lib/galaxy.glsl"
+#endif
 vec3 skyRadiance(vec3 d) {
 #ifdef KV_OVERWORLD
     vec3 solar=sunDir();
@@ -15,8 +19,20 @@ vec3 skyRadiance(vec3 d) {
     }
     return c;
 #elif defined(KV_END)
-    float t=pow(max(0.,1.-abs(d.y)),4.);
-    return vec3(.011,.005,.033)+t*vec3(.11,.048,.17)+foregroundStars(d,2./viewHeight)*.6;
+    float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/viewHeight;
+    vec3 centre,north;
+    planetFrame(centre,north);
+    bool limb=abs(dot(d,centre)-sqrt(1.-RADIUS*RADIUS))<.005;
+    bool critical=abs(dot(d,sunDir())-cos(CRITICAL_ANGLE))<.0015;
+    bool edgeOn=abs(dot(d,north))<.026 && abs(dot(centre,north))<.07;
+    if(!(limb || critical || edgeOn)) return voidSky(d,pixelAngle,true);
+    vec3 c=vec3(0.);
+    for(int i=0;i<4;i++){
+        vec2 stepUv=vec2(i&1,i>>1)*2.-1.;
+        vec3 ray=worldRay((gl_FragCoord.xy+.273*stepUv)*pixelSize());
+        c+=voidSky(ray,pixelAngle,true);
+    }
+    return c*.25;
 #else
     return fogColor*fogColor*.42;
 #endif

@@ -10,6 +10,9 @@ vec3 reflectedSky(vec3 d){
     vec3 discs=airLight(0)*smoothstep(.99968,.99986,dot(d,sunDir()))*5.
               +airLight(1)*smoothstep(.99941,.99971,-dot(d,sunDir()))*4.;
     return sampleSky.rgb+sampleSky.a*discs;
+#elif defined(KV_END)
+    float u=atan(d.z,d.x+1e-7)*.159154943+.5;
+    return textureLod(environmentTex,vec2((1.+u*510.)/512.,.5+asin(clamp(d.y,-1.,1.))*.318309886),0.).rgb;
 #else
     return skyRadiance(d);
 #endif

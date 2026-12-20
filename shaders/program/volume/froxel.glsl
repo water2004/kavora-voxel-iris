@@ -129,7 +129,11 @@ MediumLight mediumLight(vec3 p,vec3 ray,float g,bool water) {
             background+=w*(1.-fine)*(inEnd ? 1. : open);
         }
     }
-    vec3 sky=skyIrradiance()*(inEnd ? 1. : .63);
+#ifdef KV_END
+    vec3 sky=max(vec3(0.),skyIrradiance()+g*(endGradient()*ray));
+#else
+    vec3 sky=skyIrradiance()*.63;
+#endif
     float inv=1./max(1e-5,m.fill);
     m.indirect=(m.indirect+background*sky)*inv;
     m.lamps*=inv;

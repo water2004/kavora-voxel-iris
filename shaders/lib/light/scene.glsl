@@ -30,8 +30,14 @@ float worldEmission(uvec2 v){return cellGlow(v.x);}
 vec3 worldTint(uvec2 v){return lampTint(cellId(v.x));}
 vec3 worldAlbedo(uvec2 v){return cellColor(v.x);}
 float skyAccess(uvec2 v){
+#ifdef KV_END
+    return 1.;
+#elif defined(KV_NETHER)
+    return 0.;
+#else
     if(v.x==0u) return 1.;
     return float(max(0,findMSB(v.y>>27u)))*.25;
+#endif
 }
 bool shapeHit(uvec2 v,vec3 o,vec3 inv,float enter,float leave,out vec3 n){
     uvec3 m=modelAxes(v);
