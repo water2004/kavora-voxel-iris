@@ -44,7 +44,9 @@ void main(){
 #endif
     if(surface && front.z>0. && !hand){
         vec4 glass=textureLod(colortex4,uv,0.);
-        float depth=hasBottom?length(bottom-p):0.;
+        bool water=round(front.z*255.)==14.;
+        if(water) hdr=opaque.rgb;
+        float depth=hasBottom && dot(bottom-p,ray)>0. && (!water || dot(bottom-p,octDecode(front.xy))<0.) ? length(bottom-p) : 0.;
         float opening=front.w;
         float parallax;
         hdr=interfaceRadiance(hdr,p,ray,octDecode(front.xy),int(round(front.z*255.)),opening,glass,depth,parallax);

@@ -1,15 +1,21 @@
 #include "/lib/medium.glsl"
 uniform sampler2D environmentTex;
-vec3 reflectedSky(vec3 d){
+vec3 reflectedSky(vec3 d,float sigma){
 #if defined(KV_CLOUDS) && defined(KV_OVERWORLD)
     vec2 res=textureSize(environmentTex,0);
     float u=atan(d.z,d.x+1e-7)*.159154943+.5;
     float h=asin(clamp(d.y,0.,1.))*.63661977;
     float v=(sqrt(.16+2.4*h)-.4)/1.2;
     vec4 sampleSky=textureLod(environmentTex,vec2((1.+u*(res.x-2.))/res.x,v),0.);
-    vec3 discs=airLight(0)*smoothstep(.99968,.99986,dot(d,sunDir()))*5.
-              +airLight(1)*smoothstep(.99941,.99971,-dot(d,sunDir()))*4.;
-    return sampleSky.rgb+sampleSky.a*discs;
+    vec3 solar=sunDir();
+    if(dot(d,solar)<.93) return sampleSky.rgb+sampleSky.a*skyDiscs(d,solar);
+    // Integrate the same finite disc seen in the sky over the band of
+    // unresolved slopes. The reflected sun is included exactly once.
+    vec3 tangent=normalize(cross(solar,vec3(0.,0.,1.)));
+    vec2 offset=abs(vec2(dot(d,tangent),dot(d,cross(solar,tangent))));
+    vec2 width=max(.5*pixelSize(),2.5*sigma*vec2(1.,max(.53,abs(solar.y))));
+    vec2 prob=smoothstep(-width,width,offset+SUN_RADIUS)-smoothstep(-width,width,offset-SUN_RADIUS);
+    return sampleSky.rgb+sampleSky.a*solarDisc()*(prob.x*prob.y);
 #elif defined(KV_END)
     float u=atan(d.z,d.x+1e-7)*.159154943+.5;
     return textureLod(environmentTex,vec2((1.+u*510.)/512.,.5+asin(clamp(d.y,-1.,1.))*.318309886),0.).rgb;
@@ -18,9 +24,34 @@ vec3 reflectedSky(vec3 d){
 #endif
 }
 #include "/lib/waves.glsl"
+#include "/lib/secondary.glsl"
+float bedSupport(vec2 tc){
+    vec2 edge=min(tc,1.-tc)/pixelSize();
+    return smoothstep(0.,2.,min(edge.x,edge.y));
+}
+vec4 registeredBed(vec3 at){
+    vec3 pt=toScreen(at);
+    if(pt.z<=0. || any(greaterThanEqual(abs(pt.xy-.5),vec2(.5)))) return vec4(0.);
+    vec2 pixel=pt.xy/pixelSize()-.5;
+    ivec2 base=ivec2(floor(pixel));
+    vec2 f=fract(pixel);
+    float span=max(1e-6,pixelSpan(length(at)));
+    vec4 sum=vec4(0.);
+    for(int i=0;i<4;i++){
+        ivec2 delta=ivec2(i&1,i>>1);
+        ivec2 tap=base+delta;
+        if(any(greaterThanEqual(uvec2(tap),uvec2(viewWidth,viewHeight)))) continue;
+        vec3 surface;
+        if(!surfaceAt((vec2(tap)+.5)*pixelSize(),false,surface)) continue;
+        vec2 w=mix(1.-f,f,vec2(delta));
+        float match=w.x*w.y*(1.-smoothstep(1.,2.,length(surface-at)/span));
+        if(match>0.) sum+=match*vec4(texelFetch(colortex6,tap,0).rgb,1.);
+    }
+    return vec4(sum.rgb/max(sum.a,1e-6),min(1.,sum.a)*bedSupport(pt.xy));
+}
 // The only input to secondary rays is opaque, unattenuated radiance.
 // Validate depth against a ray segment rather than sampling a displaced UV.
-float screenRay(vec3 p,vec3 d,float reach,out vec2 tc,out float distanceHit){
+float screenRay(vec3 p,vec3 d,float reach,bool through,out vec2 tc,out float distanceHit){
     float t=.045;
     float stepLength=max(.078,length(p)*1.9/viewHeight);
     for(int i=0;i<KV_SSR_STEPS;i++){
@@ -40,9 +71,17 @@ float screenRay(vec3 p,vec3 d,float reach,out vec2 tc,out float distanceHit){
                     else a=middle;
                 }
                 vec3 r=p+d*t;
-                tc=toScreen(r).xy;
-                if(!surfaceAt(tc,false,h) || length(h-p)<.074) return 0.;
-                distanceHit=t;
+                tc=(floor(toScreen(r).xy/pixelSize())+.5)*pixelSize();
+                if(any(greaterThanEqual(abs(tc-.5),vec2(.5))) || !surfaceAt(tc,false,h)) return 0.;
+                float travel=dot(h-p,d);
+                if(travel<.03 || travel>reach) return 0.;
+                distanceHit=travel;
+                if(through){
+                    float error=length(h-(p+travel*d));
+                    float tolerance=max(.035,1.25*pixelSpan(length(h)));
+                    return bedSupport(tc)*(1.-smoothstep(.65*tolerance,1.25*tolerance,error))
+                        *(1.-smoothstep(.8*reach,reach,travel));
+                }
                 float tolerance=.095+.013*length(r);
                 vec2 edge=min(tc,1.-tc);
                 return smoothstep(.0,.07,min(edge.x,edge.y))*(1.-smoothstep(tolerance,2.*tolerance,length(h-r)));
@@ -55,77 +94,81 @@ float screenRay(vec3 p,vec3 d,float reach,out vec2 tc,out float distanceHit){
     }
     return 0.;
 }
-vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,vec3 continuation,float backDistance,out float travel){
+// The screen, the secondary hit and the unobstructed pixel behind the
+// surface are distinct ray endpoints. Beer attenuation precedes blending.
+vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,float sigma,vec3 continuation,float backDistance,out float travel){
+    WaterMedium medium;
+    if(through){
+        vec3 k=keyDir();
+        vec3 sun=keyLight()*shadowAt(p,k,1)*openness*cloudShadow(p);
+        medium=waterMedium(d,skyIrradiance()*openness,cellFlux(p),sun,k,viewerClimate());
+    }
     vec2 tc=vec2(0.);
     float r=0.;
-    float trust=screenRay(p,d,through?40.:96.,tc,r);
-    vec3 screenHit=textureLod(colortex6,tc,0.).rgb;
-    if(trust>.998){ travel=r; return screenHit; }
-    vec3 hit,n;
-    uint data;
+    float trust=screenRay(p,d,through?40.:96.,through,tc,r);
+    vec3 screenHit=vec3(0.);
+    if(trust>0.){
+        screenHit=textureLod(colortex6,tc,0.).rgb;
+        if(through) screenHit=waterPath(screenHit,r,medium);
+        if(trust>.998){ travel=r; return screenHit; }
+    }
+    OpticalHit hit;
     vec3 other;
-    if(traceWorld(p,d,through?36.:54.,hit,n,data)){
-        Receiver h=Receiver(hit,n,n,cellColor(data),vec4(0.),cellId(data),1.,1.,openness,cellGlow(data),0.,through?max(.0,p.y-hit.y):0.);
-        other=shadeSurface(h,-d,true,false).outgoing;
-        travel=length(hit-p);
-        if(through && backDistance>0.){
-            float sameDepth=1.-smoothstep(.34,2.,abs(travel-backDistance));
-            other=mix(other,continuation,.56*sameDepth);
+    if(traceWorld(p,d,through?36.:54.,hit)){
+        travel=length(hit.point-p);
+        vec4 camera=through ? registeredBed(hit.point) : vec4(0.);
+        other=camera.rgb;
+        if(camera.a<.999){
+            float depth=through?max(.01,p.y-hit.point.y):0.;
+            other=mix(hitRadiance(hit,d,through,depth),other,camera.a);
         }
+        if(through) other=waterPath(other,travel,medium);
     }else if(through){
-        travel=backDistance>0.?backDistance:28.;
-        other=continuation;
+        travel=backDistance>0.?backDistance:32.;
+        other=waterPath(backDistance>0.?continuation:vec3(0.),travel,medium);
     }else{
         travel=1e4;
-        other=reflectedSky(d)*smoothstep(.0,.86,openness);
+        other=reflectedSky(d,sigma)*smoothstep(.0,.86,openness);
     }
-    travel=mix(travel,r,trust);
+    if(trust>0.) travel=mix(travel,r,trust);
     return mix(other,screenHit,trust);
-}
-
-vec3 waterRadiance(vec3 color,vec3 p,vec3 ray,float path,float openness){
-    vec3 k=keyDir();
-    vec3 local=cellFlux(p);
-    vec3 sun=keyLight()*shadowAt(p,k,1)*openness*cloudShadow(p);
-    return waterPath(color,ray,path,skyIrradiance()*openness,local,sun,k,viewerClimate());
 }
 vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,vec4 glass,float backDistance,out float parallax){
     bool water=id==14;
+    bool inside=water && isEyeInWater==1 && normal.y<-.92;
+    vec3 geometry=inside?-normal:normal;
     float sigma=.006;
-    vec3 n=normal;
-    if(water && abs(n.y)>.9) n=waveNormal(p,d,length(p),openness,n,sigma);
-    if(dot(d,n)>0.) n=-n;
+    vec3 n=geometry;
+    if(water && geometry.y>.92) n=waveNormal(p,d,length(p),openness,geometry,sigma);
+    if(inside) n=-n;
     float mu=saturate(-dot(n,d));
-    bool submerged=water && isEyeInWater==1;
-    float eta=water?(submerged?1.333:WATER_ETA):.675;
-    vec3 bend=refract(d,n,eta);
-    float F=water?waterFresnel(mu):.042+.958*pow(1.-mu,5.);
-    if(dot(bend,bend)<.01) F=1.;
-    else if(submerged) F=waterFresnel(abs(dot(n,bend)));
-    vec3 transmissionColor=hdr;
-    float depth=backDistance;
-    if(water && !submerged && F<.999){
-        vec3 bottom=sceneRay(p-.045*normal,bend,openness,true,hdr,backDistance,depth);
-        transmissionColor=waterRadiance(bottom,p,bend,depth,openness);
-    }else if(!water){
+    vec3 airDir=inside?refract(d,n,1./WATER_ETA):reflect(d,n);
+    bool tir=inside && dot(airDir,airDir)<.5;
+    float F=water?(tir?1.:waterFresnel(inside?saturate(-dot(n,airDir)):mu)):.042+.958*pow(1.-mu,5.);
+    float airWeight=inside?1.-F:F;
+    vec3 wet=hdr;
+    float wetTravel=backDistance;
+    if(water){
+        vec3 wetDir=inside?reflect(d,n):refract(d,n,WATER_ETA);
+        if(geometry.y>.92) wetDir.y=min(-.002,wetDir.y);
+        wet=sceneRay(p-.01*geometry,normalize(wetDir),openness,true,sigma,hdr,inside?0.:backDistance,wetTravel);
+    }else{
         float density=id==4?max(.58,glass.a):glass.a;
-        transmissionColor*=mix(vec3(1.),glass.rgb*glass.rgb,density);
-        transmissionColor+=glass.rgb*glass.rgb*density*(.18*skyIrradiance()*openness+.2*cellFlux(p));
+        wet*=mix(vec3(1.),glass.rgb*glass.rgb,density);
+        wet+=glass.rgb*glass.rgb*density*(.18*skyIrradiance()*openness+.2*cellFlux(p));
     }
-    vec3 reflected=reflect(d,n);
-    float travel;
-    vec3 incident=sceneRay(p+normal*.052,reflected,openness,false,vec3(0.),0.,travel);
-    if(submerged) incident=waterRadiance(incident,p,reflected,min(32.,travel),openness);
-    vec3 k=keyDir();
-    float a=max(.00036,sigma*sigma);
-    float align=1.-clamp(dot(k,reflected),-1.,1.);
-    vec3 glitter=keyLight()*shadowAt(p,normal,3)*cloudShadow(p)*smoothstep(.12,.76,openness)
-        *exp(-align/(.00045+2.*a))*(.025/(a+.00045));
-    bool transmitted=luminance(transmissionColor)*(1.-F)>luminance(incident+glitter)*F;
+    float travel=1e4;
+    vec3 air=vec3(0.);
+    if(!tir){
+        if(water && geometry.y>.92) airDir.y=max(.002,airDir.y);
+        airDir=normalize(airDir);
+        air=sceneRay(p+geometry*.015,airDir,openness,false,sigma,vec3(0.),0.,travel);
+    }
+    bool below=luminance(wet)*(1.-airWeight)>luminance(air)*airWeight;
     float dist=length(p);
-    float ratio=dist/max(.001,dist+(transmitted?depth:travel));
-    parallax=(transmitted ? 1. : 0.)+.99*ratio;
-    return mix(transmissionColor,incident+glitter,F);
+    float ratio=dist/max(.001,dist+(below?wetTravel:travel));
+    parallax=(below!=inside ? 1. : 0.)+.99*ratio;
+    return mix(wet,air,airWeight);
 }
 vec3 gloss(vec3 hdr,vec3 p,vec3 d,vec4 face){
     vec4 surface=textureLod(colortex1,uv,0.);
@@ -141,6 +184,6 @@ vec3 gloss(vec3 hdr,vec3 p,vec3 d,vec4 face){
     vec3 reflected=reflect(d,ns);
     if(dot(n,reflected)<0.) reflected=reflect(d,n);
     float travel;
-    vec3 radiance=sceneRay(p+n*.049,reflected,surface.w,false,vec3(0.),0.,travel);
+    vec3 radiance=sceneRay(p+n*.049,reflected,surface.w,false,.006,vec3(0.),0.,travel);
     return hdr+response.rgb*response.rgb*radiance;
 }

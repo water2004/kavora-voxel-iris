@@ -38,39 +38,6 @@ vec3 cellFlux(vec3 p){
     float trust=smoothstep(0.,8.,min(border.x,min(border.y,border.z)));
     return sum*trust;
 }
-// Traverse recorded optical cells. A query may leave the captured scene
-// without finding a surface. The caller owns the sky fallback.
-bool traceWorld(vec3 p,vec3 d,float reach,out vec3 hit,out vec3 normal,out uint data){
-    ivec3 size=textureSize(voxelScene,0);
-    vec3 o=cellSpace(p);
-    ivec3 cell=ivec3(floor(o));
-    ivec3 stepDir=ivec3(sign(d));
-    vec3 inv=1./max(abs(d),vec3(1e-6));
-    vec3 side=mix(fract(o),1.-fract(o),greaterThanEqual(d,vec3(0.)))*inv;
-    for(int j=0;j<int(ceil(1.74*reach))+3;j++){
-        int axis=side.x<min(side.y,side.z)?0:side.y<side.z?1:2;
-        float distance=side[axis];
-        if(distance>=reach) break;
-        side[axis]+=inv[axis];
-        cell[axis]+=stepDir[axis];
-        if(!resident(cell,size)) break;
-        uvec2 record=worldLoad(cell);
-        data=record.x;
-        int id=cellId(data);
-        if(data==0u || id==14 || id==4 || id==5 || id==10) continue;
-        if(worldKind(record)==KV_PARTIAL){
-            vec3 n;
-            if(!shapeHit(record,o-vec3(cell),mix(-inv,inv,greaterThanEqual(d,vec3(0.))),
-                         distance,min(side.x,min(side.y,side.z)),n)) continue;
-        }
-        hit=p+d*distance;
-        normal=vec3(0.);
-        normal[axis]=-float(stepDir[axis]);
-        return true;
-    }
-    return false;
-}
-
 // Resolve irradiance on the receiving side of the surface. Cells touching
 // the receiver have a finite footprint. Missing solid-angle support at a
 // corner contributes local occlusion independently of the normalized light.
@@ -233,6 +200,7 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
         float mask=hit.id==40 || hit.id==41 || hit.id==48 ? .023+.977*core : .28+.72*core;
         glow=lampTint(hit.id)*(hit.level*hit.level*mask)*(.65+3.4*albedo);
     }
+    if(hit.id==10 && hit.depth>0.) diffuse*=vec3(.58,.84,.91);
     vec3 body=KV_EMISSION*glow+diffuse*(ambient+sun+lamps+.0035);
     vec3 outgoing=body+energy*ambient;
     vec3 sharp=vec3(0.);
