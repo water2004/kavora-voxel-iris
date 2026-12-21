@@ -71,7 +71,7 @@ void main() {
 #endif
     vec4 ssgi=vec4(0.);
 #ifdef KV_SSGI
-    if(id!=32) ssgi=sampleSSGI(uv,length(p),n);
+    if(id!=32 && id!=10 && id!=2) ssgi=sampleSSGI(uv,length(p),n);
 #endif
     Receiver hit=Receiver(p,n,ns,base.rgb,s,id,base.a,float((source>>4)&255)/255.,opening,level,info.z,depth,float(source>>12)/15.,ssgi);
     Shading result=shadeSurface(hit,v,false,water);

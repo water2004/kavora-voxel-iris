@@ -21,7 +21,7 @@ void main() {
     ivec2 fullPx=clamp(ivec2(uv*vec2(fullSize)),ivec2(0),fullSize-1);
     vec4 meta=texelFetch(colortex3,fullPx,0);
     int id=int(round(meta.z*65535.))>>8;
-    if(id==32) return;
+    if(id==32 || id==10 || id==2) return;
 
     float camDist=length(p);
     float rangeFade=1.-smoothstep(28.,44.,camDist);
