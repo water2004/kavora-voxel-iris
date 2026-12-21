@@ -17,6 +17,7 @@ vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
     ivec3 hi=min(sections-1,ivec3(floor((q+radius)/16.)));
     vec3 sum=vec3(0.);
     float nearest=1e6, moltenDistance=1e6;
+    float backMargin=2.3*(abs(n.x)+abs(n.y)+abs(n.z));
     for(int y=lo.y;y<=hi.y;y++) for(int z=lo.z;z<=hi.z;z++) for(int x=lo.x;x<=hi.x;x++){
         ivec3 s=ivec3(x,y,z);
         int page=sectionIndex(s);
@@ -35,6 +36,10 @@ vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
             if(((lamps.representative>>12u)&255u)==15u){
                 float d2=dot(edge,edge);
                 moltenDistance=min(moltenDistance,d2);
+                continue;
+            }
+            if(dot(n,brick+2.)<=-backMargin){
+                nearest=min(nearest,dot(edge,edge));
                 continue;
             }
             while((cells.x|cells.y)!=0u){

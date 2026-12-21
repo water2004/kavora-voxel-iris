@@ -108,7 +108,7 @@ bool cubeRay(vec3 p,vec3 d,ivec3 target,out vec3 box) {
 // interior of the source for arbitrary silhouettes, including gaps entirely
 // surrounded by opaque edges. Shift the lattice with the same blue noise
 // as the solar disk, so the sample boundaries cannot project as stripes.
-vec3 apertureLight(vec3 p,vec3 delta,ivec3 cell,float radius,bool dry,float contribution) {
+vec3 apertureLight(vec3 p,vec3 delta,ivec3 cell,float radius,bool dry,float contribution,bool dense) {
 #ifdef KV_TAA
     const bool temporal=true;
 #else
@@ -119,7 +119,8 @@ vec3 apertureLight(vec3 p,vec3 delta,ivec3 cell,float radius,bool dry,float cont
     // without temporal integration. Never use the first few hits to decide.
     float budget=float(LAMP_SAMPLES);
     if (temporal && frameCounter>1)
-        budget=mix(5.,budget,smoothstep(0.,1.,contribution));
+        budget=dense ? mix(1.,3.,smoothstep(.05,.65,contribution))
+                     : mix(5.,budget,smoothstep(0.,1.,contribution));
     LampBeam beam=LampBeam(p,delta,radius,vec3(shift,fract(shift.x+shift.y)),int(ceil(budget)),budget);
     vec3 sum=vec3(0.);
     for(int i=0;i<beam.samples;i++)
@@ -127,9 +128,9 @@ vec3 apertureLight(vec3 p,vec3 delta,ivec3 cell,float radius,bool dry,float cont
     return sum/budget;
 }
 
-vec3 lampVisibility(vec3 p,vec3 delta,vec3 d,ivec3 cell,uint type,bool cubes,bool dry,float contribution) {
+vec3 lampVisibility(vec3 p,vec3 delta,vec3 d,ivec3 cell,uint type,bool cubes,bool dry,float contribution,bool dense) {
     float radius = emitterRadius(type);
-    if (!cubes) return apertureLight(p,delta,cell,radius,dry,contribution);
+    if (!cubes) return apertureLight(p,delta,cell,radius,dry,contribution,dense);
     vec3 ad = abs(d);
     int axis = ad.x>max(ad.y,ad.z) ? 0 : ad.y>ad.z ? 1 : 2;
     vec4 width = vec4(0.), height = vec4(0.);
@@ -158,7 +159,7 @@ struct LampCursor {
     uvec2 points;
 };
 
-bool nextLamp(inout LampCursor cursor,int tile,int count,vec3 p,out ivec3 cell,out uint bit) {
+bool nextLamp(inout LampCursor cursor,int tile,int count,vec3 p,vec3 n,float backMargin,out ivec3 cell,out uint bit) {
     if (count<=DETAIL_LIMIT) {
         if (cursor.index==count) return false;
         bit = 1u<<cursor.index;
@@ -170,8 +171,10 @@ bool nextLamp(inout LampCursor cursor,int tile,int count,vec3 p,out ivec3 cell,o
         if ((cursor.bricks.x|cursor.bricks.y)==0u) return false;
         ivec3 base = ivec3(floor(p))&~7;
         cursor.brick = base+4*(worldOffset4(worldTakeBit(cursor.bricks))-1);
-        vec3 v = max(abs(vec3(cursor.brick)+2.-p)-2.,vec3(0.));
+        vec3 center = vec3(cursor.brick)+2.-p;
+        vec3 v = max(abs(center)-2.,vec3(0.));
         if (dot(v,v)>=NEAR_LAMP_RADIUS*NEAR_LAMP_RADIUS) continue;
+        if (dot(n,center)<=-backMargin) continue;
         cursor.points = worldPointMask(cursor.brick);
     }
     cell = worldTakePoint(cursor.points,cursor.brick);
@@ -197,23 +200,25 @@ vec3 localRadiance(vec3 p,ivec3 owner,vec3 n,vec3 distant,Highlight h,vec3 diffu
         status = filteredLobe(b)>>24;
         shapeMasks = filteredLobe(b+1)>>24;
     }
+    float backMargin = 2.3*(abs(n.x)+abs(n.y)+abs(n.z));
     for (;;) {
         ivec3 cell;
         uint bit;
-        if (!nextLamp(cursor,tile,count,p,cell,bit)) break;
+        if (!nextLamp(cursor,tile,count,p,n,backMargin,cell,bit)) break;
         if ((status.y&bit)!=0u || cell==owner) continue;
         uvec2 emitter = worldLoad(cell);
-        vec3 delta = lampCenter(cell,worldKind(emitter))-p;
+        uint kind = worldKind(emitter);
+        vec3 delta = lampCenter(cell,kind)-p;
         float r2 = dot(delta,delta);
         float weight = mix(nearLampWeight(r2),1.,detail);
-        float intensity = weight*lampIntensity(worldEmission(emitter),r2,worldKind(emitter)==KV_SOLID);
+        float intensity = weight*lampIntensity(worldEmission(emitter),r2,kind==KV_SOLID);
         if (intensity<=0.) continue;
         vec3 d = delta*inversesqrt(max(.0001,r2));
         float factor = dot(n,d);
         if (factor<=.001) continue;
         vec3 highlight=vec3(0.);
         if (h.alpha2>0.) {
-            float size = emitterRadius(worldKind(emitter));
+            float size = emitterRadius(kind);
             float radius2 = size*size/(r2+size*size);
             highlight=max(0.,dot(h.normal,d))*ggx(h,d,radius2);
         }
@@ -228,7 +233,11 @@ vec3 localRadiance(vec3 p,ivec3 owner,vec3 n,vec3 distant,Highlight h,vec3 diffu
                 vec3 lit=(factor*diffuse+highlight)*source*KV_LAMPS;
                 float peak=max(lit.x,max(lit.y,lit.z));
                 float contribution=peak/(peak+background);
-                trans = lampVisibility(p,delta,d,cell,worldKind(emitter),(shapeMasks.x&bit)!=0u,(shapeMasks.y&bit)!=0u,contribution);
+                if (contribution<.015) {
+                    trans = unpackUnorm4x8(distantLight(lampIndex(receiver)).x).rgb;
+                } else {
+                    trans = lampVisibility(p,delta,d,cell,kind,(shapeMasks.x&bit)!=0u,(shapeMasks.y&bit)!=0u,contribution,dense);
+                }
             }
         }
         source *= trans;
