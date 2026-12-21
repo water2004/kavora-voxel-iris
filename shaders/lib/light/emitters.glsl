@@ -233,7 +233,7 @@ vec3 localRadiance(vec3 p,ivec3 owner,vec3 n,vec3 distant,Highlight h,vec3 diffu
             }
         }
         if (!secondary && cell!=receiver && r2<100. && peak(trans)>.01)
-            trans *= screenContactShadow(p-eye,n,d,min(sqrt(r2)-.28,2.));
+            trans *= screenContactShadow(p-eye,n,d,min(sqrt(r2)-.28,1.25));
         source *= trans;
         sum += source*factor;
         specular += source*highlight;

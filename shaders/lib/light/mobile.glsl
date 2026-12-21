@@ -30,7 +30,7 @@ vec3 movingLight(vec3 p,vec3 n,bool probe,Highlight h,inout vec3 specular,inout 
         // resting pose when the animated item transform isn't available.
         vec3 forward=-gbufferModelViewInverse[2].xyz;
         vec3 side=gbufferModelViewInverse[0].xyz;
-        vec3 rest=.5*forward+side*(hand==0 ? .34 : -.34)-vec3(0.,.37,0.);
+        vec3 rest=.28*forward+side*(hand==0 ? .32 : -.32)-vec3(0.,.32,0.);
         vec3 tint=hand==0 ? heldBlockLightColor : heldBlockLightColor2;
         vec4 power=vec4(id>0 ? lampFlux(id) : tint,.083);
         vec3 delta=eye+rest-p;
@@ -42,7 +42,7 @@ vec3 movingLight(vec3 p,vec3 n,bool probe,Highlight h,inout vec3 specular,inout 
         if (factor<=0.) continue;
         vec3 trans=probe ? lampSegment(p,delta,ivec3(-1)) : movingVisibility(p,delta,d,power.w);
         if(!probe && peak(trans)>.01)
-            trans*=screenContactShadow(p-eye,n,d,min(sqrt(r2)-.18,2.2));
+            trans*=screenContactShadow(p-eye,n,d,min(sqrt(r2)-.18,.95));
         vec3 source=KV_HELD*power.rgb*intensity*trans;
         sum+=source*factor;
         if (probe) first+=d*(luminance(source)*factor);
