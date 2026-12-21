@@ -76,7 +76,7 @@ vec3 shadowAt(vec3 p,vec3 n,int taps) {
     float texel=1./float(textureSize(shadowtex1,0).x);
     float jitter=hash12(q.xy*4096.+float(frameCounter&63)*vec2(17.13,31.71));
     float baseAngle=jitter*6.2831853;
-    float search=texel*clamp(5.5/stretch,2.,12.);
+    float search=texel*clamp(3.2/max(stretch,.35),2.2,6.);
     float blockerSum=0.;
     int blockers=0;
     for(int i=0;i<4;i++){
@@ -86,7 +86,7 @@ vec3 shadowAt(vec3 p,vec3 n,int taps) {
         if(d<q.z){ blockerSum+=d; blockers++; }
     }
     float gap=blockers>0 ? max(0.,q.z-blockerSum/float(blockers)) : 0.;
-    float radius=texel*clamp((1.8+gap*340.)/stretch,1.8,14.);
+    float radius=texel*(.95+clamp(gap*175.,0.,5.5));
     vec3 tr=vec3(0.);
     for(int i=0;i<taps;i++){
         float phi=baseAngle+float(i)*2.399963;
