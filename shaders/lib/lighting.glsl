@@ -181,6 +181,7 @@ struct Receiver {
     int id;
     float ao,visibility,opening,level,blockLight,depth;
     float maskFill;
+    vec4 ssgi;
 };
 struct Shading {
     vec3 outgoing;
@@ -225,6 +226,11 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     vec3 loss=m.metallic>0. ? reflectedFraction(integral,vec3(.043)) : energy;
     vec3 diffuse=(1.-loss)*(1.-m.metallic)*albedo;
     ambient*=hit.ao;
+#ifdef KV_SSGI
+    if(!secondary) {
+        ambient=ambient*(1.-hit.ssgi.a*KV_SSGI_AO)+hit.ssgi.rgb*KV_SSGI_STRENGTH;
+    }
+#endif
     if(hit.id==10) {
         ambient*=plantExposure(cellSpace(hit.p));
     }

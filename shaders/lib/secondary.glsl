@@ -139,7 +139,7 @@ vec3 hitRadiance(OpticalHit h,vec3 d,bool water,float depth){
         }
     }
     Receiver hit=Receiver(h.point,h.face,n,h.base,spec,cellId(h.cell.x),ao,1.,
-        skyAccess(h.cell),cellGlow(h.cell.x),0.,depth,h.maskFill);
+        skyAccess(h.cell),cellGlow(h.cell.x),0.,depth,h.maskFill,vec4(0.));
     // Secondary receivers reuse the cached per-light visibility. They
     // never need a second integration over the area of every emitter.
     return shadeSurface(hit,-d,true,water).outgoing;

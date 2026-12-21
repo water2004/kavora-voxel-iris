@@ -51,6 +51,9 @@
 #define KV_GI_FILTER 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 1.75 2.0]
 #define KV_BOUNCE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_AO_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
+#define KV_SSGI
+#define KV_SSGI_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_SSGI_AO 0.65 // [0.0 0.2 0.4 0.5 0.65 0.8 1.0]
 #define KV_SHADOW_TAPS 9 // [4 6 9 12 16 24]
 #define KV_SHADOW_SOFTNESS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
 #define KV_NORMAL 1.0 // [0.0 0.4 0.6 0.8 1.0 1.2 1.5]
