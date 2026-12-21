@@ -1,9 +1,9 @@
 #include "/lib/title.glsl"
-layout(local_size_x = 16, local_size_y = 8) in;
-const ivec3 workGroups = ivec3(43, 8, 1);
-layout(std430, binding = 1) readonly buffer Meter { vec4 exposure; float titleTime; };
+layout(local_size_x=16,local_size_y=8) in;
+const ivec3 workGroups=ivec3(43,8,1);
+layout(std430,binding=1) readonly buffer Meter { vec4 exposure; float titleTime; };
 #ifdef KV_TITLE
-layout(std430, binding = 13) buffer TitlePixels { uint titlePixels[]; };
+layout(std430,binding=13) buffer TitlePixels { uint titlePixels[]; };
 #endif
 
 void main() {
@@ -59,8 +59,8 @@ void main() {
     float tint = flight * smoothstep(.42, .98, tintRnd);
     uint t8 = uint(clamp(tint * 255. + .5, 0., 255.));
 
-    // 1.5px fine uniform dust particle with smooth subpixel footprint.
-    float radPx = clamp(.75 * max(viewHeight / 1080., .85) * (14.5 / camZ), .55, 2.2);
+    // Crisp fine dust particle matching 1.5px HiDPI preview (avoids sub-1px pixel-center dropout).
+    float radPx = clamp(1.25 * max(viewHeight / 1080., .95) * (14.5 / camZ), 1.05, 3.0);
     int rCeil = int(ceil(radPx));
     ivec2 center = ivec2(floor(screenPx));
     ivec2 res = ivec2(int(viewWidth), int(viewHeight));
