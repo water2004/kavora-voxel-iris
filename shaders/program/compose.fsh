@@ -68,7 +68,7 @@ void main(){
     }
 #endif
     vec4 overlay=textureLod(colortex8,uv,0.);
-    hdr=hdr*(1.-overlay.a)+overlay.rgb;
+    hdr=hdr*(1.-saturate(overlay.a))+overlay.rgb;
 #endif
     result=vec4(clamp(hdr,vec3(0.),vec3(4096.)),tag);
 }
