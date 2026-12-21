@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $output = New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist')
 $path = Join-Path $output.FullName 'kavora-voxel.zip'

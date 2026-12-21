@@ -16,11 +16,6 @@ float linearZ(vec2 coord) {
          /  (gbufferProjectionInverse[2].w*ndcZ+gbufferProjectionInverse[3].w);
 }
 
-vec3 geoNormalAt(vec2 coord,ivec2 fullSize) {
-    ivec2 px=clamp(ivec2(coord*vec2(fullSize)),ivec2(0),fullSize-1);
-    return octDecode(texelFetch(colortex3,px,0).xy);
-}
-
 void main() {
 #ifndef KV_SSGI
     filtered=vec4(0.);
