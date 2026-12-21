@@ -10,14 +10,14 @@ layout(location=2) out vec4 reflected;
 layout(location=0) out vec4 lit;
 
 #ifdef KV_SSGI
-vec4 sampleSSGI(vec2 coord,float dist,vec3 geoN) {
+vec4 sampleSSGI(vec2 coord,float dist,vec3 geoN,bool foliage) {
     if(dist>45.) return vec4(0.);
     vec2 halfSize=vec2(textureSize(colortex12,0));
     ivec2 fullSize=textureSize(colortex3,0);
     vec2 pos=coord*halfSize-.5;
     vec2 base=(floor(pos)+.5)/halfSize;
     vec2 stepUv=1./halfSize;
-    float depthScale=1./max(.06,.06*dist);
+    float depthScale=1./max(.06,(foliage ? .12 : .06)*dist);
     float pz=gbufferProjectionInverse[2].z, p3z=gbufferProjectionInverse[3].z;
     float pw=gbufferProjectionInverse[2].w, p3w=gbufferProjectionInverse[3].w;
     vec4 sum=vec4(0.);
@@ -30,7 +30,9 @@ vec4 sampleSSGI(vec2 coord,float dist,vec3 geoN) {
         float d=-(pz*ndcZ+p3z)/(pw*ndcZ+p3w);
         ivec2 px=clamp(ivec2(tc*vec2(fullSize)),ivec2(0),fullSize-1);
         vec3 n=octDecode(texelFetch(colortex3,px,0).xy);
-        float w=exp(-abs(d-dist)*depthScale)*pow(max(0.,dot(n,geoN)),8.);
+        float nd=max(0.,dot(n,geoN));
+        float wn=foliage ? (.5+.5*nd) : pow(nd,8.);
+        float w=exp(-abs(d-dist)*depthScale)*wn;
         sum+=textureLod(colortex12,tc,0.)*w;
         wSum+=w;
     }
@@ -71,7 +73,7 @@ void main() {
 #endif
     vec4 ssgi=vec4(0.);
 #ifdef KV_SSGI
-    if(id!=32 && id!=10 && id!=2) ssgi=sampleSSGI(uv,length(p),n);
+    if(id!=32) ssgi=sampleSSGI(uv,length(p),n,id==10 || id==2);
 #endif
     Receiver hit=Receiver(p,n,ns,base.rgb,s,id,base.a,float((source>>4)&255)/255.,opening,level,info.z,depth,float(source>>12)/15.,ssgi);
     Shading result=shadeSurface(hit,v,false,water);

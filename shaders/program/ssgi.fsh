@@ -21,14 +21,17 @@ void main() {
     ivec2 fullPx=clamp(ivec2(uv*vec2(fullSize)),ivec2(0),fullSize-1);
     vec4 meta=texelFetch(colortex3,fullPx,0);
     int id=int(round(meta.z*65535.))>>8;
-    if(id==32 || id==10 || id==2) return;
+    if(id==32) return;
+    bool foliage=id==10 || id==2;
 
     float camDist=length(p);
     float rangeFade=1.-smoothstep(28.,44.,camDist);
     if(rangeFade<=0.) return;
 
     // Trace in the geometric face hemisphere so normal/POM bumps do not break spatial filtering.
+    // Bias thin foliage hemispheres upward so crossed blades gather smooth omnidirectional bounce.
     vec3 n=octDecode(meta.xy);
+    if(foliage) n=safeUnit(mix(n,vec3(0.,1.,0.),.65));
     vec3 vPos=(gbufferModelView*vec4(p,1.)).xyz;
     vec3 vN=safeUnit(mat3(gbufferModelView)*n);
 
