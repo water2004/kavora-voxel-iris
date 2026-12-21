@@ -108,7 +108,7 @@ float screenRay(vec3 p,vec3 d,float reach,bool through,out vec2 tc,out float dis
             // A front depth can be the back of an overhanging ledge
             // when seen in a reflection. Keep two-sided cutouts.
             vec4 face=texelFetch(colortex3,ivec2(tc*size),0);
-            int id=int(round(face.z*255.));
+            int id=int(round(face.z*65535.))>>8;
             if(id!=0 && id!=16 && id!=2 && id!=10 && dot(octDecode(face.xy),d)>=0.) return 0.;
             vec3 r=p+d*t;
             float tolerance=.095+.013*length(r);

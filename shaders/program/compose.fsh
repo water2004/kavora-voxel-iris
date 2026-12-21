@@ -26,8 +26,9 @@ void main(){
     float range=surface?length(p):0.;
     float tag=surface ? 1. : -1.;
 #if KV_DEBUG == 0
-    bool hand=round(face.z*255.)==32.;
-    if(surface && (hand || round(face.z*255.)==16.)) tag=.5;
+    int faceId=int(round(face.z*65535.))>>8;
+    bool hand=faceId==32;
+    if(surface && (hand || faceId==16)) tag=.5;
     bool hasInterface=surface && front.material!=0 && !hand;
     bool water=hasInterface && front.material==14;
     bool pane=hasInterface && !water;

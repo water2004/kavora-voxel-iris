@@ -43,9 +43,10 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
 }
 #endif
 
-vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy,out vec3 side,out float visibility) {
+vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy,out vec3 side,out float visibility,out float pomDist) {
     side=vec3(0.);
     visibility=1.;
+    pomDist=0.;
 #ifdef KV_TRACE_RELIEF
     if(material==2 || material==10 || dot(tbn[0],tbn[0])<.5) return st;
     vec3 v=(player-gbufferModelViewInverse[3].xyz)*tbn;
@@ -66,11 +67,13 @@ vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy,out vec3 side,out float visibility)
     vec2 q=(st*size-vec2(lo))*exp2(-float(mip));
     vec2 slope=KV_HEIGHT*v.xy;
     // The visible face spans one sprite, even at grazing incidence.
-    slope/=max(-v.z,max(abs(slope.x),abs(slope.y)));
+    float denom=max(-v.z,max(abs(slope.x),abs(slope.y)));
+    slope/=denom;
     vec3 hit;
     vec2 wall;
     ivec2 cell;
     if(!traceRelief(tile,mip,vec3(q,0.),slope*vec2(tile.zw),1.000001,false,hit,wall,cell)) return st;
+    pomDist=hit.z*KV_HEIGHT*length(v)/denom;
 
     vec2 coord=vec2(reliefCell(cell,tile.zw))+.5;
     if(any(notEqual(wall,vec2(0.)))) side=normalize(tbn*vec3(wall,0.));

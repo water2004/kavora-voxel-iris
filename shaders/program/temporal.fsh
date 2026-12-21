@@ -161,6 +161,11 @@ void main() {
         bool geometry = !motion.actor && !wasActor && !motion.liquid && (!pureSky || !wasSky);
         if (localEdit) geometry=false;
         float support = geometry ? (1.-separated)/(1.+.5*velocity) : 0.;
+        if (motion.pom>0. && translation>1e-4) {
+            float pomSlip = smoothstep(.0005,.015,translation)*smoothstep(.012,.06,abs(prevZ-z));
+            support *= 1.-pomSlip;
+            keep *= 1.-.45*pomSlip;
+        }
         float stableWater=allWater && !localEdit && !wasActor && !wasSky
             ? (1.-moving)*motion.optical*(1.-smoothstep(.005,.025,depthError)) : 0.;
         support=max(support,stableWater);

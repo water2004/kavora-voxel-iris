@@ -46,8 +46,8 @@ void main(){
     mat3 tbn=mat3(t,safeUnit(cross(t,n))*sign(tangent.w),n);
     vec2 dx=dFdx(tex),dy=dFdy(tex);
     vec3 side;
-    float visibility;
-    vec2 st=relief(tex,tbn,dx,dy,side,visibility);
+    float visibility,pomDist;
+    vec2 st=relief(tex,tbn,dx,dy,side,visibility,pomDist);
     vec4 c=textureGrad(gtexture,st,dx,dy);
 #ifdef KV_TERRAIN
     c.rgb*=vertexColor.rgb;
@@ -88,6 +88,6 @@ void main(){
     base=vec4(c.rgb,ao);
     surface=vec4(octEncode(ns),lm);
     spec=s;
-    attributes=vec4(octEncode(n),float(material)/255.,(round(emission*15.)+16.*round(visibility*255.)+4096.*ceil(15.*clamp(maskFill,0.,1.)))/65535.);
+    attributes=vec4(octEncode(n),(float(material)*256.+round(clamp(pomDist,0.,1.)*255.))/65535.,(round(emission*15.)+16.*round(visibility*255.)+4096.*ceil(15.*clamp(maskFill,0.,1.)))/65535.);
 #endif
 }

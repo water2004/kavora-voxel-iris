@@ -24,6 +24,6 @@ void voxy_emitFragment(VoxyFragmentParameters f) {
     int material=int(id);
     float light=defaultMask(material)>0. ? maskLevel(material) :
         id>=40u ? nativeLevel(material,round(lm.x*15.)) : 0.;
-    kvFace=vec4(n,float(id)/255.,(4080.+light)/65535.);
+    kvFace=vec4(n,(float(id)*256.)/65535.,(4080.+light)/65535.);
 #endif
 }
