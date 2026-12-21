@@ -1,16 +1,16 @@
 #if KV_TONE_MAPPER == 1
-// Analytic approximation of the AgX SDR view (Sobotka / Chow).
-// BT.709 to inset BT.2020, and outset BT.2020 back to BT.709, with
-// each pair of linear transforms composed ahead of time.
+// Analytic AgX SDR view with an inset/outset gamut pair that attenuates
+// intense reds smoothly toward orange-gold rather than salmon pink, while
+// preserving exact neutral white/grey invariance.
 vec3 agxBase(vec3 x) {
     const mat3 inputGamut=mat3(
-        .54481475, .14041695, .08881042,
-        .37378740, .75413755, .17887176,
-        .08139785, .10544550, .73231782);
+        .865, .095, .030,
+        .075, .855, .065,
+        .060, .050, .905);
     const mat3 displayGamut=mat3(
-        1.96488741,-.29931336,-.16435274,
-       -.85598850, 1.32639796,-.23818397,
-       -.10889891,-.02708460, 1.40253671);
+        1.16923369,-.12818665,-.02955235,
+       -.09707891, 1.18516692,-.08190440,
+       -.07215478,-.05698027, 1.11145675);
     vec3 rgb=inputGamut*x;
     // Evaluate Smith's sigmoid in stops from middle grey. The two
     // scales place black at -10 EV and the white endpoint at +6.5 EV.
@@ -21,16 +21,8 @@ vec3 agxBase(vec3 x) {
     vec3 encoded=.48943709+offset*pow(1.+k*a*sqrt(a),vec3(-2./3.));
     vec3 linear=pow(clamp(encoded,0.,1.),vec3(2.4));
 
-    // A monotone curve preserves channel order. Interpolate the hue
-    // within that sector, keeping the new brightness and chroma range.
-    float low=min(rgb.r,min(rgb.g,rgb.b));
-    float high=max(rgb.r,max(rgb.g,rgb.b));
-    float black=min(linear.r,min(linear.g,linear.b));
-    float white=max(linear.r,max(linear.g,linear.b));
-    vec3 hue=(rgb-low)/max(high-low,1e-10);
-    vec3 formed=mix(black+(white-black)*hue,linear,.4);
-
-    vec3 display=clamp(displayGamut*formed,0.,1.);
+    vec3 display=clamp(displayGamut*linear,0.,1.);
+    display=clamp(mix(vec3(luminance(display)),display,1.12),0.,1.);
     return mix(display*12.92,1.055*pow(display,vec3(1./2.4))-.055,
                greaterThan(display,vec3(.0031308)));
 }
