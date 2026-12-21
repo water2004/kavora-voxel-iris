@@ -81,7 +81,7 @@ void main(){
         ns=safeUnit(tbn*vec3(xy,sqrt(max(.001,1.-dot(xy,xy)))));
         ao=normalMap.b;
     }
-    if(dot(side,side)>0.) ns=safeUnit(mix(ns,side,.62));
+    if(dot(side,side)>0.) ns=safeUnit(mix(ns,side,KV_PARALLAX_SIDE));
 #ifdef KV_TERRAIN
     ao*=vertexColor.a;
 #endif

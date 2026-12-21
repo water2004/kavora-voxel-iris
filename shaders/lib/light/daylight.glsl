@@ -88,7 +88,7 @@ vec3 shadowAt(vec3 p,vec3 n,int taps) {
         if(d<q.z){ blockerSum+=d; blockers++; }
     }
     float gap=blockers>0 ? max(0.,q.z-blockerSum/float(blockers)) : 0.;
-    float radius=texel*(.95+clamp(gap*175.,0.,5.5));
+    float radius=texel*(.95+clamp(gap*175.,0.,5.5))*KV_SHADOW_SOFTNESS;
     vec3 tr=vec3(0.);
     for(int i=0;i<taps;i++){
         float phi=baseAngle+float(i)*2.399963;

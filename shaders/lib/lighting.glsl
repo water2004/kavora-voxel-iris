@@ -59,7 +59,7 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
         sum += k;
         bounce += irradianceAt(base+delta,n,open)*k;
     }
-    ao = .60+.40*sqrt(min(1.,sum));
+    ao = mix(1.,.60+.40*sqrt(min(1.,sum)),KV_AO_STRENGTH);
     bounce /= max(.001,sum);
     return light/max(.001,sum);
 }
@@ -121,7 +121,7 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
         response=max(0.,cosine);
     }
     direct=keyLight()*tr*response;
-    float sss=max(scatter,id==10 ? .55 : id==2 ? .38 : 0.);
+    float sss=max(scatter,id==10 ? .55*KV_GRASS_SSS : id==2 ? .38*KV_GRASS_SSS : 0.);
     if(!submerged && sss>0.){
         float forward=pow(saturate(dot(air,-h.view)),3.);
         if(leaves){

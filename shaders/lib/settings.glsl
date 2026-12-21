@@ -37,6 +37,8 @@
 #define KV_FOG_INDIRECT 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_WOODLAND_MIST 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_LEAF_LIGHT 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_GRASS_SSS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_WAVING 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_HELD 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SHAFTS 1.0 // [0.0 0.5 0.8 1.0 1.3 1.6 2.0]
 #define KV_LAMPS 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
@@ -46,7 +48,9 @@
 #define KV_GI_FEEDBACK 1.0 // [0.0 0.25 0.5 0.75 1.0]
 #define KV_GI_FILTER 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 1.75 2.0]
 #define KV_BOUNCE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_AO_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_SHADOW_TAPS 9 // [4 6 9 12 16 24]
+#define KV_SHADOW_SOFTNESS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
 #define KV_NORMAL 1.0 // [0.0 0.4 0.6 0.8 1.0 1.2 1.5]
 #define KV_ROUGHNESS 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
 #define KV_CORAL_GLOW
@@ -55,6 +59,8 @@
 #define KV_WET 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_PARALLAX
 #define KV_HEIGHT 0.25 // [0.025 0.05 0.075 0.1 0.125 0.15 0.2 0.25 0.3 0.35 0.4 0.5]
+#define KV_PARALLAX_SHADOW 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
+#define KV_PARALLAX_SIDE 0.62 // [0.0 0.2 0.4 0.62 0.8 1.0]
 #define KV_RAIN_OPACITY 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SNOW_OPACITY 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SPLASHES 1.0 // [0.0 1.0]

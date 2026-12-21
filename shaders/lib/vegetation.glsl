@@ -5,5 +5,5 @@ vec2 windOffset(vec3 player,int id,float midY,float sky) {
     float f=id==2 ? .3 : smoothstep(0.,.9,.5-midY/64.);
     vec2 motion=vec2(sin(q.x*.51+q.z*.27+frameTimeCounter*2.1),
                      cos(q.z*.51+frameTimeCounter*1.46));
-    return motion*f*(.026+.042*rainStrength)*sky;
+    return motion*f*(.026+.042*rainStrength)*sky*KV_WAVING;
 }

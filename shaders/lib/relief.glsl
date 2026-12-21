@@ -80,13 +80,16 @@ vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy,out vec3 side,out float visibility,
     vec3 light=keyDir()*tbn;
     if(light.z>0. && hit.z>0.) {
         vec2 sun=KV_HEIGHT*light.xy/light.z;
-        if(dot(wall,sun)<0.) visibility=.32;
-        else {
-            hit.xy+=wall*1e-4;
-            float reach=min(hit.z,1./max(1e-7,max(abs(sun.x),abs(sun.y))));
-            vec3 blocker;
-            if(traceRelief(tile,mip,hit,sun*vec2(tile.zw),reach,true,blocker,wall,cell))
-                visibility=mix(.32,1.,exp(-blocker.z*6.));
+        if(KV_PARALLAX_SHADOW>0.) {
+            float floorVis=clamp(1.-.68*KV_PARALLAX_SHADOW,0.,1.);
+            if(dot(wall,sun)<0.) visibility=floorVis;
+            else {
+                hit.xy+=wall*1e-4;
+                float reach=min(hit.z,1./max(1e-7,max(abs(sun.x),abs(sun.y))));
+                vec3 blocker;
+                if(traceRelief(tile,mip,hit,sun*vec2(tile.zw),reach,true,blocker,wall,cell))
+                    visibility=mix(floorVis,1.,exp(-blocker.z*6.));
+            }
         }
     }
     return (vec2(tile.xy)+coord)/vec2(textureSize(normals,mip));
