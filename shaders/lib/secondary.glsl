@@ -32,7 +32,7 @@ bool sampleHit(ivec3 cell,uvec2 data,vec3 p,vec3 d,vec3 n,float t,bool sheet,out
     vec3 local=cellSpace(point)-vec3(cell)-.5;
     uint ref=faceReference(cell,n,sheet);
     if(ref==0u){
-        h=OpticalHit(point,n,cellColor(data.x),vec2(0.),-1.,vec3(0.),vec3(0.),data,false);
+        h=OpticalHit(point,n,cellColor(data.x),vec2(0.),-1.,vec3(0.),vec3(0.),data,0.);
         return !sheet;
     }
     uvec2 rect=directoryPair(spriteSlot(ref&(spriteCount-1u)));
