@@ -2,6 +2,7 @@
 #include "/lib/targets.glsl"
 #include "/lib/film.glsl"
 #include "/lib/local_exposure.glsl"
+#include "/lib/title.glsl"
 const bool colortex12MipmapEnabled = true;
 #include "/lib/climate.glsl"
 #ifdef KV_OVERWORLD
@@ -9,7 +10,7 @@ const bool colortex12MipmapEnabled = true;
 #endif
 in vec2 uv;
 uniform sampler2D colortex10,colortex12;
-layout(std430,binding=1) readonly buffer Meter { vec4 exposure; };
+layout(std430,binding=1) readonly buffer Meter { vec4 exposure; float titleTime; };
 layout(location=0) out vec4 pixel;
 vec3 grade(vec3 color){
     float ev=KV_EV;
@@ -91,6 +92,9 @@ void main(){
     }
 #endif
     c=grade(c);
+#ifdef KV_TITLE
+    if(titleTime<5.2) c=overlayTitle(c,uv,titleTime);
+#endif
     c+=(hash12(gl_FragCoord.xy)-.5)/255.;
 #else
     c=pow(max(c,vec3(0.)),vec3(1./2.2));
