@@ -1,4 +1,5 @@
 #include "/lib/light/daylight.glsl"
+#include "/lib/screen_trace.glsl"
 uniform vec3 heldBlockLightColor,heldBlockLightColor2;
 
 vec3 movingVisibility(vec3 p,vec3 delta,vec3 d,float radius) {
@@ -40,6 +41,8 @@ vec3 movingLight(vec3 p,vec3 n,bool probe,Highlight h,inout vec3 specular,inout 
         float factor=probe ? .25 : dot(n,d);
         if (factor<=0.) continue;
         vec3 trans=probe ? lampSegment(p,delta,ivec3(-1)) : movingVisibility(p,delta,d,power.w);
+        if(!probe && peak(trans)>.01)
+            trans*=screenContactShadow(p-eye,n,d,min(sqrt(r2)-.18,2.2));
         vec3 source=KV_HELD*power.rgb*intensity*trans;
         sum+=source*factor;
         if (probe) first+=d*(luminance(source)*factor);

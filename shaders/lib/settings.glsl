@@ -51,6 +51,7 @@
 #define KV_AO_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_SHADOW_TAPS 9 // [4 6 9 12 16 24]
 #define KV_SHADOW_SOFTNESS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
+#define KV_CONTACT_SHADOW
 #define KV_NORMAL 1.0 // [0.0 0.4 0.6 0.8 1.0 1.2 1.5]
 #define KV_ROUGHNESS 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
 #define KV_CORAL_GLOW
