@@ -24,7 +24,8 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
         float depth=1.-texelFetch(normals,pixel,mip).a;
         float leave=min(edge.x,edge.y);
         if(shadow) {
-            if(start.z-enter>depth+1e-6) return true;
+            float cover=start.z-enter-depth;
+            if(cover>1e-6) { hit=vec3(0.,0.,cover); return true; }
         } else if(depth<=leave) {
             if(depth>=enter) wall=vec2(0.);
             float t=max(enter,depth);
@@ -76,13 +77,13 @@ vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy,out vec3 side,out float visibility)
     vec3 light=keyDir()*tbn;
     if(light.z>0. && hit.z>0.) {
         vec2 sun=KV_HEIGHT*light.xy/light.z;
-        if(dot(wall,sun)<0.) visibility=0.;
+        if(dot(wall,sun)<0.) visibility=.32;
         else {
             hit.xy+=wall*1e-4;
             float reach=min(hit.z,1./max(1e-7,max(abs(sun.x),abs(sun.y))));
             vec3 blocker;
             if(traceRelief(tile,mip,hit,sun*vec2(tile.zw),reach,true,blocker,wall,cell))
-                visibility=0.;
+                visibility=mix(.32,1.,exp(-blocker.z*6.));
         }
     }
     return (vec2(tile.xy)+coord)/vec2(textureSize(normals,mip));
