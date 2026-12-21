@@ -21,7 +21,7 @@ vec3 atmosphericBeam(){
 vec3 keyLight(){
     vec3 beam=atmosphericBeam();
 #ifdef KV_OVERWORLD
-    if(dot(sunDir(),keyDir())>0.) beam*=2.2*KV_SUN;
+    if(dot(sunDir(),keyDir())>0.) beam*=1.5*KV_SUN;
 #endif
     return beam;
 }
@@ -46,7 +46,7 @@ vec3 ambientSky(vec3 n,float open) {
              +n.z*n.z*airLight(4+int(n.z<0.));
     return dome*KV_SKY;
 #else
-    return skyIrradiance()*(.59+.33*n.y)*open*open;
+    return skyIrradiance()*(.59+.33*n.y)*mix(open,open*open,.45);
 #endif
 }
 vec3 shadowAt(vec3 p,vec3 n,int taps) {

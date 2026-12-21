@@ -59,7 +59,7 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
         sum += k;
         bounce += irradianceAt(base+delta,n,open)*k;
     }
-    ao = .35+.65*sqrt(min(1.,sum));
+    ao = .60+.40*sqrt(min(1.,sum));
     bounce /= max(.001,sum);
     return light/max(.001,sum);
 }

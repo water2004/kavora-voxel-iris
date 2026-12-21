@@ -44,7 +44,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int samp
         // incident hemisphere at this exact world cell, never its camera image.
         int face = n.x!=0. ? 0 : n.y!=0. ? 1 : 2;
         int side = int(n[face]<0.);
-        vec3 ambient = sky*open*open*(.65+.35*n.y);
+        vec3 ambient = sky*mix(open,open*open,.45)*(.65+.35*n.y);
         ivec3 old = adjacent-ivec3(floor(eye-viewDeltaCells()))+gridSize/2;
         if (KV_GI_FEEDBACK>0. && frameCounter>1 && inGrid(old)) {
             vec3 previous = energy(filteredLobe(3*gridIndex(old)+face)[side]);
@@ -73,7 +73,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int samp
     vec3 horizon = d.y>.0 ? sky : sky*.23+direct*min(.16,lightDir.y*.16);
 #endif
     if (wet>0.) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
-    return throughput*horizon*open*open;
+    return throughput*horizon*mix(open,open*open,.45);
 }
 
 void main() {
@@ -89,6 +89,9 @@ void main() {
     vec3 sky = skyIrradiance();
     vec3 lightDir = keyDir();
     vec3 direct = atmosphericBeam();
+#ifdef KV_OVERWORLD
+    if (dot(sunDir(),lightDir)>0.) direct *= 1.25*KV_SUN;
+#endif
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
     mat3 plus = mat3(0.), minus = mat3(0.);
