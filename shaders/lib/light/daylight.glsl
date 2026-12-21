@@ -49,6 +49,13 @@ vec3 ambientSky(vec3 n,float open) {
     return skyIrradiance()*(.59+.33*n.y)*mix(open,open*open,.45);
 #endif
 }
+float shadowBilinear(sampler2D map,vec2 tc,float z,float texel) {
+    vec2 pos=tc/texel-.5;
+    vec2 f=fract(pos);
+    vec4 d=textureGather(map,(floor(pos)+1.)*texel,0);
+    vec4 lit=vec4(greaterThanEqual(d,vec4(z)));
+    return mix(mix(lit.w,lit.z,f.x),mix(lit.x,lit.y,f.x),f.y);
+}
 vec3 shadowAt(vec3 p,vec3 n,int taps) {
 #ifndef KV_OVERWORLD
     return vec3(1.);
@@ -61,16 +68,35 @@ vec3 shadowAt(vec3 p,vec3 n,int taps) {
     if(fade>=1. || abs(q.z)>=1.) return vec3(1.);
     q=q*.5+.5;
     q.z-=.000055+.000165*stretch;
-    vec3 tr=vec3(0.);
+    if(taps<=1){
+        float a=textureLod(shadowtex0,q.xy,0.).r;
+        vec3 s=q.z<=a ? vec3(1.) : (q.z<=textureLod(shadowtex1,q.xy,0.).r ? textureLod(shadowcolor0,q.xy,0.).rgb : vec3(0.));
+        return mix(s,vec3(1.),fade);
+    }
     float texel=1./float(textureSize(shadowtex1,0).x);
-    float blocker=textureLod(shadowtex1,q.xy,0.).r;
-    float radius=texel*(1.15+clamp((q.z-blocker)*120.,0.,3.));
+    float jitter=hash12(q.xy*4096.+float(frameCounter&63)*vec2(17.13,31.71));
+    float baseAngle=jitter*6.2831853;
+    float search=texel*clamp(5.5/stretch,2.,12.);
+    float blockerSum=0.;
+    int blockers=0;
+    for(int i=0;i<4;i++){
+        float phi=baseAngle+float(i)*2.399963;
+        vec2 tc=q.xy+vec2(cos(phi),sin(phi))*sqrt((float(i)+.5)*.25)*search;
+        float d=textureLod(shadowtex1,tc,0.).r;
+        if(d<q.z){ blockerSum+=d; blockers++; }
+    }
+    float gap=blockers>0 ? max(0.,q.z-blockerSum/float(blockers)) : 0.;
+    float radius=texel*clamp((1.8+gap*340.)/stretch,1.8,14.);
+    vec3 tr=vec3(0.);
     for(int i=0;i<taps;i++){
-        float phi=float(i)*2.399963;
-        vec2 tc=q.xy+vec2(cos(phi),sin(phi))*sqrt(float(i)/float(taps))*radius;
-        float a=textureLod(shadowtex0,tc,0.).r;
-        if(q.z<=a) tr+=1.;
-        else if(q.z<=textureLod(shadowtex1,tc,0.).r) tr+=textureLod(shadowcolor0,tc,0.).rgb;
+        float phi=baseAngle+float(i)*2.399963;
+        vec2 tc=q.xy+vec2(cos(phi),sin(phi))*sqrt((float(i)+.5)/float(taps))*radius;
+        float a=shadowBilinear(shadowtex0,tc,q.z,texel);
+        if(a>=.999) tr+=1.;
+        else {
+            float b=shadowBilinear(shadowtex1,tc,q.z,texel);
+            tr+=a+max(0.,b-a)*textureLod(shadowcolor0,tc,0.).rgb;
+        }
     }
     return mix(tr/float(taps),vec3(1.),fade);
 #endif
