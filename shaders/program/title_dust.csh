@@ -3,7 +3,7 @@ layout(local_size_x = 16, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(43, 8, 1);
 layout(std430, binding = 1) readonly buffer Meter { vec4 exposure; float titleTime; };
 #ifdef KV_TITLE
-layout(r32ui) uniform uimage2D titleDustOut;
+layout(std430, binding = 13) buffer TitlePixels { uint titlePixels[]; };
 #endif
 
 void main() {
@@ -65,6 +65,7 @@ void main() {
     ivec2 center = ivec2(floor(screenPx));
     ivec2 res = ivec2(int(viewWidth), int(viewHeight));
 
+    uint frameTag = uint(frameCounter & 65535) << 16u;
     for (int oy = -rCeil; oy <= rCeil; oy++) {
         for (int ox = -rCeil; ox <= rCeil; ox++) {
             ivec2 ip = center + ivec2(ox, oy);
@@ -73,7 +74,7 @@ void main() {
             if (d >= 1.) continue;
             float a = smoothstep(1., .30, d) * alpha;
             uint a8 = uint(clamp(a * 255. + .5, 0., 255.));
-            if (a8 > 0u) imageAtomicMax(titleDustOut, ip, (a8 << 8u) | t8);
+            if (a8 > 0u) atomicMax(titlePixels[ip.y * res.x + ip.x], frameTag | (a8 << 8u) | t8);
         }
     }
 #endif

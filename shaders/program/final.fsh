@@ -11,7 +11,7 @@ const bool colortex12MipmapEnabled = true;
 in vec2 uv;
 uniform sampler2D colortex10,colortex12;
 #ifdef KV_TITLE
-uniform usampler2D titleDust;
+layout(std430,binding=13) buffer TitlePixels { uint titlePixels[]; };
 #endif
 layout(std430,binding=1) readonly buffer Meter { vec4 exposure; float titleTime; };
 layout(location=0) out vec4 pixel;
@@ -96,7 +96,16 @@ void main(){
 #endif
     c=grade(c);
 #ifdef KV_TITLE
-    if(titleTime<5.45) c=overlayTitle(c,uv,titleTime,texelFetch(titleDust,ivec2(gl_FragCoord.xy),0).r);
+    if(titleTime<5.45){
+        uint dustPacked=0u;
+        if(titleTime>=2.74){
+            ivec2 tp=ivec2(gl_FragCoord.xy);
+            int tidx=tp.y*int(viewWidth)+tp.x;
+            dustPacked=titlePixels[tidx];
+            if(dustPacked!=0u) titlePixels[tidx]=0u;
+        }
+        c=overlayTitle(c,uv,titleTime,dustPacked);
+    }
 #endif
     c+=(hash12(gl_FragCoord.xy)-.5)/255.;
 #else

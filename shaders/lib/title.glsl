@@ -115,8 +115,8 @@ vec3 overlayTitle(vec3 c, vec2 coord, float t, uint dustPacked) {
     }
 
     // 2. Detached 1.5px wind-blown dust particles splatted by title_dust.csh.
-    if (dustPacked != 0u) {
-        float pa = float(dustPacked >> 8u) / 255.;
+    if (dustPacked != 0u && (dustPacked >> 16u) == uint(frameCounter & 65535)) {
+        float pa = float((dustPacked >> 8u) & 255u) / 255.;
         float pt = float(dustPacked & 255u) / 255.;
         vec3 pCol = mix(vec3(.97, .985, 1.0), vec3(.58, .92, 1.0), pt);
         c = mix(c, pCol, pa);
