@@ -37,6 +37,8 @@ vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
                 moltenDistance=min(moltenDistance,d2);
                 continue;
             }
+            int brickCount=bitCount(cells.x)+bitCount(cells.y);
+            float crowding=inversesqrt(float(max(1,brickCount)));
             while((cells.x|cells.y)!=0u){
                 int index=worldTakeBit(cells);
                 vec3 delta=brick+vec3(worldOffset4(index))+.5;
@@ -56,7 +58,7 @@ vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
                 float detour=nativeLevel(id,power)-15.*blockLight-dot(abs(delta),vec3(1.));
                 float vis=1.-smoothstep(1.,3.,detour);
                 float cosine=max(0.,dot(n,delta))*inversesqrt(max(.0001,r2));
-                vec3 energy=color*(cosine*lampIntensity(power/15.,r2,panelLight(id)));
+                vec3 energy=color*(cosine*crowding*lampIntensity(power/15.,r2,panelLight(id)));
                 if(defaultMask(id)>0.) independent+=energy*vis*nearLampWeight(r2);
                 else sum+=energy*vis;
             }
@@ -65,7 +67,7 @@ vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
     if(moltenDistance<radius*radius){
         float d=max(.77,12.075*(1.-blockLight)-.205);
         sum+=lampFlux(15)*lampIntensity(1.,d*d);
-    }else if(nearest>=radius*radius) return vec3(.48)*blockLight*blockLight*blockLight;
+    }else if(nearest>=radius*radius) return vec3(.42,.25,.11)*blockLight*blockLight*blockLight;
     return independent+sum*smoothstep(0.,.12,blockLight);
 }
 #endif
