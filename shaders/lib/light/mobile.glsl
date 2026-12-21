@@ -3,14 +3,11 @@ uniform vec3 heldBlockLightColor,heldBlockLightColor2;
 
 vec3 movingVisibility(vec3 p,vec3 delta,vec3 d,float radius) {
     vec3 axis=abs(d.y)<.9 ? vec3(0.,1.,0.) : vec3(1.,0.,0.);
-    vec3 a=normalize(cross(d,axis))*radius;
+    vec3 a=normalize(cross(d,axis))*(.5*radius);
     vec3 b=cross(d,a);
-    float angle=hash12(p.xz*19.3+p.y*7.1+float(frameCounter&63)*vec2(13.7,29.3))*6.2831853;
     vec3 tr=vec3(0.);
     for (int i=0;i<4;i++) {
-        float phi=angle+float(i)*1.5707963;
-        float r=sqrt((float(i)+.5)*.25);
-        vec3 sampleDelta=delta+(cos(phi)*a+sin(phi)*b)*r;
+        vec3 sampleDelta=delta+((i&1)!=0 ? a : -a)+(i>=2 ? b : -b);
         tr+=lampSegment(p,sampleDelta,ivec3(-1));
     }
     return tr*.25;
