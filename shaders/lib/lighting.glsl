@@ -111,13 +111,27 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
             specular=keyLight()*tr*shading*ggx(h,air,radius2);
         }
     }
-    float response=leaves ? (.23+.63*abs(cosine))*(cosine<0. ? KV_LEAF_LIGHT : 1.) : max(0.,cosine);
+    float response;
+    if(id==10){
+        float blade=mix(.42+.52*abs(cosine),.36+.64*max(0.,air.y),.6);
+        response=blade*(cosine<0. ? mix(.65,1.,min(KV_LEAF_LIGHT,1.)) : 1.);
+    } else if(id==2){
+        response=(.34+.58*abs(cosine))*(cosine<0. ? KV_LEAF_LIGHT : 1.);
+    } else {
+        response=max(0.,cosine);
+    }
     direct=keyLight()*tr*response;
-    if(!submerged && scatter>0. && dot(h.normal,air)<0.){
-        vec3 exitPoint=p-n*(leaves ? .04 : 1.025);
-        vec3 visibility=shadowAt(exitPoint,-n,1)*cloudShadow(exitPoint);
-        float forward=pow(saturate(dot(air,-h.view)),4.);
-        direct+=keyLight()*visibility*scatter*max(0.,-dot(h.normal,air))*(.36+.52*forward);
+    float sss=max(scatter,id==10 ? .55 : id==2 ? .38 : 0.);
+    if(!submerged && sss>0.){
+        float forward=pow(saturate(dot(air,-h.view)),3.);
+        if(leaves){
+            float transmit=max(.35,-dot(h.normal,air));
+            direct+=keyLight()*tr*sss*KV_LEAF_LIGHT*transmit*(.32+.58*forward);
+        } else if(dot(h.normal,air)<0.){
+            vec3 exitPoint=p-n*1.025;
+            vec3 visibility=shadowAt(exitPoint,-n,1)*cloudShadow(exitPoint);
+            direct+=keyLight()*visibility*sss*max(0.,-dot(h.normal,air))*(.36+.52*forward);
+        }
     }
     return direct;
 }
@@ -181,7 +195,7 @@ struct Shading {
 float plantExposure(vec3 point) {
     ivec3 below=ivec3(floor(point))-ivec3(0,1,0);
     if (worldKind(worldLoad(below))!=KV_SOLID) return 1.;
-    return mix(.26,1.,smoothstep(0.,.78,fract(point.y)));
+    return mix(.72,1.,smoothstep(0.,.78,fract(point.y)));
 }
 
 Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
@@ -210,10 +224,7 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     vec3 diffuse=(1.-loss)*(1.-m.metallic)*albedo;
     ambient*=hit.ao;
     if(hit.id==10) {
-        float exposure=plantExposure(cellSpace(hit.p));
-        ambient*=exposure;
-        sun*=exposure;
-        sunSpec*=exposure;
+        ambient*=plantExposure(cellSpace(hit.p));
     }
     vec3 glow=vec3(0.);
     float strength=hit.spec.a<.999?hit.spec.a*(255./254.):0.;
