@@ -1,4 +1,3 @@
-#include "/lib/screen_trace.glsl"
 uniform sampler2D shadowRanks;
 
 // Blue-noise sample offsets advance independently of the 8-phase camera.
@@ -232,8 +231,6 @@ vec3 localRadiance(vec3 p,ivec3 owner,vec3 n,vec3 distant,Highlight h,vec3 diffu
                 trans = lampVisibility(p,delta,d,cell,worldKind(emitter),(shapeMasks.x&bit)!=0u,(shapeMasks.y&bit)!=0u,contribution);
             }
         }
-        if (!secondary && cell!=receiver && r2<100. && peak(trans)>.01)
-            trans *= screenContactShadow(p-eye,n,d,min(sqrt(r2)-.28,2.));
         source *= trans;
         sum += source*factor;
         specular += source*highlight;
