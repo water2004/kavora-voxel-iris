@@ -5,6 +5,7 @@
 #endif
 #ifdef KV_OVERWORLD
 #include "/lib/moon.glsl"
+#include "/lib/aurora.glsl"
 vec3 solarDisc(){
     return (56./AIR_PI)*airLight(0)*(1.-rainStrength);
 }
@@ -31,6 +32,7 @@ vec3 skyRadiance(vec3 d) {
         float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/viewHeight;
         c+=(milkyWay(g,pixelAngle)+KV_STARS*foregroundStars(g,pixelAngle))*amount;
     }
+    c+=auroraRadiance(d);
     return c;
 #elif defined(KV_END)
     float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/viewHeight;

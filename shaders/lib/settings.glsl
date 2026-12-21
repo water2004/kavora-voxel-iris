@@ -8,6 +8,8 @@
 #define KV_AEROSOL 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_STARS 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_GALAXY 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_AURORA_MODE 1 // [0 1 2 3]
+#define KV_AURORA 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
 #define KV_CLOUDS
 #define KV_CLOUD_SEED 158912 // [0 158912 249441 322937 762719 998701]
 #define KV_CLOUD_QUALITY 1 // [0 1 2]
