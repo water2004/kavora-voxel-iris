@@ -2,125 +2,126 @@
 #define KV_TITLE_GLSL
 #include "/lib/view.glsl"
 
-// 5x6 geometric bitmap glyphs packed into 30 bits (row 0 = top, bit 4 = left).
-uint titleGlyph(int ch) {
-    if(ch==1)  return 17u|(18u<<5u)|(28u<<10u)|(18u<<15u)|(17u<<20u)|(17u<<25u); // K
-    if(ch==2)  return 14u|(17u<<5u)|(17u<<10u)|(31u<<15u)|(17u<<20u)|(17u<<25u); // A
-    if(ch==3)  return 17u|(17u<<5u)|(17u<<10u)|(17u<<15u)|(10u<<20u)|( 4u<<25u); // V
-    if(ch==4)  return 14u|(17u<<5u)|(17u<<10u)|(17u<<15u)|(17u<<20u)|(14u<<25u); // O
-    if(ch==5)  return 30u|(17u<<5u)|(17u<<10u)|(30u<<15u)|(18u<<20u)|(17u<<25u); // R
-    if(ch==6)  return 17u|(10u<<5u)|( 4u<<10u)|( 4u<<15u)|(10u<<20u)|(17u<<25u); // X
-    if(ch==7)  return 31u|(16u<<5u)|(30u<<10u)|(16u<<15u)|(16u<<20u)|(31u<<25u); // E
-    if(ch==8)  return 16u|(16u<<5u)|(16u<<10u)|(16u<<15u)|(16u<<20u)|(31u<<25u); // L
-    if(ch==9)  return 15u|(16u<<5u)|(16u<<10u)|(23u<<15u)|(17u<<20u)|(15u<<25u); // G
-    if(ch==10) return 14u|( 4u<<5u)|( 4u<<10u)|( 4u<<15u)|( 4u<<20u)|(14u<<25u); // I
-    if(ch==11) return 15u|(16u<<5u)|(14u<<10u)|( 1u<<15u)|( 1u<<20u)|(30u<<25u); // S
-    if(ch==12) return 17u|(17u<<5u)|(31u<<10u)|(17u<<15u)|(17u<<20u)|(17u<<25u); // H
-    if(ch==13) return 30u|(17u<<5u)|(17u<<10u)|(17u<<15u)|(17u<<20u)|(30u<<25u); // D
-    return 0u;
+const float KV_TITLE_STEP = .018;
+const float KV_TITLE_OX   = -6.05;
+const float KV_TITLE_OY   = -.52;
+const float KV_TITLE_HALFH = 6.006097;
+
+float titleSeg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+    return length(pa - ba * h);
 }
 
-int mainTitleChar(int i) {
-    // "KAVORA VOXEL"
-    const int s[12]=int[12](1,2,3,4,5,2,0,3,4,6,7,8);
-    return (i>=0 && i<12) ? s[i] : 0;
+float titleBox(vec2 p, vec2 b) {
+    vec2 d = abs(p) - b;
+    return length(max(d, 0.)) + min(max(d.x, d.y), 0.);
 }
 
-int subTitleChar(int i) {
-    // "VOXEL GI SHADER"
-    const int s[15]=int[15](3,4,6,7,8,0,9,10,0,11,12,2,13,7,5);
-    return (i>=0 && i<15) ? s[i] : 0;
+// Clean geometric sans-serif SDF for "KAVORA"
+float titleSdKavora(vec2 q) {
+    if (q.x < -6.3 || q.x > .3 || abs(q.y) > .7) return 10.;
+    float d = 10.;
+    vec2 k = q - vec2(-5.58, 0.);
+    d = min(d, titleSeg(k, vec2(-.28, -.46), vec2(-.28, .46)));
+    d = min(d, titleSeg(k, vec2(-.26, -.02), vec2(.28, .46)));
+    d = min(d, titleSeg(k, vec2(-.04, .17), vec2(.30, -.46)));
+    vec2 a1 = q - vec2(-4.54, 0.);
+    d = min(d, titleSeg(a1, vec2(-.30, -.46), vec2(0., .46)));
+    d = min(d, titleSeg(a1, vec2(.30, -.46), vec2(0., .46)));
+    d = min(d, titleSeg(a1, vec2(-.18, -.14), vec2(.18, -.14)));
+    vec2 v = q - vec2(-3.50, 0.);
+    d = min(d, titleSeg(v, vec2(-.30, .46), vec2(0., -.46)));
+    d = min(d, titleSeg(v, vec2(.30, .46), vec2(0., -.46)));
+    vec2 o = q - vec2(-2.46, 0.);
+    d = min(d, abs(titleBox(o, vec2(.02, .14)) - .32));
+    vec2 r = q - vec2(-1.42, 0.);
+    d = min(d, titleSeg(r, vec2(-.27, -.46), vec2(-.27, .46)));
+    d = min(d, titleSeg(r, vec2(-.27, .46), vec2(.04, .46)));
+    d = min(d, titleSeg(r, vec2(-.27, -.02), vec2(.04, -.02)));
+    vec2 ra = r - vec2(.04, .22);
+    float arc = ra.x >= 0. ? abs(length(ra) - .24)
+                           : min(length(ra - vec2(0., .24)), length(ra - vec2(0., -.24)));
+    d = min(d, arc);
+    d = min(d, titleSeg(r, vec2(.03, -.02), vec2(.29, -.46)));
+    vec2 a2 = q - vec2(-.38, 0.);
+    d = min(d, titleSeg(a2, vec2(-.30, -.46), vec2(0., .46)));
+    d = min(d, titleSeg(a2, vec2(.30, -.46), vec2(0., .46)));
+    d = min(d, titleSeg(a2, vec2(-.18, -.14), vec2(.18, -.14)));
+    return d - .045;
 }
 
-bool glyphBit(uint bits,ivec2 cell) {
-    if(cell.x<0 || cell.x>=5 || cell.y<0 || cell.y>=6) return false;
-    uint bit=uint((5-cell.y)*5+(4-cell.x));
-    return ((bits>>bit)&1u)!=0u;
+// Hard bold square-block SDF for "VOXEL"
+float titleSdVoxel(vec2 q) {
+    if (q.x < .4 || q.x > 6.4 || abs(q.y) > .7) return 10.;
+    float d = 10.;
+    vec2 v = q - vec2(1.15, 0.);
+    {
+        vec2 u = vec2(abs(v.x), v.y);
+        float dOut = dot(u - vec2(.11, -.50), normalize(vec2(1.0, -.31)));
+        float dIn  = dot(u - vec2(0., -.16), normalize(vec2(-.66, .20)));
+        d = min(d, max(abs(v.y) - .50, max(dOut, dIn)));
+    }
+    vec2 o = q - vec2(2.27, 0.);
+    d = min(d, max(titleBox(o, vec2(.42, .50)), -titleBox(o, vec2(.21, .29))));
+    vec2 x = q - vec2(3.39, 0.);
+    {
+        vec2 u = abs(x);
+        float diag = abs(dot(u, normalize(vec2(.50, -.31)))) - .108;
+        d = min(d, max(max(u.y - .50, u.x - .42), diag));
+    }
+    vec2 e = q - vec2(4.51, 0.);
+    d = min(d, min(
+        min(titleBox(e - vec2(-.315, 0.), vec2(.105, .50)), titleBox(e - vec2(0., .395), vec2(.42, .105))),
+        min(titleBox(e - vec2(-.04, 0.), vec2(.38, .10)), titleBox(e - vec2(0., -.395), vec2(.42, .105)))
+    ));
+    vec2 l = q - vec2(5.63, 0.);
+    d = min(d, min(titleBox(l - vec2(-.315, 0.), vec2(.105, .50)), titleBox(l - vec2(0., -.395), vec2(.42, .105))));
+    return d;
 }
 
-vec3 overlayTitle(vec3 c,vec2 coord,float t) {
-    float aspect=viewWidth/max(viewHeight,1.);
-    vec2 p=(coord-vec2(.5,.54))*vec2(aspect,1.);
+float titleSdAll(vec2 q) {
+    return min(titleSdKavora(q), titleSdVoxel(q));
+}
 
-    // Gentle localized vignette behind the title band so letters read cleanly over any sky.
-    float bandFade=smoothstep(0.,.55,t)*(1.-smoothstep(4.2,5.15,t));
-    float backdrop=exp(-dot(p*vec2(1.9,6.2),p*vec2(1.9,6.2)))*.34*bandFade;
-    c*=1.-backdrop;
+float titleCellDepart(vec2 cellId, vec2 cellCenterQ, out float rnd) {
+    float xCell = clamp((cellCenterQ.x + 6.0) / 12.0, 0., 1.);
+    rnd = hash12(cellId + vec2(17.3, 41.9));
+    return 2.75 + xCell * .68 + rnd * .42;
+}
 
-    // 1. Main title: "KAVORA VOXEL" (12 chars, 6-voxel pitch -> 71 voxels wide, 6 tall).
-    const float cellSize=.0115;
-    vec2 gPos=p/cellSize+vec2(35.5,1.2);
-    vec2 gCell=floor(gPos);
-    vec2 gFrac=fract(gPos)-.5;
-    int col=int(gCell.x), row=int(gCell.y);
-    if(col>=0 && col<71 && row>=0 && row<6) {
-        int charIdx=col/6;
-        int localX=col-charIdx*6;
-        uint bits=titleGlyph(mainTitleChar(charIdx));
-        if(localX<5 && glyphBit(bits,ivec2(localX,row))) {
-            float xNorm=float(col)/71.;
-            float yNorm=float(row)/6.;
-            float rnd=hash12(gCell+vec2(13.7,41.3));
-            float appear=.15+xNorm*.62+rnd*.42;
-            float leave=3.55+yNorm*.42+hash12(gCell+vec2(71.1,9.4))*.62;
+vec3 overlayTitle(vec3 c, vec2 coord, float t, uint dustPacked) {
+    float aspect = viewWidth / max(viewHeight, 1.);
+    vec2 worldP = (coord - .5) * 2. * vec2(KV_TITLE_HALFH * aspect, KV_TITLE_HALFH);
+    vec2 q = (worldP - vec2(0., .25)) / .92;
 
-            float inT=clamp((t-appear)/.28,0.,1.);
-            float outT=clamp((leave-t)/.35,0.,1.);
-            float alive=smoothstep(0.,1.,inT)*smoothstep(0.,1.,outT);
-            if(alive>.001) {
-                // Voxel pops in and shrinks out inside its cell with a subtle beveled edge.
-                float scale=.28+.72*alive;
-                float d=max(abs(gFrac.x),abs(gFrac.y))/scale;
-                float voxelMask=1.-smoothstep(.39,.47,d);
-                float bevel=.86+.14*(1.-d*1.8);
+    float fadeIn = smoothstep(.15, .95, t);
+    float env = fadeIn * (1. - smoothstep(4.2, 5.3, t));
+    float band = exp(-dot(worldP * vec2(.14, .42), worldP * vec2(.14, .42)));
+    c *= 1. - band * .36 * env;
 
-                // Ignition flash on arrival + diagonal prism light sweep in the middle.
-                float ignite=exp(-9.*max(0.,t-appear))*step(appear,t);
-                float dissolveSpark=exp(-12.*max(0.,t-(leave-.32)))*step(leave-.32,t)*.55;
-                float sweepPos=(t-1.65)*1.15;
-                float sweep=exp(-28.*pow(xNorm-yNorm*.18-sweepPos,2.))*smoothstep(1.3,1.8,t)*(1.-smoothstep(3.1,3.6,t));
+    // 1. Razor-sharp pure-white SDF letters with 1:1 micro-cell handoff on exit.
+    float dAll = titleSdAll(q);
+    float aa = max(2. * KV_TITLE_HALFH / (max(viewHeight, 1.) * .92) * 1.15, .01);
+    vec2 cellId = floor((q - vec2(KV_TITLE_OX, KV_TITLE_OY)) / KV_TITLE_STEP);
+    vec2 cellCenterQ = vec2(KV_TITLE_OX, KV_TITLE_OY) + (cellId + .5) * KV_TITLE_STEP;
+    float rnd;
+    float departT = titleCellDepart(cellId, cellCenterQ, rnd);
+    float cellAlive = step(t, departT);
 
-                vec3 baseCol=mix(vec3(.92,.97,1.),vec3(1.,.94,.84),xNorm*.45);
-                vec3 sparkCol=mix(vec3(.25,.95,.82),vec3(1.,.82,.42),rnd);
-                vec3 voxCol=baseCol*bevel+sparkCol*(ignite*.95+dissolveSpark)+vec3(1.,.96,.88)*sweep*.65;
-
-                // Subtle outer halo inside the cell gap.
-                float halo=(1.-smoothstep(.35,.55,d))*.28*alive;
-                c=mix(c,clamp(voxCol,0.,1.),voxelMask*alive);
-                c+=sparkCol*halo*(.35+ignite+sweep);
-            }
-        }
+    float mask = smoothstep(aa, -aa, dAll) * fadeIn * cellAlive;
+    if (mask > .001) {
+        c = mix(c, vec3(.97, .985, 1.0), mask);
     }
 
-    // 2. Thin luminous horizontal divider expanding from center.
-    float lineIn=smoothstep(.45,1.25,t);
-    float lineOut=1.-smoothstep(3.7,4.55,t);
-    float lineHalf=.34*lineIn;
-    float lineY=abs(p.y+.036);
-    float lineX=1.-smoothstep(lineHalf-.04,lineHalf,abs(p.x));
-    float lineMask=exp(-lineY*620.)*lineX*lineIn*lineOut;
-    vec3 lineCol=mix(vec3(.38,.92,.85),vec3(1.,.92,.78),abs(p.x)*2.4);
-    c+=lineCol*lineMask*.72;
-
-    // 3. Subtitle: "VOXEL GI SHADER" (15 chars, 7-voxel pitch -> 104 voxels wide, 6 tall).
-    float subAlpha=smoothstep(.95,1.65,t)*(1.-smoothstep(3.55,4.35,t));
-    if(subAlpha>.001) {
-        const float subCell=.0042;
-        vec2 sPos=(p+vec2(0.,.074))/subCell+vec2(52.,3.);
-        vec2 sCell=floor(sPos);
-        vec2 sFrac=fract(sPos)-.5;
-        int sc=int(sCell.x), sr=int(sCell.y);
-        if(sc>=0 && sc<104 && sr>=0 && sr<6) {
-            int cIdx=sc/7;
-            int lx=sc-cIdx*7;
-            uint sbits=titleGlyph(subTitleChar(cIdx));
-            if(lx<5 && glyphBit(sbits,ivec2(lx,sr))) {
-                float sm=1.-smoothstep(.38,.48,max(abs(sFrac.x),abs(sFrac.y)));
-                c=mix(c,vec3(.86,.93,.98),sm*subAlpha*.82);
-            }
-        }
+    // 2. Detached 1.5px wind-blown dust particles splatted by title_dust.csh.
+    if (dustPacked != 0u) {
+        float pa = float(dustPacked >> 8u) / 255.;
+        float pt = float(dustPacked & 255u) / 255.;
+        vec3 pCol = mix(vec3(.97, .985, 1.0), vec3(.58, .92, 1.0), pt);
+        c = mix(c, pCol, pa);
     }
 
-    return clamp(c,0.,1.);
+    return clamp(c, 0., 1.);
 }
 #endif

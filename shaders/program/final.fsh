@@ -10,6 +10,9 @@ const bool colortex12MipmapEnabled = true;
 #endif
 in vec2 uv;
 uniform sampler2D colortex10,colortex12;
+#ifdef KV_TITLE
+uniform usampler2D titleDust;
+#endif
 layout(std430,binding=1) readonly buffer Meter { vec4 exposure; float titleTime; };
 layout(location=0) out vec4 pixel;
 vec3 grade(vec3 color){
@@ -93,7 +96,7 @@ void main(){
 #endif
     c=grade(c);
 #ifdef KV_TITLE
-    if(titleTime<5.2) c=overlayTitle(c,uv,titleTime);
+    if(titleTime<5.45) c=overlayTitle(c,uv,titleTime,texelFetch(titleDust,ivec2(gl_FragCoord.xy),0).r);
 #endif
     c+=(hash12(gl_FragCoord.xy)-.5)/255.;
 #else
