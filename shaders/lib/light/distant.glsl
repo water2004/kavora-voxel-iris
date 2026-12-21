@@ -6,10 +6,17 @@
 float lampCoverage(vec3 p) {
     return (1.-smoothstep(37.,46.,length(p.xz)))*(1.-smoothstep(10.,15.,abs(p.y)));
 }
+float regionalCoverage(vec3 p) {
+    return (1.-smoothstep(192.,224.,max(abs(p.x),abs(p.z))))
+         * (1.-smoothstep(76.,104.,abs(p.y)));
+}
 
 // The game light level constrains the visibility of each distant source.
 // When no source is resident its scalar value carries no colour information.
 vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
+    vec3 fallback=vec3(.42,.25,.11)*blockLight*blockLight*blockLight;
+    float cover=regionalCoverage(p);
+    if(cover<=0.) return fallback;
     vec3 independent=vec3(0.);
     vec3 q=p+cameraPositionFract+vec3(cameraPositionInt-sectionOrigin()*16);
     float radius=(blockLight>0.?LAMP_RADIUS:NEAR_LAMP_RADIUS)+1.;
@@ -67,7 +74,8 @@ vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
     if(moltenDistance<radius*radius){
         float d=max(.77,12.075*(1.-blockLight)-.205);
         sum+=lampFlux(15)*lampIntensity(1.,d*d);
-    }else if(nearest>=radius*radius) return vec3(.42,.25,.11)*blockLight*blockLight*blockLight;
-    return independent+sum*smoothstep(0.,.12,blockLight);
+    }else if(nearest>=radius*radius) return fallback;
+    vec3 direct=independent+sum*smoothstep(0.,.12,blockLight);
+    return mix(fallback,direct,cover);
 }
 #endif
