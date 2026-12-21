@@ -46,7 +46,9 @@ vec3 ambientSky(vec3 n,float open) {
              +n.z*n.z*airLight(4+int(n.z<0.));
     return dome*KV_SKY;
 #else
-    return skyIrradiance()*(.59+.33*n.y)*mix(open,open*open,.45);
+    vec3 sky=skyIrradiance();
+    vec3 ground=sky*vec3(.19,.23,.17)+atmosphericBeam()*min(.10,max(0.,keyDir().y)*.10);
+    return mix(ground,sky*.82,.5+.5*n.y)*open*open;
 #endif
 }
 float shadowBilinear(sampler2D map,vec2 tc,float z,float texel) {
