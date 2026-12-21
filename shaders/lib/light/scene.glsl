@@ -22,8 +22,11 @@ uint worldKind(uvec2 v){
     if(id==10 || coral(id)) return KV_THIN;
     uvec3 axes=modelAxes(v);
     ivec3 span=findMSB(axes)-findLSB(axes);
-    if(all(greaterThan(span,ivec3(0))) && any(lessThan(span,ivec3(8))))
-        return v.x>>28u!=0u && max(span.x,span.z)<=3?KV_THIN:KV_PARTIAL;
+    if(all(greaterThan(axes,uvec3(0u)))){
+        if(any(equal(span,ivec3(0))) && int(span.x<8)+int(span.y<8)+int(span.z<8)>=2) return KV_THIN;
+        if(all(greaterThan(span,ivec3(0))) && any(lessThan(span,ivec3(8))))
+            return v.x>>28u!=0u && max(span.x,span.z)<=3?KV_THIN:KV_PARTIAL;
+    }
     return KV_SOLID;
 }
 float worldEmission(uvec2 v){return cellGlow(v.x);}
