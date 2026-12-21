@@ -88,6 +88,5 @@
 #define KV_WARMTH 0.0 // [-1.0 -0.75 -0.5 -0.25 0.0 0.25 0.5 0.75 1.0]
 #define KV_EV 0.0 // [-2.0 -1.5 -1.0 -0.5 -0.25 0.0 0.25 0.5 1.0 1.5 2.0]
 #define KV_SATURATION 1.0 // [0.5 0.75 0.9 1.0 1.1 1.2 1.4]
-#define KV_TITLE
 #define KV_DEBUG 0 // [0 1 2 3 4 5 6 7]
 #endif
