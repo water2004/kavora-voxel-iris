@@ -1,6 +1,6 @@
 #include "/lib/dimensions.glsl"
 in vec2 uv;
-uniform sampler2D colortex1,colortex3,colortex10;
+uniform sampler2D colortex3,colortex10,shadowRanks;
 /* RENDERTARGETS: 12 */
 layout(location=0) out vec4 ssgi;
 
@@ -27,49 +27,41 @@ void main() {
     float rangeFade=1.-smoothstep(28.,44.,camDist);
     if(rangeFade<=0.) return;
 
+    // Trace in the geometric face hemisphere so normal/POM bumps do not break spatial filtering.
     vec3 n=octDecode(meta.xy);
-    vec3 ns=octDecode(textureLod(colortex1,uv,0.).xy);
     vec3 vPos=(gbufferModelView*vec4(p,1.)).xyz;
     vec3 vN=safeUnit(mat3(gbufferModelView)*n);
-    vec3 vNs=safeUnit(mat3(gbufferModelView)*ns);
 
-    // Build an orthonormal tangent basis around the shading normal.
-    vec3 up=abs(vNs.z)<.95 ? vec3(0.,0.,1.) : vec3(1.,0.,0.);
-    vec3 T=normalize(cross(up,vNs));
-    vec3 B=cross(vNs,T);
+    vec3 up=abs(vN.z)<.95 ? vec3(0.,0.,1.) : vec3(1.,0.,0.);
+    vec3 T=normalize(cross(up,vN));
+    vec3 B=cross(vN,T);
 
     vec3 origin=vPos+vN*(.028+.004*camDist);
     vec2 cj=currentJitter();
     vec3 camDelta=cameraPosition-previousCameraPosition;
     bool validHistory=frameCounter>1 && length(camDelta)<12.;
 
-    const int RAYS=2;
+    const int RAYS=4;
     const int STEPS=8;
-    const float MAX_DIST=2.6;
+    const float MAX_DIST=2.4;
 
-    vec2 px=gl_FragCoord.xy;
-    float seedA=hash12(px+float(frameCounter&63)*vec2(17.13,31.71));
-    float seedB=hash12(px*1.37+float(frameCounter&63)*vec2(23.41,11.83));
+    // Blue-noise spatiotemporal offsets cancel cleanly under spatial filtering + TAA.
+    ivec2 px=ivec2(gl_FragCoord.xy);
+    vec2 rank=texelFetch(shadowRanks,px%textureSize(shadowRanks,0),0).rg;
+    vec2 bn=fract((rank*255.+.5)/256.+float(frameCounter&63)*vec2(.75487767,.56984029));
 
     vec3 bounce=vec3(0.);
     float occ=0.;
 
     for(int r=0;r<RAYS;r++){
-        // Stratified cosine-weighted hemisphere directions (antithetic azimuth pair).
-        float u1=fract(seedA+float(r)*.5);
-        float u2=fract(seedB+float(r)*.61803398);
+        float u1=fract(bn.x+float(r)*.25);
+        float u2=fract(bn.y+float(r)*.61803398);
         float phi=u1*6.2831853;
         float sinT=sqrt(u2);
         float cosT=sqrt(max(0.,1.-u2));
-        vec3 local=vec3(cos(phi)*sinT,sin(phi)*sinT,cosT);
-        vec3 vDir=T*local.x+B*local.y+vNs*local.z;
-        if(dot(vDir,vN)<=.02){
-            local.xy=-local.xy;
-            vDir=T*local.x+B*local.y+vNs*local.z;
-            if(dot(vDir,vN)<=.02) vDir=normalize(vDir+vN*.35);
-        }
+        vec3 vDir=T*(cos(phi)*sinT)+B*(sin(phi)*sinT)+vN*cosT;
 
-        float stepNoise=hash12(px+vec2(float(r)*19.7,float(frameCounter&63)*7.3));
+        float stepNoise=fract(bn.x+bn.y+float(r)*.381966);
         for(int i=0;i<STEPS;i++){
             float t=(float(i)+.25+.75*stepNoise)/float(STEPS);
             float dist=mix(t,t*t,.55)*MAX_DIST;
@@ -89,7 +81,6 @@ void main() {
                 float w=1.-smoothstep(.55,1.,t);
                 occ+=w;
                 if(validHistory){
-                    // Reconstruct exact hit point on the depth surface and reproject to colortex10.
                     vec3 hitView=sampleView*(hitZ/sampleView.z);
                     vec3 hitWorld=(gbufferModelViewInverse*vec4(hitView,1.)).xyz;
                     vec3 hitPrev=hitWorld+camDelta;
@@ -101,9 +92,9 @@ void main() {
                         float expectedRange=length(hitPrev);
                         if(prevRange>0. && abs(prevRange-expectedRange)<max(.25,.18*expectedRange)){
                             vec3 rad=max(prev.rgb,vec3(0.));
-                            // Soft firefly limiter to prevent single-pixel emissive spikes from blotching.
+                            // Soft firefly clamp suppresses variance spikes from adjacent emissive faces.
                             float lum=luminance(rad);
-                            if(lum>3.5) rad*=3.5/lum;
+                            if(lum>1.8) rad*=1.8/lum;
                             bounce+=rad*w;
                         }
                     }

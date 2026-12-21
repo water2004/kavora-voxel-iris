@@ -10,9 +10,10 @@ layout(location=2) out vec4 reflected;
 layout(location=0) out vec4 lit;
 
 #ifdef KV_SSGI
-vec4 sampleSSGI(vec2 coord,float dist,vec3 ns) {
+vec4 sampleSSGI(vec2 coord,float dist,vec3 geoN) {
     if(dist>45.) return vec4(0.);
     vec2 halfSize=vec2(textureSize(colortex12,0));
+    ivec2 fullSize=textureSize(colortex3,0);
     vec2 pos=coord*halfSize-.5;
     vec2 base=(floor(pos)+.5)/halfSize;
     vec2 stepUv=1./halfSize;
@@ -27,8 +28,9 @@ vec4 sampleSSGI(vec2 coord,float dist,vec3 ns) {
         if(z>=1.) continue;
         float ndcZ=z*2.-1.;
         float d=-(pz*ndcZ+p3z)/(pw*ndcZ+p3w);
-        vec3 n=octDecode(textureLod(colortex1,tc,0.).xy);
-        float w=exp(-abs(d-dist)*depthScale)*pow(max(0.,dot(n,ns)),6.);
+        ivec2 px=clamp(ivec2(tc*vec2(fullSize)),ivec2(0),fullSize-1);
+        vec3 n=octDecode(texelFetch(colortex3,px,0).xy);
+        float w=exp(-abs(d-dist)*depthScale)*pow(max(0.,dot(n,geoN)),8.);
         sum+=textureLod(colortex12,tc,0.)*w;
         wSum+=w;
     }
@@ -69,7 +71,7 @@ void main() {
 #endif
     vec4 ssgi=vec4(0.);
 #ifdef KV_SSGI
-    if(id!=32) ssgi=sampleSSGI(uv,length(p),ns);
+    if(id!=32) ssgi=sampleSSGI(uv,length(p),n);
 #endif
     Receiver hit=Receiver(p,n,ns,base.rgb,s,id,base.a,float((source>>4)&255)/255.,opening,level,info.z,depth,float(source>>12)/15.,ssgi);
     Shading result=shadeSurface(hit,v,false,water);
