@@ -48,7 +48,7 @@ vec3 grade(vec3 color){
     // Shape shadow colour without changing the exposure meter. Protect
     // hot highlights and saturated lamp light from the surround.
     if (!immersed && !inEnd) {
-        vec3 lift = climate.x*vec3(-.15,.033,.028)+climate.y*vec3(.17,-.012,-.16)
+        vec3 lift = climate.x*vec3(-.03,.018,.006)+climate.y*vec3(.17,-.012,-.16)
                   +climate.z*vec3(-.11,.015,.19)+climate.w*vec3(-.09,.02,.09);
 #ifdef KV_NETHER
         lift=KV_BIOMES*vec3(-.12,.08,.15)*smoothstep(.0,.22,fogColor.b-fogColor.r);
@@ -61,15 +61,14 @@ vec3 grade(vec3 color){
     // Separate the blue of the shadow fill from warm low-angle sunlight.
     // Roll the bias off on exposed emissive highlights.
     float sunset = terrestrial && !immersed ? KV_TWILIGHT*(1.-smoothstep(.018,.31,abs(s))) : 0.;
-    vec3 cool = mix(vec3(.96,1.02,1.045),vec3(.974,1.003,1.242),sunset);
-    vec3 high = mix(vec3(1.016,1.,.984),vec3(1.04,.956,1.03),sunset);
+    vec3 cool = mix(vec3(.992,1.004,1.012),vec3(.974,1.003,1.242),sunset);
+    vec3 high = mix(vec3(1.022,1.002,.976),vec3(1.04,.956,1.03),sunset);
     float balance = smoothstep(.012,.225,luminance(graded));
     vec3 tone = mix(cool,high,balance);
     float strength = (1.-smoothstep(.9,2.8,luminance(graded)));
     vec3 mapped = film(graded*mix(vec3(1.),tone,strength));
-    mapped += .085*mapped*(1.-mapped)*(2.*mapped-1.);
     mapped = (mapped-.5)*KV_CONTRAST+.5;
-    mapped = mix(vec3(luminance(mapped)),mapped,.994*KV_SATURATION);
+    mapped = mix(vec3(luminance(mapped)),mapped,1.04*KV_SATURATION);
     return mix(mapped,sqrt(max(mapped,vec3(0.))),nightVision);
 }
 void main(){
