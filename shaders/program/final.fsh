@@ -1,6 +1,8 @@
 #include "/lib/view.glsl"
 #include "/lib/targets.glsl"
 #include "/lib/film.glsl"
+#include "/lib/local_exposure.glsl"
+const bool colortex12MipmapEnabled = true;
 #include "/lib/climate.glsl"
 #ifdef KV_OVERWORLD
 #include "/lib/weather_pixels.glsl"
@@ -15,6 +17,12 @@ vec3 grade(vec3 color){
     ev+=exposure.x;
 #endif
     float gain=exp2(ev);
+    if(KV_LOCAL_EXPOSURE>0.){
+        vec3 guide=vec3(textureLod(colortex12,uv,1.).a,
+                        textureLod(colortex12,uv,2.).a,
+                        textureLod(colortex12,uv,3.).a);
+        gain*=localExposure(vec4(logLight(color),guide),ev,KV_LOCAL_EXPOSURE);
+    }
     bool immersed=isEyeInWater!=0;
 #ifdef KV_OVERWORLD
     const bool terrestrial=true;
@@ -74,7 +82,7 @@ vec3 grade(vec3 color){
 void main(){
     vec3 c=textureLod(colortex10,uv,0.).rgb;
 #if KV_DEBUG == 0
-    c+=KV_BLOOM*textureLod(colortex12,uv,0.).rgb;
+    c+=KV_BLOOM*(textureLod(colortex12,uv,0.).rgb-bloomFlux(c));
 #ifdef KV_OVERWORLD
     if(rainStrength>0.){
         ivec2 p=ivec2(gl_FragCoord.xy);

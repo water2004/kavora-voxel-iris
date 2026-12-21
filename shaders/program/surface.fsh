@@ -10,6 +10,7 @@ in vec4 tangent;
 flat in vec2 mid,halfTile;
 flat in int material;
 flat in float emission;
+flat in float maskFill;
 #if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
 #include "/lib/glint.glsl"
 #define KV_INLINE
@@ -87,6 +88,6 @@ void main(){
     base=vec4(c.rgb,ao);
     surface=vec4(octEncode(ns),lm);
     spec=s;
-    attributes=vec4(octEncode(n),float(material)/255.,(round(emission*15.)+16.*round(visibility*255.))/4095.);
+    attributes=vec4(octEncode(n),float(material)/255.,(round(emission*15.)+16.*round(visibility*255.)+4096.*ceil(15.*clamp(maskFill,0.,1.)))/65535.);
 #endif
 }

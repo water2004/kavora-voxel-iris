@@ -25,13 +25,14 @@ struct OpticalHit {
     vec3 tangent;
     vec3 bitangent;
     uvec2 cell;
+    float maskFill;
 };
 bool sampleHit(ivec3 cell,uvec2 data,vec3 p,vec3 d,vec3 n,float t,bool sheet,out OpticalHit h){
     vec3 point=p+d*t;
     vec3 local=cellSpace(point)-vec3(cell)-.5;
     uint ref=faceReference(cell,n,sheet);
     if(ref==0u){
-        h=OpticalHit(point,n,cellColor(data.x),vec2(0.),-1.,vec3(0.),vec3(0.),data);
+        h=OpticalHit(point,n,cellColor(data.x),vec2(0.),-1.,vec3(0.),vec3(0.),data,false);
         return !sheet;
     }
     uvec2 rect=directoryPair(spriteSlot(ref&(spriteCount-1u)));
@@ -63,7 +64,7 @@ bool sampleHit(ivec3 cell,uvec2 data,vec3 p,vec3 d,vec3 n,float t,bool sheet,out
     vec4 c=textureLod(blockAtlas,st,mip);
     if(c.a<.5 && (sheet || cellId(data.x)==2 || worldEmission(data)>0.)) return false;
     vec3 color=mix(cellColor(data.x),c.rgb*tint,smoothstep(.08,.6,c.a));
-    h=OpticalHit(point,n,color,st,mip,T,B,data);
+    h=OpticalHit(point,n,color,st,mip,T,B,data,worldEmission(data)>0. ? spriteMaskFill(rect) : 0.);
     return true;
 }
 
@@ -138,7 +139,7 @@ vec3 hitRadiance(OpticalHit h,vec3 d,bool water,float depth){
         }
     }
     Receiver hit=Receiver(h.point,h.face,n,h.base,spec,cellId(h.cell.x),ao,1.,
-        skyAccess(h.cell),cellGlow(h.cell.x),0.,depth);
+        skyAccess(h.cell),cellGlow(h.cell.x),0.,depth,h.maskFill);
     // Secondary receivers reuse the cached per-light visibility. They
     // never need a second integration over the area of every emitter.
     return shadeSurface(hit,-d,true,water).outgoing;

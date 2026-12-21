@@ -68,6 +68,7 @@
 #define KV_TAA
 #define KV_BLOOM 0.08 // [0.0 0.02 0.04 0.06 0.08 0.1 0.15 0.2]
 #define KV_AUTO_EXPOSURE
+#define KV_LOCAL_EXPOSURE 0.8 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
 #define KV_TONE_MAPPER 1 // [0 1]
 #define KV_GAMMA 1.0 // [0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5]
 #define KV_CONTRAST 1.0 // [0.8 0.85 0.9 0.95 1.0 1.05 1.1 1.15 1.2]

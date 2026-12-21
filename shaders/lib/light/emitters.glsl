@@ -178,7 +178,7 @@ bool nextLamp(inout LampCursor cursor,int tile,int count,vec3 p,out ivec3 cell,o
     return true;
 }
 
-vec3 localRadiance(vec3 p,vec3 n,vec3 distant,Highlight h,vec3 diffuse,float background,bool secondary,out vec3 specular) {
+vec3 localRadiance(vec3 p,ivec3 owner,vec3 n,vec3 distant,Highlight h,vec3 diffuse,float background,bool secondary,out vec3 specular) {
     specular = vec3(0.);
     int tile = lightTile(p);
     int count = int(lights[tile]);
@@ -201,12 +201,12 @@ vec3 localRadiance(vec3 p,vec3 n,vec3 distant,Highlight h,vec3 diffuse,float bac
         ivec3 cell;
         uint bit;
         if (!nextLamp(cursor,tile,count,p,cell,bit)) break;
-        if ((status.y&bit)!=0u) continue;
+        if ((status.y&bit)!=0u || cell==owner) continue;
         uvec2 emitter = worldLoad(cell);
         vec3 delta = lampCenter(cell,worldKind(emitter))-p;
         float r2 = dot(delta,delta);
         float weight = mix(nearLampWeight(r2),1.,detail);
-        float intensity = weight*lampIntensity(worldEmission(emitter),r2);
+        float intensity = weight*lampIntensity(worldEmission(emitter),r2,worldKind(emitter)==KV_SOLID);
         if (intensity<=0.) continue;
         vec3 d = delta*inversesqrt(max(.0001,r2));
         float factor = dot(n,d);

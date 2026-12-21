@@ -24,7 +24,7 @@ void main(){
     material=0;
 #ifdef KV_TERRAIN
     vertexColor.a=1.; // Terrain alpha carries vertex AO, never opacity.
-    material=max(0,int(mc_Entity.x+.5));
+    material=max(1,int(mc_Entity.x+.5));
     vec3 player=(shadowModelViewInverse*pos).xyz;
     vec3 center=player+at_midBlock.xyz/64.;
     if(material==10 || material==2) {
@@ -33,9 +33,13 @@ void main(){
         pos.xyz+=transpose(mat3(shadowModelViewInverse))*vec3(wind.x,0.,wind.y);
         gl_Position=gl_ProjectionMatrix*pos;
     }
-    requestMask(material,mc_midTexCoord,tex);
     float level=opticalLevel(material,at_midBlock.w);
-    if(level>.5) recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(level)));
+    bool readPaint=level>.5 && useSpriteColour(material);
+    vec3 paint=readPaint ? lampPaint(gtexture,mc_midTexCoord,tex,vertexColor.rgb) : vec3(0.);
+    if(level>.5) {
+        requestMask(mc_midTexCoord,tex);
+        recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(level)),paint);
+    }
     ivec3 size=imageSize(sceneOut);
     ivec3 cell=ivec3(floor(cellSpace(center)));
     if(resident(cell,size)) {
@@ -45,7 +49,7 @@ void main(){
             mat3 basis=mat3(shadowModelViewInverse)*gl_NormalMatrix;
             recordFace(cell,basis*gl_Normal,basis*at_tangent.xyz,at_tangent.w,mc_midTexCoord,2.*(mc_midTexCoord-tex),vertexColor.rgb);
         }
-        vec3 c=textureLod(gtexture,mc_midTexCoord,2.).rgb*vertexColor.rgb;
+        vec3 c=readPaint ? paint : textureLod(gtexture,mc_midTexCoord,2.).rgb*vertexColor.rgb;
         // The shadow stream supplies actual model endpoints, including modded
         // meshes. Keep the occupied coordinates on each axis and an estimate
         // of adjacent sky light when no Java block model is available.

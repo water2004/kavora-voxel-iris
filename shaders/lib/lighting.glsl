@@ -136,7 +136,7 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
     return direct;
 }
 
-vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
+vec3 diffuseField(vec3 p,ivec3 owner,vec3 n,float skyLight,float blockLight,Highlight h,
                    vec3 albedo,vec3 broad,bool secondary,out vec3 specular,out vec3 incoming) {
     vec3 q=cellSpace(p)+n*.026;
     ivec3 receiver=ivec3(floor(q));
@@ -146,7 +146,7 @@ vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
     open=1.;
 #endif
     incoming=ambientSky(n,open);
-    vec3 regionalLight=trust<1. ? regionalLighting(p+n*.026,n,blockLight) : vec3(0.);
+    vec3 regionalLight=trust<1. ? regionalLighting(p+n*.026,owner,n,blockLight) : vec3(0.);
     vec3 local=regionalLight;
     specular=vec3(0.);
     if(trust>0.){
@@ -154,7 +154,7 @@ vec3 diffuseField(vec3 p,vec3 n,float skyLight,float blockLight,Highlight h,
         vec3 bounce;
         vec3 distant=sampleLight(cellSpace(p)+n*.499,n,open,bounce,ao).rgb;
         incoming=mix(incoming,bounce*ao,trust);
-        vec3 direct=localRadiance(q,n,distant,lampTail(h,broad),albedo,.01+peak(incoming*albedo),secondary,specular);
+        vec3 direct=localRadiance(q,owner,n,distant,lampTail(h,broad),albedo,.01+peak(incoming*albedo),secondary,specular);
         vec3 unused=vec3(0.);
         // The traced lobe sees the luminous geometry. Hand lights have no
         // matching world geometry and keep the complete highlight.
@@ -180,6 +180,7 @@ struct Receiver {
     vec4 spec;
     int id;
     float ao,visibility,opening,level,blockLight,depth;
+    float maskFill;
 };
 struct Shading {
     vec3 outgoing;
@@ -216,7 +217,8 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     if(directView && !matte) sharp=sharpFraction(integral,f0,length(hit.p),r);
     vec3 broad=1.-min(vec3(1.),sharp/max(energy,vec3(1e-5)));
     vec3 lampSpec,ambient;
-    vec3 lamps=diffuseField(hit.p,n,hit.opening,hit.blockLight,h,albedo,broad,secondary,lampSpec,ambient);
+    ivec3 owner=hit.level>0. && hit.id!=16 ? ivec3(floor(cellSpace(hit.p)-n*.025)) : ivec3(-1);
+    vec3 lamps=diffuseField(hit.p,owner,n,hit.opening,hit.blockLight,h,albedo,broad,secondary,lampSpec,ambient);
     vec3 sunSpec,tr;
     float scatter=max(0.,(hit.spec.b*255.-65.)/190.);
     vec3 sun=incidentLight(hit.p,n,hit.id,hit.opening,hit.visibility,scatter,hit.depth,h,secondary,sunSpec,tr);
@@ -228,13 +230,11 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     }
     vec3 glow=vec3(0.);
     float strength=hit.spec.a<.999?hit.spec.a*(255./254.):0.;
-    if(strength<=0.) strength=emissionMask(hit.id);
-    if(strength>0.) glow=5.*strength*albedo;
+    if(strength>0.) glow=maskGain(hit.maskFill)*strength*albedo;
     else if(hit.id==16 && hit.level>0.) glow=1.25*albedo;
-    else if(!mapped){
-        float core=smoothstep(.07,.49,peak(albedo));
-        float mask=hit.id==40 || hit.id==41 || hit.id==48 ? .023+.977*core : .28+.72*core;
-        glow=lampTint(hit.id)*(hit.level*hit.level*mask)*(.65+3.4*albedo);
+    else if(hit.maskFill==0. && hit.level>0.){
+        float mask=defaultMask(hit.id);
+        glow=mask>0. ? 5.*mask*albedo : luminousPaint(albedo,hit.level,panelLight(hit.id));
     }
     if(hit.id==10 && hit.depth>0.) diffuse*=vec3(.58,.84,.91);
     vec3 body=KV_EMISSION*glow+diffuse*(ambient+sun+lamps+.0035);

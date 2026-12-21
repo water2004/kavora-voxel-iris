@@ -23,7 +23,7 @@ void main() {
     vec3 ns=octDecode(info.xy);
     int id=int(round(meta.z*255.));
     vec4 s=textureLod(colortex2,uv,0.);
-    int source=int(round(meta.w*4095.));
+    int source=int(round(meta.w*65535.));
     float level=float(source&15)/15.;
     float opening=info.w;
 #ifdef KV_END
@@ -40,7 +40,7 @@ void main() {
         }
     }
 #endif
-    Receiver hit=Receiver(p,n,ns,base.rgb,s,id,base.a,float(source>>4)/255.,opening,level,info.z,depth);
+    Receiver hit=Receiver(p,n,ns,base.rgb,s,id,base.a,float((source>>4)&255)/255.,opening,level,info.z,depth,float(source>>12)/15.);
     Shading result=shadeSurface(hit,v,false,water);
     vec3 c=result.outgoing;
 #if KV_DEBUG == 1

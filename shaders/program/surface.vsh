@@ -6,6 +6,7 @@ uniform int currentRenderedItemId;
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
 #include "/lib/vegetation.glsl"
+uniform sampler2D gtexture;
 in vec4 mc_Entity;
 in vec4 at_midBlock;
 in vec2 mc_midTexCoord;
@@ -21,6 +22,7 @@ out vec4 tangent;
 flat out vec2 mid,halfTile;
 flat out int material;
 flat out float emission;
+flat out float maskFill;
 void main(){
     vec4 view=gl_ModelViewMatrix*gl_Vertex;
     player=(gbufferModelViewInverse*view).xyz;
@@ -36,15 +38,17 @@ void main(){
     material=1;
     mid=vec2(0.); halfTile=vec2(0.);
     emission=0.;
+    maskFill=0.;
 #ifdef KV_TERRAIN
     material=max(1,int(mc_Entity.x+.5));
-    requestMask(material,mc_midTexCoord,tex);
     float level=opticalLevel(material,at_midBlock.w);
     emission=level/15.;
     // Visible geometry can extend beyond the shadow frustum.
     if(level>.5){
         vec3 center=player+at_midBlock.xyz/64.+cameraPositionFract;
-        recordLamp(cameraPositionInt+ivec3(floor(center)),material,uint(round(level)));
+        maskFill=requestMask(mc_midTexCoord,tex);
+        vec3 paint=useSpriteColour(material) ? lampPaint(gtexture,mc_midTexCoord,tex,vertexColor.rgb) : vec3(0.);
+        recordLamp(cameraPositionInt+ivec3(floor(center)),material,uint(round(level)),paint);
     }
     mid=mc_midTexCoord; halfTile=abs(tex-mid);
     if(material==10 || material==2) {

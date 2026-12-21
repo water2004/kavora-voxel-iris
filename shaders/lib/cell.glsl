@@ -10,7 +10,7 @@ vec3 lampTint(int id) {
     if (id==43) return vec3(1.,.086,.031);
     if (id==44) return vec3(1.,.678,.341);
     if (id==45) return vec3(.588,.329,1.);
-    if (id==46) return vec3(.384,.961,.784);
+    if (id==46 || id==63) return vec3(.384,.961,.784);
     if (id==47) return vec3(.97,.72,1.);
     if (crystal(id)) return vec3(.65,.35,1.);
     if (id>=58 && id<=62) id-=5;
@@ -20,14 +20,21 @@ vec3 lampTint(int id) {
     if (id==56) return vec3(1.,.718,.149);
     if (id==57) return vec3(.247,.420,1.);
     if (id==15) return vec3(1.,.259,.031);
-    return vec3(1.,.71,.43);
+    return vec3(1.);
+}
+// Block emission supplies a level even when a mod supplies no mapping.
+bool useSpriteColour(int id){return id!=15 && id<40;}
+vec3 spriteTint(vec3 base){
+    vec3 rgb=base*base;
+    float value=max(rgb.r,max(rgb.g,rgb.b));
+    return value>0. ? rgb/value : vec3(1.);
 }
 // Power affects transport only. The luminous surface keeps its own tint.
 vec3 lampFlux(int id){
     float power=1.;
     if(id==48) power=.20;
-    if(crystal(id) && defaultMask(id)>0.) power=vec4(.26,.15,.17,.19)[id-49];
-    if(coral(id)) power=.15;
+    if(crystal(id) && defaultMask(id)>0.) power=vec4(.32,.34,.36,.38)[id-49];
+    if(coral(id)) power=.40;
     return lampTint(id)*power;
 }
 // Keep receiver tiles aligned with world space. The eye stays within

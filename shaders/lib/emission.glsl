@@ -26,10 +26,28 @@ float nearLampWeight(float r2) {
 // The same finite emitter is evaluated at a surface, a probe or from
 // an isolated brick. Only the quality of the visibility query changes.
 const float LAMP_RADIUS = 14.;
-float lampIntensity(float level,float r2) {
+float lampIntensity(float level,float r2,bool fullBlock) {
     float radius = min(LAMP_RADIUS,4.+level*15.);
     float edge = max(0.,1.-r2/(radius*radius));
-    return 5.8*level*level*sqrt(level)*lampGain(level)*edge*edge/(r2+.38);
+    // Spread a block-sized source over its emitting area. Close receivers
+    // see a broad panel while distant receivers retain the same flux.
+    float spread=fullBlock ? 1.82 : .38;
+    return 5.8*level*level*sqrt(level)*lampGain(level)*edge*edge/(r2+spread);
+}
+float lampIntensity(float level,float r2) {
+    return lampIntensity(level,r2,false);
+}
+
+// Game light levels specify reach. Keep the surface's own colour and
+// texture contrast, including black ink, lamp housings and cutout edges.
+// A broad LabPBR mask should retain the same texture contrast as a small
+// bright detail. Normalize only the visible surface, never the light field.
+float maskGain(float mean) { return 5./(1.+4.*mean); }
+
+vec3 luminousPaint(vec3 albedo,float level,bool fullBlock) {
+    float peak=max(albedo.r,max(albedo.g,albedo.b));
+    float coverage=fullBlock ? 1. : smoothstep(.07,.49,peak);
+    return albedo*(level*level*coverage*(.38+.46*peak));
 }
 
 // The green channel of the animated fluid texture varies much more

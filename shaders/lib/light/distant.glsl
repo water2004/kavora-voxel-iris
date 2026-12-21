@@ -9,7 +9,7 @@ float lampCoverage(vec3 p) {
 
 // The game light level constrains the visibility of each distant source.
 // When no source is resident its scalar value carries no colour information.
-vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
+vec3 regionalLighting(vec3 p,ivec3 owner,vec3 n,float blockLight) {
     vec3 independent=vec3(0.);
     vec3 q=p+cameraPositionFract+vec3(cameraPositionInt-sectionOrigin()*16);
     float radius=(blockLight>0.?LAMP_RADIUS:NEAR_LAMP_RADIUS)+1.;
@@ -32,7 +32,7 @@ vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
             uvec2 cells=uvec2(lamps.low,lamps.high);
             // Adjacent lava cells form one radiating medium. Integrate its
             // nearest visible surface once rather than summing the volume.
-            if((lamps.representative&255u)==15u){
+            if(((lamps.representative>>12u)&255u)==15u){
                 float d2=dot(edge,edge);
                 moltenDistance=min(moltenDistance,d2);
                 continue;
@@ -40,20 +40,24 @@ vec3 regionalLighting(vec3 p,vec3 n,float blockLight) {
             while((cells.x|cells.y)!=0u){
                 int index=worldTakeBit(cells);
                 vec3 delta=brick+vec3(worldOffset4(index))+.5;
+                if(ivec3(floor(cellSpace(p)+delta))==owner){ nearest=0.; continue; }
                 float r2=dot(delta,delta);
                 if(r2>=radius*radius) continue;
                 nearest=min(nearest,r2);
                 uint hash=lampHash(lampTag(page*64+b,index));
                 uint entry=directory[tagSlot(hash)];
                 uint code=(entry&255u)==(hash>>18u) ? entry>>8u : lamps.representative;
-                float power=float(code>>8u);
-                int id=int(code&255u);
-                vec3 color=lampFlux(id);
+                float power=float(code>>20u);
+                int id=int((code>>12u)&255u);
+                vec3 paint=vec3((uvec3(code)>>uvec3(8,4,0))&15u)/15.;
+                vec3 color=useSpriteColour(id) ? spriteTint(paint) : lampFlux(id);
+                if(coral(id) || id==40 || id==41 || id==48) delta.y+=emitterRise(KV_THIN);
+                r2=dot(delta,delta);
                 float detour=nativeLevel(id,power)-15.*blockLight-dot(abs(delta),vec3(1.));
                 float vis=1.-smoothstep(1.,3.,detour);
                 float cosine=max(0.,dot(n,delta))*inversesqrt(max(.0001,r2));
-                vec3 energy=color*(cosine*lampIntensity(power/15.,r2));
-                if(emissionMask(id)>0.) independent+=energy*vis*nearLampWeight(r2);
+                vec3 energy=color*(cosine*lampIntensity(power/15.,r2,panelLight(id)));
+                if(defaultMask(id)>0.) independent+=energy*vis*nearLampWeight(r2);
                 else sum+=energy*vis;
             }
         }

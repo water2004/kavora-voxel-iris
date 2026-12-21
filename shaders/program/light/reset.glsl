@@ -3,7 +3,7 @@ layout(local_size_x=64) in;
 const ivec3 workGroups=ivec3(16384,1,1);
 uniform sampler2D blockSpecular;
 uniform sampler2D blockAtlas;
-shared uint authored;
+shared float fill[64];
 
 // The previous frame's terrain and shadow streams identify the atlas tile.
 // Inspect a tile once on discovery. A single emissive texel makes its entire
@@ -15,9 +15,8 @@ void inspectMask(uint index){
         return;
     }
     uvec4 entry=spriteMasks[index];
-    if(entry.x==0u || entry.x==entry.z) return;
-    if(lane==0u) authored=0u;
-    barrier();
+    if(entry.x==0u || entry.y==0u || entry.z!=0u) return;
+    float sum=0.;
     vec2 mid=unpackUnorm2x16(entry.x);
     vec2 halfSize=.5*unpackUnorm2x16(entry.y);
     ivec2 size=textureSize(blockSpecular,0);
@@ -27,13 +26,14 @@ void inspectMask(uint index){
     for(int k=int(lane);k<span.x*span.y;k+=64){
         ivec2 p=begin+ivec2(k%span.x,k/span.x);
         float a=texelFetch(blockSpecular,p,0).a;
-        if(a>0. && a<1. && textureLod(blockAtlas,(vec2(p)+.5)/size,0.).a>0.){
-            atomicOr(authored,1u);
-            break;
-        }
+        if(a>0. && a<1.) sum+=a*(255./254.)*textureLod(blockAtlas,(vec2(p)+.5)/size,0.).a;
     }
-    barrier();
-    if(lane==0u) spriteMasks[index].zw=uvec2(entry.x,authored);
+    fill[lane]=sum;
+    for(uint stride=32u;stride>0u;stride>>=1u){
+        barrier();
+        if(lane<stride) fill[lane]+=fill[lane+stride];
+    }
+    if(lane==0u) spriteMasks[index].zw=uvec2(1u,floatBitsToUint(fill[0]/max(1.,float(span.x*span.y))));
 }
 void main(){
     if(gl_WorkGroupID.x<uint(maskCount)) inspectMask(gl_WorkGroupID.x);

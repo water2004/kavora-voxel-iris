@@ -97,7 +97,7 @@ uvec2 directAt(ivec3 cell,ivec3 base,out uvec2 distant) {
             uvec2 v = worldLoad(target);
             vec3 delta = lampCenter(target,worldKind(v))-p;
             float r2 = dot(delta,delta);
-            float strength = lampIntensity(worldEmission(v),r2);
+            float strength = lampIntensity(worldEmission(v),r2,worldKind(v)==KV_SOLID);
             if (strength<=0.) continue;
             vec3 d = delta*inversesqrt(max(1e-6,r2));
             vec3 incoming = worldTint(v)*(.25*strength);
