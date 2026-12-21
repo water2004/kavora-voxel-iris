@@ -1,7 +1,8 @@
-#include "/lib/cell.glsl"
+// Iris uses the base shadow program even for position-only draws.
+// Only solid, cutout and water carry the block data needed for capture.
+#ifdef KV_TERRAIN
 uniform mat4 shadowModelViewInverse;
 uniform sampler2D gtexture;
-#ifdef KV_TERRAIN
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
 #include "/lib/vegetation.glsl"
