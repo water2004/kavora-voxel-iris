@@ -1,28 +1,35 @@
 #ifndef KV_SKY_AIR
 #define KV_SKY_AIR
 #include "/lib/sky/air_model.glsl"
+
+// Precomputed sky-view LUT (azimuth x elevation) plus row-0 atmospheric light probes (sun/moon/zenith/horizon).
 uniform sampler2D skyView;
-vec3 airLight(int index) { return texelFetch(skyView, ivec2(index, 0), 0).rgb; }
-vec3 skyAir(vec3 d, vec3 sun, float rain) {
-    float cosAz = dot(d.xz, sun.xz)*inversesqrt(max(1e-14, dot(d.xz, d.xz)*dot(sun.xz, sun.xz)));
-    float u = acos(clamp(cosAz, -1.0, 1.0))/AIR_PI;
-    float h = airHeight();
-    float horizon = tangentMu(h);
-    vec2 size = textureSize(skyView, 0);
-    float x = 0.5+u*(size.x-1.0);
-    float y = 17.5+(size.y-18.0)*skyRow(d.y, horizon);
-    vec3 sky = textureLod(skyView, vec2(x, y)/size, 0.0).rgb;
-    if (d.y<horizon) {
-        float down = 17.5-16.0*sqrt((horizon-d.y)/(1.0+horizon));
-        vec3 below = textureLod(skyView, vec2(x, down)/size, 0.0).rgb;
-        // The spherical ground supplies the lower boundary radiance.
-        // A downward ray crosses the humid lower atmosphere before reaching it.
-        float vertical = (0.235+0.46*rain)*(1.0-exp(-h/0.145));
-        float opacity = 1.0-exp(-vertical/max(0.023, -d.y));
-        vec3 field = mix(sky, airLight(6), 0.32*smoothstep(0.02, 0.60, -d.y));
-        below = mix(below*vec3(0.63, 0.82, 0.62), field, opacity);
-        sky = mix(sky, below, smoothstep(0.0, 0.085, horizon-d.y));
+
+// Reads one of the precomputed atmospheric light probes stored in row 0 of skyView.
+vec3 airLight(int probe_index) { return texelFetch(skyView, ivec2(probe_index, 0), 0).rgb; }
+
+// Samples atmospheric sky radiance along world-space unit direction ray_dir,
+// including humid lower-atmosphere haze when looking below the horizon.
+vec3 skyAir(vec3 ray_dir, vec3 sun_dir, float rain_amount) {
+    float cos_azimuth = dot(ray_dir.xz, sun_dir.xz) * inversesqrt(max(1e-14, dot(ray_dir.xz, ray_dir.xz) * dot(sun_dir.xz, sun_dir.xz)));
+    float azimuth_frac = acos(clamp(cos_azimuth, -1.0, 1.0)) / AIR_PI;
+    float altitude_km = airHeight();
+    float horizon_cos = tangentMu(altitude_km);
+    vec2 lut_size = textureSize(skyView, 0);
+
+    float lut_x = 0.5 + azimuth_frac * (lut_size.x - 1.0);
+    float lut_y = 17.5 + (lut_size.y - 18.0) * skyRow(ray_dir.y, horizon_cos);
+    vec3 sky_color = textureLod(skyView, vec2(lut_x, lut_y) / lut_size, 0.0).rgb;
+
+    if (ray_dir.y < horizon_cos) {
+        float down_y = 17.5 - 16.0 * sqrt((horizon_cos - ray_dir.y) / (1.0 + horizon_cos));
+        vec3 ground_bounce = textureLod(skyView, vec2(lut_x, down_y) / lut_size, 0.0).rgb;
+        float vertical_depth = (0.235 + 0.46 * rain_amount) * (1.0 - exp(-altitude_km / 0.145));
+        float haze_opacity = 1.0 - exp(-vertical_depth / max(0.023, -ray_dir.y));
+        vec3 haze_color = mix(sky_color, airLight(6), 0.32 * smoothstep(0.02, 0.60, -ray_dir.y));
+        ground_bounce = mix(ground_bounce * vec3(0.63, 0.82, 0.62), haze_color, haze_opacity);
+        sky_color = mix(sky_color, ground_bounce, smoothstep(0.0, 0.085, horizon_cos - ray_dir.y));
     }
-    return sky;
+    return sky_color;
 }
 #endif
