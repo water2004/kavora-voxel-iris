@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_END
-#include "/program/surface.vsh"
+#include "/program/textured_lit.vsh"

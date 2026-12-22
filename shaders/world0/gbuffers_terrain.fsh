@@ -1,4 +1,4 @@
 #version 430 core
 #define KV_OVERWORLD
 #define KV_TERRAIN
-#include "/program/surface.fsh"
+#include "/program/surface_opaque.fsh"

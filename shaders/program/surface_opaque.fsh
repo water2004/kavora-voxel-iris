@@ -1,37 +1,12 @@
-#include "/lib/view.glsl"
-uniform sampler2D gtexture;
+#include "/lib/surface_fragment.glsl"
 uniform sampler2D normals, specular;
 uniform float alphaTestRef;
-uniform vec4 entityColor;
-
-in vec2 texture_uv, block_and_sky_light;
-in vec4 vertex_color;
-in vec3 face_normal, pos_relative_to_camera;
-in vec4 texture_right_dir_and_flip;
-flat in vec2 block_texture_center_uv, block_texture_half_size_uv;
-flat in int material_id;
-flat in float glow_strength;
-flat in float glowing_area_ratio_of_texture;
 
 #if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
 #include "/lib/glint.glsl"
-#define KV_INLINE
-#endif
-
-#ifdef KV_TRANSPARENT
-#include "/lib/interface.glsl"
-#ifdef KV_INLINE
-/* RENDERTARGETS: 4,5,8 */
-layout(location = 2) out vec4 enchant_glint_out;
-#else
-/* RENDERTARGETS: 4,5 */
-#endif
-layout(location = 0) out vec4 transparent_color_out;
-layout(location = 1) out vec4 transparent_surface_out;
-#else
-#ifdef KV_INLINE
 /* RENDERTARGETS: 0,1,2,3,8 */
 layout(location = 4) out vec4 enchant_glint_out;
+#define KV_INLINE
 #else
 /* RENDERTARGETS: 0,1,2,3 */
 #endif
@@ -39,27 +14,17 @@ layout(location = 0) out vec4 color_and_corner_shadow_out;
 layout(location = 1) out vec4 normal_and_light_out;
 layout(location = 2) out vec4 material_pbr_out;
 layout(location = 3) out vec4 extra_surface_data_out;
-#endif
 
 #include "/lib/relief.glsl"
 
 void main() {
-    vec3 flat_face_normal = length(face_normal) > 0.1
-        ? normalize(face_normal)
-        : safeUnit(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
-    if (dot(flat_face_normal, pos_relative_to_camera) > 0.0) flat_face_normal = -flat_face_normal;
-
+    vec3 flat_face_normal = compute_flat_face_normal();
     vec3 texture_right_dir = safeUnit(texture_right_dir_and_flip.xyz - dot(texture_right_dir_and_flip.xyz, flat_face_normal) * flat_face_normal);
     // Iris encodes the sign relative to T cross N, with V increasing down the sprite.
     mat3 texture_to_world_basis = mat3(texture_right_dir, safeUnit(cross(texture_right_dir, flat_face_normal)) * sign(texture_right_dir_and_flip.w), flat_face_normal);
 
-    vec2 uv_step_x = dFdx(texture_uv);
-    vec2 uv_step_y = dFdy(texture_uv);
-#ifdef KV_UPSCALE
-    // Keep the source texture footprint tied to the resolved pixel grid.
-    uv_step_x *= sceneScale().x;
-    uv_step_y *= sceneScale().y;
-#endif
+    vec2 uv_step_x, uv_step_y;
+    compute_uv_steps(uv_step_x, uv_step_y);
 
     vec3 parallax_wall_normal;
     float parallax_self_shadow, parallax_depth_distance;
@@ -79,11 +44,6 @@ void main() {
     base_color.rgb = mix(base_color.rgb, entityColor.rgb, entityColor.a);
 #endif
 
-#ifdef KV_TRANSPARENT
-    if (base_color.a < 0.001 && material_id != MAT_WATER) discard;
-    transparent_color_out = base_color;
-    transparent_surface_out = packInterface(octEncode(flat_face_normal), uint(material_id), block_and_sky_light.y, false);
-#else
     if (base_color.a < max(0.01, alphaTestRef)) discard;
 
     vec4 normal_map_sample = textureGrad(normals, parallax_shifted_uv, uv_step_x, uv_step_y);
@@ -117,5 +77,4 @@ void main() {
         packFaceMeta(material_id, parallax_depth_distance),
         packSourceMeta(glow_strength, parallax_self_shadow, glowing_area_ratio_of_texture)
     );
-#endif
 }
