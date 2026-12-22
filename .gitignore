@@ -1,4 +1,5 @@
 /.work/
+/.vscode/
 /dist/
 /evidence/
 *.zip

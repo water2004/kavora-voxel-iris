@@ -1,4 +1,4 @@
-#version 430 compatibility
+#version 430 core
 #define KV_END
 #define KV_UNTEXTURED
 #include "/program/forward.fsh"

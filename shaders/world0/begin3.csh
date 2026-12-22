@@ -1,2 +1,2 @@
-#version 430 compatibility
+#version 430 core
 #include "/program/cloud/update.glsl"

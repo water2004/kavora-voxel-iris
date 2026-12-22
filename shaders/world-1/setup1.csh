@@ -1,3 +1,3 @@
-#version 430 compatibility
+#version 430 core
 #define KV_NETHER
 #include "/program/multiscatter.glsl"

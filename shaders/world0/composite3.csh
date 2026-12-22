@@ -1,4 +1,4 @@
-#version 430 compatibility
+#version 430 core
 #define KV_OVERWORLD
 #include "/lib/light/daylight.glsl"
 #include "/lib/rain_field.glsl"

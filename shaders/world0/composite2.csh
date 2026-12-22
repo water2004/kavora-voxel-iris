@@ -1,4 +1,4 @@
-#version 430 compatibility
+#version 430 core
 #define KV_OVERWORLD
 #include "/lib/view.glsl"
 #include "/lib/weather_pixels.glsl"
