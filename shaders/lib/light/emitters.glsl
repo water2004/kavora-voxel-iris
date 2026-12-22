@@ -232,8 +232,12 @@ vec3 localRadiance(vec3 p,ivec3 owner,vec3 n,vec3 distant,Highlight h,vec3 diffu
                 trans = lampVisibility(p,delta,d,cell,worldKind(emitter),(shapeMasks.x&bit)!=0u,(shapeMasks.y&bit)!=0u,contribution);
             }
         }
-        if (!secondary && cell!=receiver && r2<100. && peak(trans)>.01)
-            trans *= screenContactShadow(p-eye,n,d,min(sqrt(r2)-.28,1.25));
+        if (!secondary && cell!=receiver && r2<100. && peak(trans)>.01) {
+            uint kind = worldKind(emitter);
+            float halfExtent = kind==KV_SOLID ? .5 : max(emitterRadius(kind),.2);
+            float halfSpan = halfExtent/max(abs(d.x),max(abs(d.y),abs(d.z)));
+            trans *= screenContactShadow(p-eye,n,d,min(sqrt(r2)-halfSpan-.08,1.25));
+        }
         source *= trans;
         sum += source*factor;
         specular += source*highlight;
