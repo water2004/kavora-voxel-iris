@@ -35,8 +35,8 @@ void main() {
     ivec2 fullSize=ivec2(renderSize());
     ivec2 centerPx=clamp(ivec2(uv*vec2(fullSize)),ivec2(0),fullSize-1);
     vec4 centerMeta=texelFetch(colortex3,centerPx,0);
-    int id0=int(round(centerMeta.z*65535.))>>8;
-    bool foliage0=id0==10 || id0==2;
+    int centerMat = unpackSurfaceId(centerMeta);
+    bool foliage0 = isFoliage(centerMat);
     vec3 n0=octDecode(centerMeta.xy);
     float histCount=textureLod(colortex20,uv,0.).w;
     float fresh=1.-smoothstep(1.,6.,histCount);
@@ -58,11 +58,11 @@ void main() {
             float wz=exp(-abs(z-z0)*depthScale);
             ivec2 px=clamp(ivec2(tc*vec2(fullSize)),ivec2(0),fullSize-1);
             vec4 tapMeta=texelFetch(colortex3,px,0);
-            int tapId=int(round(tapMeta.z*65535.))>>8;
-            vec3 n=octDecode(tapMeta.xy);
-            float nd=max(0.,dot(n,n0));
-            float wn=foliage0 ? ((tapId==10 || tapId==2) ? (.55+.45*nd) : .35+.35*nd)
-                              : pow(nd,normPow);
+            int tapMat = unpackSurfaceId(tapMeta);
+            vec3 n = octDecode(tapMeta.xy);
+            float nd = max(0., dot(n, n0));
+            float wn = foliage0 ? (isFoliage(tapMat) ? (.55 + .45 * nd) : .35 + .35 * nd)
+                                : pow(nd, normPow);
             float ws=x!=0 && y!=0 ? .5 : .75;
             float w=ws*wz*wn;
             if(w<1e-4) continue;

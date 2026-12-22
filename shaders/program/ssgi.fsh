@@ -25,9 +25,9 @@ void main() {
     ivec2 fullSize=ivec2(renderSize());
     ivec2 fullPx=clamp(ivec2(uv*vec2(fullSize)),ivec2(0),fullSize-1);
     vec4 meta=texelFetch(colortex3,fullPx,0);
-    int id=int(round(meta.z*65535.))>>8;
-    if(id==32) return;
-    bool foliage=id==10 || id==2;
+    int matId = unpackSurfaceId(meta);
+    if (matId == MAT_HAND) return;
+    bool foliage = isFoliage(matId);
 
     float camDist=length(p);
     float rangeFade=1.-smoothstep(28.,44.,camDist);

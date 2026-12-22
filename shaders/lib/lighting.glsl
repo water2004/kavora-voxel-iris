@@ -53,7 +53,7 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
         float k = w.x*w.y*w.z;
         if (k<.0005) continue;
         uvec2 c = worldLoad(base+delta);
-        if (worldKind(c)==2u || worldKind(c)==0u) continue;
+        if (worldKind(c) == KV_SOLID || worldKind(c) == KV_UNKNOWN) continue;
         vec3 farLight = cosineResponse(distantLight(lampIndex(base+delta)),n);
         light += vec4(farLight,open)*k;
         sum += k;
@@ -69,7 +69,7 @@ vec4 sampleLight(vec3 p, vec3 n, float open, out vec3 bounce, out float ao) {
 vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
                    float depth,Highlight h,bool secondary,out vec3 specular,out vec3 tr) {
     vec3 air=keyDir();
-    bool leaves=id==2 || id==10;
+    bool leaves = isFoliage(id);
     bool submerged=depth>0.;
     vec3 face=leaves ? air : n;
     float cosine=dot(n,air);
@@ -96,7 +96,7 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
         tr*=mix(1.,causticGain(q,air,bent,path),1.-smoothstep(.08,.35,footprint));
         cosine=dot(n,bent);
     } else if(open>0. && (cosine>0. || leaves)) {
-        tr=id==32 ? vec3(1.) : shadowAt(p,face,secondary?1:KV_SHADOW_TAPS)*cloudShadow(p);
+        tr = id == MAT_HAND ? vec3(1.) : shadowAt(p, face, secondary ? 1 : KV_SHADOW_TAPS) * cloudShadow(p);
         tr*=relief*smoothstep(0.,.64,open);
         float shading=max(0.,dot(h.normal,air));
         // Apply the geometric horizon to specular and diffuse together.
@@ -112,16 +112,16 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
         }
     }
     float response;
-    if(id==10){
-        float blade=mix(.42+.52*abs(cosine),.36+.64*max(0.,air.y),.6);
-        response=blade*(cosine<0. ? mix(.65,1.,min(KV_LEAF_LIGHT,1.)) : 1.);
-    } else if(id==2){
-        response=(.34+.58*abs(cosine))*(cosine<0. ? KV_LEAF_LIGHT : 1.);
+    if (id == MAT_FOLIAGE) {
+        float blade = mix(.42 + .52 * abs(cosine), .36 + .64 * max(0., air.y), .6);
+        response = blade * (cosine < 0. ? mix(.65, 1., min(KV_LEAF_LIGHT, 1.)) : 1.);
+    } else if (id == MAT_LEAVES) {
+        response = (.34 + .58 * abs(cosine)) * (cosine < 0. ? KV_LEAF_LIGHT : 1.);
     } else {
-        response=max(0.,cosine);
+        response = max(0., cosine);
     }
-    direct=keyLight()*tr*response;
-    float sss=max(scatter,id==10 ? .55*KV_GRASS_SSS : id==2 ? .38*KV_GRASS_SSS : 0.);
+    direct = keyLight() * tr * response;
+    float sss = max(scatter, id == MAT_FOLIAGE ? .55 * KV_GRASS_SSS : id == MAT_LEAVES ? .38 * KV_GRASS_SSS : 0.);
     if(!submerged && sss>0.){
         float forward=pow(saturate(dot(air,-h.view)),3.);
         if(leaves){
@@ -214,11 +214,11 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
     vec4 integral=lobe(dot(ns,v),r);
     vec3 energy=reflectedFraction(integral,f0);
     vec3 sharp=vec3(0.);
-    bool matte=(hit.id==2 || hit.id==10 || hit.id==16) && !mapped;
-    if(directView && !matte) sharp=sharpFraction(integral,f0,length(hit.p),r);
-    vec3 broad=1.-min(vec3(1.),sharp/max(energy,vec3(1e-5)));
-    vec3 lampSpec,ambient;
-    ivec3 owner=hit.level>0. && hit.id!=16 ? ivec3(floor(cellSpace(hit.p)-n*.025)) : ivec3(-1);
+    bool matte = (isFoliage(hit.id) || hit.id == MAT_ENTITY) && !mapped;
+    if (directView && !matte) sharp = sharpFraction(integral, f0, length(hit.p), r);
+    vec3 broad = 1. - min(vec3(1.), sharp / max(energy, vec3(1e-5)));
+    vec3 lampSpec, ambient;
+    ivec3 owner = hit.level > 0. && hit.id != MAT_ENTITY ? ivec3(floor(cellSpace(hit.p) - n * .025)) : ivec3(-1);
     vec3 lamps=diffuseField(hit.p,owner,n,hit.opening,hit.blockLight,h,albedo,broad,secondary,lampSpec,ambient);
     vec3 sunSpec,tr;
     float scatter=max(0.,(hit.spec.b*255.-65.)/190.);
@@ -231,25 +231,25 @@ Shading shadeSurface(Receiver hit,vec3 v,bool secondary,bool covered){
         ambient=ambient*(1.-hit.ssgi.a*KV_SSGI_AO)+hit.ssgi.rgb*KV_SSGI_STRENGTH;
     }
 #endif
-    if(hit.id==10) {
-        ambient*=plantExposure(cellSpace(hit.p));
+    if (hit.id == MAT_FOLIAGE) {
+        ambient *= plantExposure(cellSpace(hit.p));
     }
-    vec3 glow=vec3(0.);
-    float strength=hit.spec.a<.999?hit.spec.a*(255./254.):0.;
-    if(strength>0.) glow=maskGain(hit.maskFill)*strength*albedo;
-    else if(hit.id==16 && hit.level>0.) glow=1.25*albedo;
-    else if(hit.maskFill==0. && hit.level>0.){
-        float mask=defaultMask(hit.id);
-        glow=mask>0. ? 5.*mask*albedo : luminousPaint(albedo,hit.level,panelLight(hit.id));
+    vec3 glow = vec3(0.);
+    float strength = hit.spec.a < .999 ? hit.spec.a * (255. / 254.) : 0.;
+    if (strength > 0.) glow = maskGain(hit.maskFill) * strength * albedo;
+    else if (hit.id == MAT_ENTITY && hit.level > 0.) glow = 1.25 * albedo;
+    else if (hit.maskFill == 0. && hit.level > 0.) {
+        float mask = defaultMask(hit.id);
+        glow = mask > 0. ? 5. * mask * albedo : luminousPaint(albedo, hit.level, panelLight(hit.id));
     }
-    if(hit.id==10 && hit.depth>0.) diffuse*=vec3(.58,.84,.91);
-    vec3 body=KV_EMISSION*glow+diffuse*(ambient+sun+lamps+.0035);
-    vec3 outgoing=body+energy*ambient;
-    vec3 camera=body+sunSpec+lampSpec+(energy-sharp)*ambient;
-    if(hit.id==15 && !mapped){
-        outgoing=molten(albedo);
-        camera=outgoing;
-        sharp=vec3(0.);
+    if (hit.id == MAT_FOLIAGE && hit.depth > 0.) diffuse *= vec3(.58, .84, .91);
+    vec3 body = KV_EMISSION * glow + diffuse * (ambient + sun + lamps + .0035);
+    vec3 outgoing = body + energy * ambient;
+    vec3 camera = body + sunSpec + lampSpec + (energy - sharp) * ambient;
+    if (hit.id == MAT_LAVA && !mapped) {
+        outgoing = molten(albedo);
+        camera = outgoing;
+        sharp = vec3(0.);
     }
     return Shading(outgoing,camera,sharp,tr,r,film);
 }
