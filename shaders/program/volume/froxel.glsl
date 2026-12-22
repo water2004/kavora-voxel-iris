@@ -107,7 +107,8 @@ MediumLight mediumLight(vec3 p,vec3 ray,float g,bool water) {
         vec3 k=mix(1.-f,f,vec3(offset));
         float w=k.x*k.y*k.z;
         float nearby=type==0u ? 0. : veil;
-        float open=mix(inNether ? 0. : 1.,type==KV_AIR ? float(eyeBrightnessSmooth.y)/240. : skyAccess(v),nearby);
+        float farOpen=inNether ? 0. : (inEnd ? 1. : float(eyeBrightnessSmooth.y)/240.);
+        float open=mix(farOpen,type==KV_AIR ? farOpen : skyAccess(v),nearby);
         m.fill+=w;
         m.nearby+=w*nearby;
         m.open+=w*open;

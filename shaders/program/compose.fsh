@@ -52,7 +52,10 @@ void main(){
         hdr=interfaceRadiance(hdr,p,ray,normal,front.material,front.sky,glass,depth,parallax);
         tag=water ? 2.+parallax : 4.;
     }else if(surface && hasBottom && opaque.a<.56 && !hand) hdr=gloss(hdr,p,ray,face);
-    if(!hand) hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface);
+    if(!hand){
+        float surfaceSky=surface ? (hasInterface ? front.sky : textureLod(colortex1,sceneUV(uv),0.).w) : 1.;
+        hdr=cameraMedium(hdr,ray,surface?range:fogRange(float(fogSteps)),surface,surfaceSky);
+    }
 #if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
     if(!hand && !pane && isEyeInWater==0){
         float t;

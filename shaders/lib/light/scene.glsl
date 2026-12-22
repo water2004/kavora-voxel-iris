@@ -41,7 +41,7 @@ float skyAccess(uvec2 v){
 #elif defined(KV_NETHER)
     return 0.;
 #else
-    if(v.x==0u) return 1.;
+    if(v.x==0u) return float(eyeBrightnessSmooth.y)/240.;
     return float(max(0,findMSB(v.y>>27u)))*.25;
 #endif
 }
