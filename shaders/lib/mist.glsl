@@ -12,7 +12,7 @@ vec3 cameraMedium(vec3 hdr,vec3 d,float reach,bool surface,float surfaceSky){
 #ifdef KV_OVERWORLD
     // Cloud and sky already carry their own distance-dependent airlight.
     // Suppress outdoor aerial perspective & solar Mie halo inside closed caves.
-    float aerialOpen=smoothstep(.02,.25,max(float(eyeBrightnessSmooth.y)/240.,surfaceSky));
+    float aerialOpen=smoothstep(.02,.5,.5*(float(eyeBrightnessSmooth.y)/240.+surfaceSky));
     if(surface && aerialOpen>0.)
         hdr=mix(hdr,beyondFroxels(airPerspective(hdr,d,reach),d,reach,cameraPosition.y,false),aerialOpen);
 #endif

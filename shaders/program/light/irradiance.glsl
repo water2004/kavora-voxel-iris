@@ -8,10 +8,30 @@ bool refreshProbe(ivec3 cell){
     return frameCounter<=1 || !inGrid(old) || windowMoved() || phase==(frameCounter&mask)
         || changes[brickIndex(cell)]!=0u;
 }
+float probeSky(ivec3 cell) {
+#ifdef KV_END
+    return 1.;
+#elif defined(KV_NETHER)
+    return 0.;
+#else
+    uvec2 self = worldLoad(cell);
+    if (self.x != 0u) return skyAccess(self);
+    float best = -1.;
+    const ivec3 dirs[6] = ivec3[6](
+        ivec3(1,0,0), ivec3(-1,0,0), ivec3(0,1,0),
+        ivec3(0,-1,0), ivec3(0,0,1), ivec3(0,0,-1)
+    );
+    for (int i = 0; i < 6; i++) {
+        uvec2 nb = worldLoad(cell + dirs[i]);
+        if (nb.x != 0u) best = max(best, skyAccess(nb));
+    }
+    return best >= 0. ? best : float(eyeBrightnessSmooth.y) / 240.;
+#endif
+}
 // A continuous sky boundary plus diffuse transport from the first visible
 // face. This is radiance sampled over solid angle, with no inverse-square
 // attenuation on a ray. Sun and direct lamps remain separate terms.
-vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int sampleDir) {
+vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir, int sampleDir, float cellSky) {
     ivec3 p = cell;
     ivec3 offset = ivec3(sign(d));
     vec3 stride = 1./max(abs(d),vec3(1e-5));
@@ -65,7 +85,8 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir,int samp
         if (wet>0.) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
         return throughput*min(vec3(3.),outgoing);
     }
-    float open = skyAccess(worldLoad(p));
+    uvec2 tail = worldLoad(p);
+    float open = tail.x != 0u ? skyAccess(tail) : cellSky;
     // Opposite rays use opposite signs of the same cached sky gradient.
     #ifdef KV_END
     vec3 horizon = sky+(sampleDir<0 ? -1. : 1.)*airLight(abs(sampleDir))*KV_SKY;
@@ -100,11 +121,12 @@ void main() {
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
     ivec3 world = cell+viewOrigin.xyz;
     int layer = (world.x + 3*world.y + 5*world.z)&7;
+    float cellSky = probeSky(cell);
     for (int i=0;i<probePairs();i++) {
         vec3 d = probeDirection(layer,i);
         int shift = 8+layer*probePairs()+i;
-        vec3 a = gatherRay(cell,d,sky,direct,lightDir,shift);
-        vec3 b = gatherRay(cell,-d,sky,direct,lightDir,-shift);
+        vec3 a = gatherRay(cell,d,sky,direct,lightDir,shift,cellSky);
+        vec3 b = gatherRay(cell,-d,sky,direct,lightDir,-shift,cellSky);
         vec3 pos = max(vec3(0.),d);
         vec3 neg = max(vec3(0.),-d);
         plus += outerProduct(a,pos)+outerProduct(b,neg);
