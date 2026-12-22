@@ -1,112 +1,125 @@
 #include "/lib/core/dimensions.glsl"
+
 in vec2 uv;
+// Inputs:
+//   colortex3:   flat face normals & material_id
+//   colortex10:  previous frame's resolved HDR color (source of indirect bounce light)
+//   colortex19:  previous frame's temporally accumulated half-res SSGI (rgb = bounce, a = occlusion)
+//   colortex20:  previous frame's half-res SSGI metadata (x = distance, yz = oct normal, w = sample count)
+//   shadowRanks: blue-noise rank texture for low-discrepancy ray jitter
 uniform sampler2D colortex3, colortex10, colortex19, colortex20, shadowRanks;
 #ifdef KV_UPSCALE
 uniform sampler2D colortex18;
 #endif
-/* RENDERTARGETS: 12,20 */
-layout(location = 0) out vec4 ssgi;
-layout(location = 1) out vec4 ssgiMeta;
 
-float viewDepthAt(vec2 coord) {
-    float z = textureLod(depthtex1, sceneUV(coord), 0.0).r;
-    if (z >= 1.0 || z<0.56) return -1e5;
-    float ndcZ = z*2.0-1.0;
-    return (gbufferProjectionInverse[2].z*ndcZ+gbufferProjectionInverse[3].z)
-         / (gbufferProjectionInverse[2].w*ndcZ+gbufferProjectionInverse[3].w);
+// Half-resolution SSGI outputs:
+//   colortex12 (ssgi_out):      rgb = short-range color bounce, a = screen-space occlusion [0, 1]
+//   colortex20 (ssgi_meta_out): x = distance, yz = oct face normal, w = accumulated frame count
+/* RENDERTARGETS: 12,20 */
+layout(location = 0) out vec4 ssgi_out;
+layout(location = 1) out vec4 ssgi_meta_out;
+
+// Returns camera-space Z (negative in front of camera) from depthtex1, or -1e5 for sky/hand.
+float camera_z_at(vec2 screen_uv) {
+    float depth_val = textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
+    if (depth_val >= 1.0 || depth_val < 0.56) return -1e5;
+    float ndc_z = depth_val * 2.0 - 1.0;
+    return (gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
+         / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
 }
 
 void main() {
-    ssgi = vec4(0.0);
-    ssgiMeta = vec4(0.0);
+    ssgi_out = vec4(0.0);
+    ssgi_meta_out = vec4(0.0);
 #ifdef KV_SSGI
-    vec3 p;
-    if (!surfaceAt(uv, false, p)) return;
-    ivec2 fullSize = ivec2(renderSize());
-    ivec2 fullPx = clamp(ivec2(uv*vec2(fullSize)), ivec2(0), fullSize-1);
-    vec4 meta = texelFetch(colortex3, fullPx, 0);
-    int matId = unpackSurfaceId(meta);
-    if (matId == MAT_HAND) return;
-    bool foliage = isFoliage(matId);
+    vec3 pos_relative_to_camera;
+    if (!surfaceAt(uv, false, pos_relative_to_camera)) return;
 
-    float camDist = length(p);
-    float rangeFade = 1.0-smoothstep(28.0, 44.0, camDist);
-    if (rangeFade <= 0.0) return;
+    ivec2 full_res_size = ivec2(renderSize());
+    ivec2 full_px = clamp(ivec2(uv * vec2(full_res_size)), ivec2(0), full_res_size - 1);
+    vec4 face_meta = texelFetch(colortex3, full_px, 0);
+    int material_id = unpackSurfaceId(face_meta);
+    if (material_id == MAT_HAND) return;
+    bool is_plant = isFoliage(material_id);
 
-    // Trace in the geometric face hemisphere so normal/POM bumps do not break spatial filtering.
-    // Bias thin foliage hemispheres upward so crossed blades gather smooth omnidirectional bounce.
-    vec3 geoN = octDecode(meta.xy);
-    vec3 n = foliage ? safeUnit(mix(geoN, vec3(0.0, 1.0, 0.0), 0.65)) : geoN;
-    vec3 vPos = (gbufferModelView*vec4(p, 1.0)).xyz;
-    vec3 vN = safeUnit(mat3(gbufferModelView)*n);
+    float dist_to_camera = length(pos_relative_to_camera);
+    float range_fade = 1.0 - smoothstep(28.0, 44.0, dist_to_camera);
+    if (range_fade <= 0.0) return;
 
-    vec3 up = abs(vN.z)<0.95 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-    vec3 T = normalize(cross(up, vN));
-    vec3 B = cross(vN, T);
+    // Trace in the flat geometric face hemisphere so normal-map bumps don't break spatial filtering.
+    // Bias thin foliage upward so crossed grass blades gather smooth omnidirectional bounce.
+    vec3 flat_face_normal = octDecode(face_meta.xy);
+    vec3 trace_normal_world = is_plant ? safeUnit(mix(flat_face_normal, vec3(0.0, 1.0, 0.0), 0.65)) : flat_face_normal;
+    vec3 camera_space_pos = (gbufferModelView * vec4(pos_relative_to_camera, 1.0)).xyz;
+    vec3 trace_normal_cam = safeUnit(mat3(gbufferModelView) * trace_normal_world);
 
-    vec3 origin = vPos+vN*(0.028+0.004*camDist);
-    vec2 cj = currentJitter();
-    vec3 camDelta = cameraPosition-previousCameraPosition;
-    bool validHistory = frameCounter>1 && length(camDelta)<12.0;
+    // Build an orthonormal basis around trace_normal_cam for cosine-weighted hemisphere ray sampling.
+    vec3 ref_axis = abs(trace_normal_cam.z) < 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 basis_x = normalize(cross(ref_axis, trace_normal_cam));
+    vec3 basis_y = cross(trace_normal_cam, basis_x);
 
-    const int RAYS = 4;
-    const int STEPS = 8;
-    const float MAX_DIST = 2.4;
+    vec3 ray_origin = camera_space_pos + trace_normal_cam * (0.028 + 0.004 * dist_to_camera);
+    vec2 subpixel_jitter = currentJitter();
+    vec3 camera_move = cameraPosition - previousCameraPosition;
+    bool has_valid_history = frameCounter > 1 && length(camera_move) < 12.0;
 
-    // Blue-noise spatiotemporal offsets cancel cleanly under temporal + spatial filtering.
-    ivec2 px = ivec2(gl_FragCoord.xy);
-    vec2 rank = texelFetch(shadowRanks, px%textureSize(shadowRanks, 0), 0).rg;
-    vec2 bn = fract((rank*255.0+0.5)/256.0+float(frameCounter&63)*vec2(0.75487767, 0.56984029));
+    const int RAY_COUNT = 4;
+    const int STEP_COUNT = 8;
+    const float MAX_TRACE_DIST = 2.4;
 
-    vec3 bounce = vec3(0.0);
-    float occ = 0.0;
+    ivec2 half_px = ivec2(gl_FragCoord.xy);
+    vec2 blue_rank = texelFetch(shadowRanks, half_px % textureSize(shadowRanks, 0), 0).rg;
+    vec2 blue_noise = fract((blue_rank * 255.0 + 0.5) / 256.0 + float(frameCounter & 63) * vec2(0.75487767, 0.56984029));
 
-    for (int r = 0; r<RAYS; r++) {
-        float u1 = fract(bn.x+float(r)*0.25);
-        float u2 = fract(bn.y+float(r)*0.61803398);
-        float phi = u1*6.2831853;
-        float sinT = sqrt(u2);
-        float cosT = sqrt(max(0.0, 1.0-u2));
-        vec3 vDir = T*(cos(phi)*sinT)+B*(sin(phi)*sinT)+vN*cosT;
+    vec3 bounce_radiance = vec3(0.0);
+    float occlusion_sum = 0.0;
 
-        float stepNoise = fract(bn.x+bn.y+float(r)*0.381966);
-        for (int i = 0; i<STEPS; i++) {
-            float t = (float(i)+0.25+0.75*stepNoise)/float(STEPS);
-            float dist = mix(t, t*t, 0.55)*MAX_DIST;
-            vec3 sampleView = origin+vDir*dist;
-            if (sampleView.z >= -0.05) break;
+    for (int ray_idx = 0; ray_idx < RAY_COUNT; ray_idx++) {
+        float u1 = fract(blue_noise.x + float(ray_idx) * 0.25);
+        float u2 = fract(blue_noise.y + float(ray_idx) * 0.61803398);
+        float azimuth = u1 * 6.2831853;
+        float sin_theta = sqrt(u2);
+        float cos_theta = sqrt(max(0.0, 1.0 - u2));
+        vec3 ray_dir_cam = basis_x * (cos(azimuth) * sin_theta) + basis_y * (sin(azimuth) * sin_theta) + trace_normal_cam * cos_theta;
 
-            vec4 clip = gbufferProjection*vec4(sampleView, 1.0);
-            vec2 tc = clip.xy/max(clip.w, 1e-5)*0.5+0.5+cj;
-            if (any(lessThan(tc, vec2(0.0))) || any(greaterThan(tc, vec2(1.0)))) break;
+        float step_jitter = fract(blue_noise.x + blue_noise.y + float(ray_idx) * 0.381966);
+        for (int step_idx = 0; step_idx < STEP_COUNT; step_idx++) {
+            float frac = (float(step_idx) + 0.25 + 0.75 * step_jitter) / float(STEP_COUNT);
+            float march_dist = mix(frac, frac * frac, 0.55) * MAX_TRACE_DIST;
+            vec3 sample_cam_pos = ray_origin + ray_dir_cam * march_dist;
+            if (sample_cam_pos.z >= -0.05) break;
 
-            float hitZ = viewDepthAt(tc);
-            if (hitZ<-1e4) continue;
+            vec4 sample_clip = gbufferProjection * vec4(sample_cam_pos, 1.0);
+            vec2 sample_uv = sample_clip.xy / max(sample_clip.w, 1e-5) * 0.5 + 0.5 + subpixel_jitter;
+            if (any(lessThan(sample_uv, vec2(0.0))) || any(greaterThan(sample_uv, vec2(1.0)))) break;
 
-            float diff = hitZ-sampleView.z;
-            float thick = 0.12+0.14*dist+0.015*camDist;
-            if (diff>0.016 && diff<thick) {
-                float w = 1.0-smoothstep(0.55, 1.0, t);
-                occ += w;
-                if (validHistory) {
-                    vec3 hitView = sampleView*(hitZ/sampleView.z);
-                    vec3 hitWorld = (gbufferModelViewInverse*vec4(hitView, 1.0)).xyz;
-                    vec3 hitPrev = hitWorld+camDelta;
-                    vec4 oldClip = gbufferPreviousProjection*gbufferPreviousModelView*vec4(hitPrev, 1.0);
-                    vec2 oldUV = oldClip.xy/max(oldClip.w, 1e-4)*0.5+0.5;
-                    if (oldClip.w>0.0 && all(greaterThan(oldUV, vec2(0.0))) && all(lessThan(oldUV, vec2(1.0)))) {
-                        vec4 prev = textureLod(colortex10, oldUV, 0.0);
+            float surface_z = camera_z_at(sample_uv);
+            if (surface_z < -1e4) continue;
+
+            float depth_diff = surface_z - sample_cam_pos.z;
+            float hit_thickness = 0.12 + 0.14 * march_dist + 0.015 * dist_to_camera;
+            if (depth_diff > 0.016 && depth_diff < hit_thickness) {
+                float dist_weight = 1.0 - smoothstep(0.55, 1.0, frac);
+                occlusion_sum += dist_weight;
+                if (has_valid_history) {
+                    vec3 hit_cam_pos = sample_cam_pos * (surface_z / sample_cam_pos.z);
+                    vec3 hit_world_pos = (gbufferModelViewInverse * vec4(hit_cam_pos, 1.0)).xyz;
+                    vec3 hit_prev_pos = hit_world_pos + camera_move;
+                    vec4 prev_clip = gbufferPreviousProjection * gbufferPreviousModelView * vec4(hit_prev_pos, 1.0);
+                    vec2 prev_uv = prev_clip.xy / max(prev_clip.w, 1e-4) * 0.5 + 0.5;
+                    if (prev_clip.w > 0.0 && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)))) {
+                        vec4 prev_color = textureLod(colortex10, prev_uv, 0.0);
 #ifdef KV_UPSCALE
-                        float prevRange = textureLod(colortex18, oldUV, 0.0).r;
+                        float prev_range = textureLod(colortex18, prev_uv, 0.0).r;
 #else
-                        float prevRange = prev.w;
+                        float prev_range = prev_color.w;
 #endif
-                        float expectedRange = length(hitPrev);
-                        if (prevRange>0.0 && abs(prevRange-expectedRange)<max(0.25, 0.18*expectedRange)) {
-                            vec3 rad = max(prev.rgb, vec3(0.0));
-                            float lum = luminance(rad);
-                            if (lum>1.8) rad *= 1.8/lum;
-                            bounce += rad*w;
+                        float expected_range = length(hit_prev_pos);
+                        if (prev_range > 0.0 && abs(prev_range - expected_range) < max(0.25, 0.18 * expected_range)) {
+                            vec3 hit_radiance = max(prev_color.rgb, vec3(0.0));
+                            float hit_lum = luminance(hit_radiance);
+                            if (hit_lum > 1.8) hit_radiance *= 1.8 / hit_lum;
+                            bounce_radiance += hit_radiance * dist_weight;
                         }
                     }
                 }
@@ -115,57 +128,58 @@ void main() {
         }
     }
 
-    bounce /= float(RAYS);
-    occ /= float(RAYS);
-    vec4 cur = vec4(bounce*rangeFade, clamp(occ*rangeFade, 0.0, 1.0));
+    bounce_radiance /= float(RAY_COUNT);
+    occlusion_sum /= float(RAY_COUNT);
+    vec4 current_ssgi = vec4(bounce_radiance * range_fade, clamp(occlusion_sum * range_fade, 0.0, 1.0));
 
-    // Dedicated world-space temporal reprojection so SSGI accumulates cleanly while moving.
-    float newCount = 1.0;
-    vec4 resolved = cur;
-    if (validHistory) {
-        vec3 pPrev = p+camDelta;
-        vec4 prevClip = gbufferPreviousProjection*gbufferPreviousModelView*vec4(pPrev, 1.0);
-        vec2 prevUV = prevClip.xy/max(prevClip.w, 1e-4)*0.5+0.5;
-        if (prevClip.w>0.0 && all(greaterThan(prevUV, vec2(0.0))) && all(lessThan(prevUV, vec2(1.0)))) {
-            ivec2 hSize = textureSize(colortex19, 0);
-            vec2 fpx = prevUV*vec2(hSize)-0.5;
-            ivec2 base = ivec2(floor(fpx));
-            vec2 frac = fpx-vec2(base);
-            float expectedRange = length(pPrev);
-            float maxDiff = max(0.16, (foliage ? 0.16 : 0.07)*expectedRange);
-            float minDot = foliage ? 0.35 : 0.78;
+    // World-space temporal reprojection into the dedicated half-res SSGI history (colortex19/20)
+    // so moving the camera accumulates up to 16 frames without resetting to raw 4-ray noise.
+    float next_sample_count = 1.0;
+    vec4 resolved_ssgi = current_ssgi;
+    if (has_valid_history) {
+        vec3 prev_world_pos = pos_relative_to_camera + camera_move;
+        vec4 prev_clip = gbufferPreviousProjection * gbufferPreviousModelView * vec4(prev_world_pos, 1.0);
+        vec2 prev_uv = prev_clip.xy / max(prev_clip.w, 1e-4) * 0.5 + 0.5;
+        if (prev_clip.w > 0.0 && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)))) {
+            ivec2 hist_size = textureSize(colortex19, 0);
+            vec2 hist_texel_pos = prev_uv * vec2(hist_size) - 0.5;
+            ivec2 base_px = ivec2(floor(hist_texel_pos));
+            vec2 bilinear_frac = hist_texel_pos - vec2(base_px);
+            float expected_range = length(prev_world_pos);
+            float max_range_diff = max(0.16, (is_plant ? 0.16 : 0.07) * expected_range);
+            float min_normal_dot = is_plant ? 0.35 : 0.78;
 
-            vec4 histSum = vec4(0.0);
-            float countSum = 0.0;
-            float wSum = 0.0;
-            for (int iy = 0; iy <= 1; iy++) {
-                for (int ix = 0; ix <= 1; ix++) {
-                    ivec2 ip = base+ivec2(ix, iy);
-                    if (ip.x<0 || ip.y<0 || ip.x >= hSize.x || ip.y >= hSize.y) continue;
-                    vec4 pm = texelFetch(colortex20, ip, 0);
-                    if (pm.x <= 0.0 || pm.w <= 0.0) continue;
-                    float rd = abs(pm.x-expectedRange);
-                    if (rd >= maxDiff) continue;
-                    float nd = dot(octDecode(pm.yz), geoN);
-                    if (nd<minDot) continue;
-                    float bw = (ix == 0 ? 1.0-frac.x : frac.x)*(iy == 0 ? 1.0-frac.y : frac.y);
-                    float w = bw*(1.0-rd/maxDiff);
-                    histSum += texelFetch(colortex19, ip, 0)*w;
-                    countSum += pm.w*w;
-                    wSum += w;
+            vec4 hist_sum = vec4(0.0);
+            float count_sum = 0.0;
+            float weight_sum = 0.0;
+            for (int oy = 0; oy <= 1; oy++) {
+                for (int ox = 0; ox <= 1; ox++) {
+                    ivec2 tap_px = base_px + ivec2(ox, oy);
+                    if (tap_px.x < 0 || tap_px.y < 0 || tap_px.x >= hist_size.x || tap_px.y >= hist_size.y) continue;
+                    vec4 prev_meta = texelFetch(colortex20, tap_px, 0);
+                    if (prev_meta.x <= 0.0 || prev_meta.w <= 0.0) continue;
+                    float range_diff = abs(prev_meta.x - expected_range);
+                    if (range_diff >= max_range_diff) continue;
+                    if (dot(octDecode(prev_meta.yz), flat_face_normal) < min_normal_dot) continue;
+                    float bilinear_w = (ox == 0 ? 1.0 - bilinear_frac.x : bilinear_frac.x)
+                                     * (oy == 0 ? 1.0 - bilinear_frac.y : bilinear_frac.y);
+                    float tap_weight = bilinear_w * (1.0 - range_diff / max_range_diff);
+                    hist_sum += texelFetch(colortex19, tap_px, 0) * tap_weight;
+                    count_sum += prev_meta.w * tap_weight;
+                    weight_sum += tap_weight;
                 }
             }
-            if (wSum>0.01) {
-                vec4 hist = histSum/wSum;
-                float prevCount = min(countSum/wSum, 16.0);
-                float alpha = max(1.0/(prevCount+1.0), 0.075);
-                resolved = mix(hist, cur, alpha);
-                newCount = min(prevCount+1.0, 16.0);
+            if (weight_sum > 0.01) {
+                vec4 hist_ssgi = hist_sum / weight_sum;
+                float prev_count = min(count_sum / weight_sum, 16.0);
+                float blend_alpha = max(1.0 / (prev_count + 1.0), 0.075);
+                resolved_ssgi = mix(hist_ssgi, current_ssgi, blend_alpha);
+                next_sample_count = min(prev_count + 1.0, 16.0);
             }
         }
     }
 
-    ssgi = resolved;
-    ssgiMeta = vec4(camDist, meta.xy, newCount);
+    ssgi_out = resolved_ssgi;
+    ssgi_meta_out = vec4(dist_to_camera, face_meta.xy, next_sample_count);
 #endif
 }

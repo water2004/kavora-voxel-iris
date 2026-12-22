@@ -2,44 +2,47 @@
 #define KV_SCREEN_TRACE
 #include "/lib/core/view.glsl"
 
-// Short-range screen-space contact shadow along a local light ray using depthtex1.
-// Catches sub-voxel geometry (grass blades, flowers, fences, modded shapes)
+// Short-range screen-space contact shadow ray march along a local light ray using depthtex1.
+// Catches fine sub-voxel geometry (grass blades, flowers, fences, modded shapes)
 // uniformly for all local lights without per-block special cases.
-float screenContactShadow(vec3 worldP, vec3 n, vec3 dir, float maxDist) {
+float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 dir_to_light, float max_trace_dist) {
 #ifdef KV_CONTACT_SHADOW
 #ifdef KV_DIMENSIONS
-    float camDist = length(worldP);
-    float fade = 1.0-smoothstep(18.0, 28.0, camDist);
-    if (fade <= 0.0 || maxDist <= 0.06) return 1.0;
+    float dist_to_camera = length(pos_relative_to_camera);
+    float range_fade = 1.0 - smoothstep(18.0, 28.0, dist_to_camera);
+    if (range_fade <= 0.0 || max_trace_dist <= 0.06) return 1.0;
 
-    vec3 vPos = (gbufferModelView*vec4(worldP, 1.0)).xyz;
-    vec3 vDir = mat3(gbufferModelView)*dir;
-    vec3 vNorm = mat3(gbufferModelView)*n;
-    vec3 origin = vPos+vNorm*(0.004+0.001*camDist);
+    vec3 camera_space_pos = (gbufferModelView * vec4(pos_relative_to_camera, 1.0)).xyz;
+    vec3 ray_dir_cam = mat3(gbufferModelView) * dir_to_light;
+    vec3 normal_cam = mat3(gbufferModelView) * face_normal;
+    vec3 ray_origin = camera_space_pos + normal_cam * (0.004 + 0.001 * dist_to_camera);
 
-    const int STEPS = 10;
-    float j = hash12(gl_FragCoord.xy+float(frameCounter&63)*vec2(17.13, 31.71));
-    vec2 cj = currentJitter();
-    float pz = gbufferProjectionInverse[2].z, p3z = gbufferProjectionInverse[3].z;
-    float pw = gbufferProjectionInverse[2].w, p3w = gbufferProjectionInverse[3].w;
+    const int STEP_COUNT = 10;
+    float step_jitter = hash12(gl_FragCoord.xy + float(frameCounter & 63) * vec2(17.13, 31.71));
+    vec2 subpixel_jitter = currentJitter();
+    float inv_proj_zz = gbufferProjectionInverse[2].z, inv_proj_wz = gbufferProjectionInverse[3].z;
+    float inv_proj_zw = gbufferProjectionInverse[2].w, inv_proj_ww = gbufferProjectionInverse[3].w;
 
-    for (int i = 0; i<STEPS; i++) {
-        float t = (float(i)+0.25+0.75*j)/float(STEPS);
-        float dist = mix(t, t*t, 0.45)*maxDist;
-        vec3 sampleView = origin+vDir*dist;
-        if (sampleView.z >= -0.05) break;
-        vec4 clip = gbufferProjection*vec4(sampleView, 1.0);
-        vec2 tc = clip.xy/max(clip.w, 1e-5)*0.5+0.5+cj;
-        if (any(lessThan(tc, vec2(0.0))) || any(greaterThan(tc, vec2(1.0)))) break;
-        float z = textureLod(depthtex1, sceneUV(tc), 0.0).r;
-        if (z >= 1.0 || z<0.56) continue;
-        float ndcZ = z*2.0-1.0;
-        float hitZ = (pz*ndcZ+p3z)/(pw*ndcZ+p3w);
-        float diff = hitZ-sampleView.z;
-        float thickness = 0.09+0.06*dist+0.01*camDist;
-        if (diff>0.006 && diff<thickness) {
-            float edge = 1.0-smoothstep(0.7, 1.0, t);
-            return 1.0-fade*edge;
+    for (int step_idx = 0; step_idx < STEP_COUNT; step_idx++) {
+        float frac = (float(step_idx) + 0.25 + 0.75 * step_jitter) / float(STEP_COUNT);
+        float march_dist = mix(frac, frac * frac, 0.45) * max_trace_dist;
+        vec3 sample_cam_pos = ray_origin + ray_dir_cam * march_dist;
+        if (sample_cam_pos.z >= -0.05) break;
+
+        vec4 sample_clip = gbufferProjection * vec4(sample_cam_pos, 1.0);
+        vec2 sample_uv = sample_clip.xy / max(sample_clip.w, 1e-5) * 0.5 + 0.5 + subpixel_jitter;
+        if (any(lessThan(sample_uv, vec2(0.0))) || any(greaterThan(sample_uv, vec2(1.0)))) break;
+
+        float depth_val = textureLod(depthtex1, sceneUV(sample_uv), 0.0).r;
+        if (depth_val >= 1.0 || depth_val < 0.56) continue;
+
+        float ndc_z = depth_val * 2.0 - 1.0;
+        float surface_z = (inv_proj_zz * ndc_z + inv_proj_wz) / (inv_proj_zw * ndc_z + inv_proj_ww);
+        float depth_diff = surface_z - sample_cam_pos.z;
+        float hit_thickness = 0.09 + 0.06 * march_dist + 0.01 * dist_to_camera;
+        if (depth_diff > 0.006 && depth_diff < hit_thickness) {
+            float edge_fade = 1.0 - smoothstep(0.7, 1.0, frac);
+            return 1.0 - range_fade * edge_fade;
         }
     }
 #endif
