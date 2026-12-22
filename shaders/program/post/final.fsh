@@ -109,8 +109,8 @@ void main() {
 #ifdef KV_OVERWORLD
     // Composite procedural raindrops/snowflakes recorded in weatherPixels SSBO.
     if (rainStrength > 0.0) {
-        ivec2 pixel_coord = ivec2(gl_FragCoord.xy);
-        vec4 rain_drop = unpackUnorm4x8(weatherPixels[pixel_coord.y * int(viewWidth) + pixel_coord.x]);
+        ivec2 pixel_xy = ivec2(gl_FragCoord.xy);
+        vec4 rain_drop = unpackUnorm4x8(weatherPixels[pixel_xy.y * int(viewWidth) + pixel_xy.x]);
         hdr_color = mix(hdr_color, 4.0 * rain_drop.rgb * rain_drop.rgb, rain_drop.a);
     }
 #endif

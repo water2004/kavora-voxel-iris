@@ -21,11 +21,11 @@ struct InterfaceLayer {
 // Reads the transparent surface layer (water, glass, ice) at a logical screen UV without interpolation.
 InterfaceLayer interfaceAt(vec2 screen_uv) {
     ivec2 render_dim = ivec2(renderSize());
-    ivec2 pixel_coord = clamp(ivec2(screen_uv * vec2(render_dim)), ivec2(0), render_dim - 1);
-    vec4 raw_data = texelFetch(colortex5, pixel_coord, 0);
+    ivec2 pixel_xy = clamp(ivec2(screen_uv * vec2(render_dim)), ivec2(0), render_dim - 1);
+    vec4 raw_data = texelFetch(colortex5, pixel_xy, 0);
     uint packed_code = uint(round(raw_data.z * 65535.0));
     // Distant Voxy water can be occluded by closer vanilla solids without clearing colortex5.
-    if ((packed_code & DISTANT_INTERFACE) != 0u && texelFetch(depthtex0, pixel_coord, 0).r < 1.0) {
+    if ((packed_code & DISTANT_INTERFACE) != 0u && texelFetch(depthtex0, pixel_xy, 0).r < 1.0) {
         return InterfaceLayer(vec2(0.0), 0, 0.0);
     }
     return InterfaceLayer(raw_data.xy, int(packed_code & 255u), raw_data.w);

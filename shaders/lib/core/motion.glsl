@@ -16,14 +16,14 @@ struct Reprojection {
     bool liquid;
 };
 
-Reprojection reprojectPixel(ivec2 pixel_coord, vec2 screen_uv, float surface_tag) {
+Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
     vec3 current_pos;
     bool is_sky = !surfaceAt(screen_uv, true, current_pos) || surface_tag < 0.0;
     bool is_actor = surface_tag == 0.5;
     bool is_liquid = surface_tag > 1.5 && surface_tag < 4.0;
 
     vec3 ray_dir = worldRay(screen_uv);
-    vec4 face_meta = texelFetch(colortex3, pixel_coord, 0);
+    vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
     float parallax_depth = !is_sky && !is_actor && !is_liquid && surface_tag != 4.0
         ? unpackPomDist(face_meta)
         : 0.0;

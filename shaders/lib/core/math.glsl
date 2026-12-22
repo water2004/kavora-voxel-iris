@@ -15,8 +15,8 @@ float luminance(vec3 linear_rgb) { return dot(linear_rgb, vec3(0.2126, 0.7152, 0
 float peak(vec3 rgb) { return max(rgb.x, max(rgb.y, rgb.z)); }
 
 // Fast deterministic 2D -> [0, 1) hash for procedural noise and jitter.
-float hash12(vec2 coord) {
-    vec3 state = fract(coord.xyx * vec3(0.1031, 0.103, 0.0973));
+float hash12(vec2 uv) {
+    vec3 state = fract(uv.xyx * vec3(0.1031, 0.103, 0.0973));
     state += dot(state, state.yzx + 33.33);
     return fract((state.x + state.y) * state.z);
 }

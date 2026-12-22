@@ -27,11 +27,11 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colorte
 layout(location = 0) out vec4 composed_hdr_out;
 
 void main() {
-    ivec2 pixel_coord = ivec2(gl_FragCoord.xy);
+    ivec2 pixel_xy = ivec2(gl_FragCoord.xy);
     vec4 lit_opaque = textureLod(colortex6, sceneUV(uv), 0.0);
     vec3 hdr_color = lit_opaque.rgb;
 #if KV_DEBUG == 0
-    hdr_color = texelFetch(colortex0, pixel_coord, 0).rgb;
+    hdr_color = texelFetch(colortex0, pixel_xy, 0).rgb;
 #endif
 
     vec3 ray_dir = worldRay(uv);
@@ -39,7 +39,7 @@ void main() {
     bool has_front_surface = surfaceAt(uv, true, front_pos);
     bool has_back_opaque = surfaceAt(uv, false, back_opaque_pos);
     InterfaceLayer transparent_layer = interfaceAt(uv);
-    vec4 face_meta = texelFetch(colortex3, pixel_coord, 0);
+    vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
 
     float dist_to_front = has_front_surface ? length(front_pos) : 0.0;
     float motion_tag = has_front_surface ? 1.0 : -1.0;
@@ -66,7 +66,7 @@ void main() {
 
     // Shade water refraction/reflection or glass/ice pane optics; otherwise add glossy reflections on smooth solids.
     if (has_transparent) {
-        vec4 transparent_color = texelFetch(colortex4, pixel_coord, 0);
+        vec4 transparent_color = texelFetch(colortex4, pixel_xy, 0);
         if (is_water) hdr_color = lit_opaque.rgb;
         vec3 transparent_normal = octDecode(transparent_layer.normal);
         float medium_thickness = has_back_opaque && dot(back_opaque_pos - front_pos, ray_dir) > 0.0

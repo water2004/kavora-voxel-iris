@@ -8,11 +8,11 @@ const ivec3 workGroups=ivec3(32,12,1);
 layout(rgba16f) uniform writeonly image2D transOut;
 
 void main() {
-    ivec2 pixel_coord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 pixel_xy = ivec2(gl_GlobalInvocationID.xy);
     ivec2 lut_size = imageSize(transOut);
-    if (any(greaterThanEqual(pixel_coord, lut_size))) return;
+    if (any(greaterThanEqual(pixel_xy, lut_size))) return;
 
-    vec2 lut_uv = vec2(pixel_coord) / vec2(lut_size - 1);
+    vec2 lut_uv = vec2(pixel_xy) / vec2(lut_size - 1);
     float altitude_km = TOP * lut_uv.y * lut_uv.y;
     float max_horizon_km = sqrt(altitude_km * (2.0 * PLANET + altitude_km)) + sqrt(TOP * (2.0 * PLANET + TOP));
     float ray_length_km = mix(TOP - altitude_km, max_horizon_km, lut_uv.x);
@@ -34,5 +34,5 @@ void main() {
         seg_start = seg_end;
     }
 
-    imageStore(transOut, pixel_coord, vec4(exp(-airExtinction(optical_column, 0.0)), optical_column.y));
+    imageStore(transOut, pixel_xy, vec4(exp(-airExtinction(optical_column, 0.0)), optical_column.y));
 }

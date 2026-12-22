@@ -55,8 +55,8 @@ ivec3 cellOrigin() { return ((cameraPositionInt + 4) & ~7) - extent / 2; }
 vec3 eyePoint() { return vec3(cameraPositionInt - cellOrigin()) + cameraPositionFract; }
 // Converts a camera-relative world position into voxel-grid coordinates.
 vec3 cellSpace(vec3 pos_relative_to_camera) { return pos_relative_to_camera + eyePoint(); }
-// True when integer coordinate cell_coord lies inside [0, grid_size).
-bool resident(ivec3 cell_coord, ivec3 grid_size) { return all(lessThan(uvec3(cell_coord), uvec3(grid_size))); }
+// True when integer voxel position voxel_pos lies inside [0, grid_size).
+bool resident(ivec3 voxel_pos, ivec3 grid_size) { return all(lessThan(uvec3(voxel_pos), uvec3(grid_size))); }
 
 // Packs one voxel's material, glow level, and 6-bit RGB color into a 32-bit uint for atomicMax capture:
 //   bits 28..31: glow level (0..15, highest priority so lights beat non-glowing overlays)
