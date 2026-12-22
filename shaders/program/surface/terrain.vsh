@@ -27,9 +27,8 @@ in vec2 mc_midTexCoord;
 in vec4 at_tangent;
 
 void main() {
-    mat3 normal_to_world_axes;
-    vec4 camera_space_pos = init_surface_vertex(vaPosition + chunkOffset, normal_to_world_axes);
-    texture_right_dir_and_flip = vec4(safeUnit(normal_to_world_axes * at_tangent.xyz), at_tangent.w);
+    init_surface_vertex(vaPosition + chunkOffset);
+    set_texture_right_dir(at_tangent);
 
     material_id = max(1, int(mc_Entity.x + 0.5));
     float light_level = opticalLevel(material_id, at_midBlock.w);
@@ -50,8 +49,7 @@ void main() {
 
     if (isFoliage(material_id)) {
         pos_relative_to_camera.xz += windOffset(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
-        camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
+        vec4 camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
+        gl_Position = sceneClip(projectionMatrix * camera_space_pos);
     }
-
-    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
 }

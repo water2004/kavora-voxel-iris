@@ -8,10 +8,8 @@ uniform int currentRenderedItemId;
 in vec4 at_tangent;
 
 void main() {
-    mat3 normal_to_world_axes;
-    vec4 camera_space_pos = init_surface_vertex(vaPosition, normal_to_world_axes);
-    texture_right_dir_and_flip = vec4(safeUnit(normal_to_world_axes * at_tangent.xyz), at_tangent.w);
+    init_surface_vertex(vaPosition);
+    set_texture_right_dir(at_tangent);
     material_id = 16;
     if (currentRenderedItemId == 80) glow_strength = 1.0;
-    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
 }
