@@ -6,7 +6,7 @@ layout(rgba16f) uniform image2D colorimg7;
 uniform sampler2D colortex7;
 #endif
 const int fogSteps = 48;
-ivec2 fogCells() { return max(ivec2(1),ivec2(viewWidth,viewHeight)/KV_FOG_PIXEL); }
+ivec2 fogCells() { return max(ivec2(1),ivec2(renderSize())/KV_FOG_PIXEL); }
 ivec2 fogTile(int i) { return ivec2(i&7,i>>3); }
 
 float fogOctaves() {

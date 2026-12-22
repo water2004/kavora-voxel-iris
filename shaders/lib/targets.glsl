@@ -17,6 +17,20 @@ const int colortex13Format = RG16F;  // cloud mean range and receiver distance
 const int colortex14Format = RGBA16F;
 const int colortex15Format = RG16F;
 */
+#ifdef KV_SR
+/* Composite 4 exports current-to-previous UV and device depth to SR.
+const int colortex16Format = RG16F;
+const int colortex17Format = R32F;
+*/
+const bool colortex16Clear = false;
+const bool colortex17Clear = false;
+#endif
+#if defined(KV_UPSCALE) && defined(KV_SSGI)
+/* The SDK owns resolved RGB. Its output alpha carries no scene history.
+const int colortex18Format = R16F;
+*/
+const bool colortex18Clear = false;
+#endif
 const bool colortex14Clear = false;
 const bool colortex15Clear = false;
 const bool colortex13Clear = false;

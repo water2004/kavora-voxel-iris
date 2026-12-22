@@ -34,7 +34,7 @@ vec3 reflectedFraction(vec4 integral,vec3 f0) {
 // Keep the VNDF integral as the energy budget and redistribute within it.
 vec3 sharpFraction(vec4 integral,vec3 f0,float dist,float roughness) {
     vec3 k = f0*integral.z+integral.w;
-    float footprint = 2.*dist*length(gbufferProjectionInverse[1].xyz)/viewHeight;
+    float footprint = 2.*dist*length(gbufferProjectionInverse[1].xyz)/renderSize().y;
     float weight = smoothstep(.005,.023,max(k.r,max(k.g,k.b)))*(1.-smoothstep(.05,.125,footprint));
     float shoulder=1.-smoothstep(.31,.56,roughness);
     vec3 energy=reflectedFraction(integral,f0);

@@ -92,7 +92,7 @@ vec3 incidentLight(vec3 p,vec3 n,int id,float open,float relief,float scatter,
                 path=mix(path,traced,trust);
             }
         }
-        float footprint=2.*length(gbufferProjectionInverse[1].xyz)*length(p)/viewHeight;
+        float footprint=2.*length(gbufferProjectionInverse[1].xyz)*length(p)/renderSize().y;
         tr*=mix(1.,causticGain(q,air,bent,path),1.-smoothstep(.08,.35,footprint));
         cosine=dot(n,bent);
     } else if(open>0. && (cosine>0. || leaves)) {

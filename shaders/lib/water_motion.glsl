@@ -39,7 +39,7 @@ vec2 opticalOffset(vec3 p, float code, out float confidence) {
     float d = length(p);
     vec3 v = p/d;
     vec2 x = cameraPosition.xz+p.xz;
-    float footprint = length(gbufferProjectionInverse[1].xyz)*2.*d/viewHeight/max(.012,abs(v.y));
+    float footprint = length(gbufferProjectionInverse[1].xyz)*2.*d/renderSize().y/max(.012,abs(v.y));
     mat3 wave = (KV_SWELL*wavePatch(swellTex,x,64.,9.,footprint)
                +KV_CHOP*wavePatch(chopTex,x,16.,2.2,footprint))*waveStrength(x);
     wave += rainPatch(eye+p,footprint,true);
@@ -67,7 +67,7 @@ vec2 opticalOffset(vec3 p, float code, out float confidence) {
     vec2 stepXZ = vec2(b.y*m-b.x*r,b.x*m-b.y*h)/max(.0001,h*r-m*m);
     float lengthXZ = length(stepXZ);
     vec3 residual = rhs+a[0]*stepXZ.x+a[1]*stepXZ.y;
-    float error = length(residual)*viewHeight/d;
+    float error = length(residual)*renderSize().y/d;
     confidence = 1.-.8*smoothstep(.4,3.,error+lengthXZ*6.);
     return stepXZ*min(1.,.24/max(.0001,lengthXZ));
 }

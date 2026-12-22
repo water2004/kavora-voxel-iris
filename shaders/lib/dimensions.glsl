@@ -15,7 +15,7 @@ struct InterfaceLayer {
 };
 InterfaceLayer interfaceAt(vec2 coord){
     // Never interpolate material IDs, including on the reduced cloud lattice.
-    ivec2 size=textureSize(colortex5,0);
+    ivec2 size=ivec2(renderSize());
     ivec2 p=clamp(ivec2(coord*vec2(size)),ivec2(0),size-1);
     vec4 raw=texelFetch(colortex5,p,0);
     uint code=uint(round(raw.z*65535.));
@@ -26,7 +26,7 @@ InterfaceLayer interfaceAt(vec2 coord){
     return InterfaceLayer(raw.xy,int(code&255u),raw.w);
 }
 bool surfaceAt(vec2 coord, bool front, out vec3 point){
-    float z=front?textureLod(depthtex0,coord,0.).r:textureLod(depthtex1,coord,0.).r;
+    float z=front?textureLod(depthtex0,sceneUV(coord),0.).r:textureLod(depthtex1,sceneUV(coord),0.).r;
     if(z<1.){
         point=playerPoint(coord,z);
         return true;

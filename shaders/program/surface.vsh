@@ -61,6 +61,5 @@ void main(){
 #elif defined(KV_HAND)
     material=32;
 #endif
-    gl_Position=gl_ProjectionMatrix*view;
-    gl_Position.xy+=2.*currentJitter()*gl_Position.w;
+    gl_Position=sceneClip(gl_ProjectionMatrix*view);
 }

@@ -13,7 +13,7 @@ layout(location=0) out vec4 lit;
 vec4 sampleSSGI(vec2 coord,float dist,vec3 geoN,bool foliage) {
     if(dist>45.) return vec4(0.);
     vec2 halfSize=vec2(textureSize(colortex12,0));
-    ivec2 fullSize=textureSize(colortex3,0);
+    ivec2 fullSize=ivec2(renderSize());
     vec2 pos=coord*halfSize-.5;
     vec2 base=(floor(pos)+.5)/halfSize;
     vec2 stepUv=1./halfSize;
@@ -24,7 +24,7 @@ vec4 sampleSSGI(vec2 coord,float dist,vec3 geoN,bool foliage) {
     float wSum=0.;
     for(int y=0;y<=1;y++) for(int x=0;x<=1;x++){
         vec2 tc=clamp(base+vec2(float(x),float(y))*stepUv,stepUv*.5,1.-stepUv*.5);
-        float z=textureLod(depthtex1,tc,0.).r;
+        float z=textureLod(depthtex1,sceneUV(tc),0.).r;
         if(z>=1.) continue;
         float ndcZ=z*2.-1.;
         float d=-(pz*ndcZ+p3z)/(pw*ndcZ+p3w);
@@ -47,13 +47,13 @@ void main() {
         reflected=vec4(0.);
         return;
     }
-    vec4 base=textureLod(colortex0,uv,0.);
-    vec4 info=textureLod(colortex1,uv,0.);
+    vec4 base=textureLod(colortex0,sceneUV(uv),0.);
+    vec4 info=textureLod(colortex1,sceneUV(uv),0.);
     vec4 meta=texelFetch(colortex3,ivec2(gl_FragCoord.xy),0);
     vec3 n=octDecode(meta.xy),v=normalize(-p);
     vec3 ns=octDecode(info.xy);
     int id=int(round(meta.z*65535.))>>8;
-    vec4 s=textureLod(colortex2,uv,0.);
+    vec4 s=textureLod(colortex2,sceneUV(uv),0.);
     int source=int(round(meta.w*65535.));
     float level=float(source&15)/15.;
     float opening=info.w;
@@ -93,7 +93,7 @@ void main() {
 #elif KV_DEBUG == 7
     c=vec3(.03,.12,.35);
 #ifdef VOXY
-    if(textureLod(depthtex1,uv,0.).r>=1.) c=vec3(.03,.87,.25);
+    if(textureLod(depthtex1,sceneUV(uv),0.).r>=1.) c=vec3(.03,.87,.25);
 #endif
 #endif
     lit=vec4(c,result.roughness);

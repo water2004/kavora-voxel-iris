@@ -20,7 +20,8 @@ vec4 weatherNoise(ivec2 xz,uint i) {
 
 void cover(ivec2 p,float z,uint rgb,float alpha) {
     if (alpha<.002 || any(greaterThanEqual(uvec2(p),uvec2(screen)))) return;
-    if (texelFetch(depthtex0,p,0).r<=z*.5+.5) return;
+    ivec2 scenePixel=ivec2((vec2(p)+.5)*sceneScale());
+    if (texelFetch(depthtex0,scenePixel,0).r<=z*.5+.5) return;
     atomicMax(weatherPixels[p.y*screen.x+p.x],rgb | (uint(round(saturate(alpha)*255.))<<24u));
 }
 

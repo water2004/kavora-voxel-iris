@@ -1,11 +1,14 @@
 #include "/lib/dimensions.glsl"
 in vec2 uv;
 uniform sampler2D colortex3,colortex10,shadowRanks;
+#ifdef KV_UPSCALE
+uniform sampler2D colortex18;
+#endif
 /* RENDERTARGETS: 12 */
 layout(location=0) out vec4 ssgi;
 
 float viewDepthAt(vec2 coord) {
-    float z=textureLod(depthtex1,coord,0.).r;
+    float z=textureLod(depthtex1,sceneUV(coord),0.).r;
     if(z>=1. || z<.56) return -1e5;
     float ndcZ=z*2.-1.;
     return (gbufferProjectionInverse[2].z*ndcZ+gbufferProjectionInverse[3].z)
@@ -17,7 +20,7 @@ void main() {
 #ifdef KV_SSGI
     vec3 p;
     if(!surfaceAt(uv,false,p)) return;
-    ivec2 fullSize=textureSize(colortex3,0);
+    ivec2 fullSize=ivec2(renderSize());
     ivec2 fullPx=clamp(ivec2(uv*vec2(fullSize)),ivec2(0),fullSize-1);
     vec4 meta=texelFetch(colortex3,fullPx,0);
     int id=int(round(meta.z*65535.))>>8;
@@ -91,7 +94,11 @@ void main() {
                     vec2 oldUV=oldClip.xy/max(oldClip.w,1e-4)*.5+.5;
                     if(oldClip.w>0. && all(greaterThan(oldUV,vec2(0.))) && all(lessThan(oldUV,vec2(1.)))){
                         vec4 prev=textureLod(colortex10,oldUV,0.);
+#ifdef KV_UPSCALE
+                        float prevRange=textureLod(colortex18,oldUV,0.).r;
+#else
                         float prevRange=prev.w;
+#endif
                         float expectedRange=length(hitPrev);
                         if(prevRange>0. && abs(prevRange-expectedRange)<max(.25,.18*expectedRange)){
                             vec3 rad=max(prev.rgb,vec3(0.));

@@ -9,7 +9,7 @@ layout(location=0) out vec4 filtered;
 #endif
 
 float linearZ(vec2 coord) {
-    float z=textureLod(depthtex1,coord,0.).r;
+    float z=textureLod(depthtex1,sceneUV(coord),0.).r;
     if(z>=1.) return 1e5;
     float ndcZ=z*2.-1.;
     return -(gbufferProjectionInverse[2].z*ndcZ+gbufferProjectionInverse[3].z)
@@ -27,7 +27,7 @@ void main() {
         filtered=center;
         return;
     }
-    ivec2 fullSize=textureSize(colortex3,0);
+    ivec2 fullSize=ivec2(renderSize());
     ivec2 centerPx=clamp(ivec2(uv*vec2(fullSize)),ivec2(0),fullSize-1);
     vec4 centerMeta=texelFetch(colortex3,centerPx,0);
     int id0=int(round(centerMeta.z*65535.))>>8;

@@ -45,6 +45,11 @@ void main(){
     // Iris encodes the sign relative to T cross N, with V increasing down the sprite.
     mat3 tbn=mat3(t,safeUnit(cross(t,n))*sign(tangent.w),n);
     vec2 dx=dFdx(tex),dy=dFdy(tex);
+#ifdef KV_UPSCALE
+    // Keep the source texture footprint tied to the resolved pixel grid.
+    dx*=sceneScale().x;
+    dy*=sceneScale().y;
+#endif
     vec3 side;
     float visibility,pomDist;
     vec2 st=relief(tex,tbn,dx,dy,side,visibility,pomDist);

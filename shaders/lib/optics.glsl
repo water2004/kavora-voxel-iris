@@ -40,7 +40,7 @@ vec4 registeredBed(vec3 at){
     for(int i=0;i<4;i++){
         ivec2 delta=ivec2(i&1,i>>1);
         ivec2 tap=base+delta;
-        if(any(greaterThanEqual(uvec2(tap),uvec2(viewWidth,viewHeight)))) continue;
+        if(any(greaterThanEqual(uvec2(tap),uvec2(renderSize())))) continue;
         vec3 surface;
         if(!surfaceAt((vec2(tap)+.5)*pixelSize(),false,surface)) continue;
         vec2 w=mix(1.-f,f,vec2(delta));
@@ -72,9 +72,9 @@ float screenRay(vec3 p,vec3 d,float reach,bool through,out vec2 tc,out float dis
     vec4 a=gbufferProjection*(gbufferModelView*vec4(p,1.));
     vec4 b=gbufferProjection*(gbufferModelView*vec4(d,0.));
     vec3 bias=vec3(.5+currentJitter(),.5);
-    vec2 size=vec2(viewWidth,viewHeight);
+    vec2 size=renderSize();
     float t=.045;
-    float stride=max(.078,length(p)*1.9/viewHeight);
+    float stride=max(.078,length(p)*1.9/renderSize().y);
     for(int i=0;i<KV_SSR_STEPS;i++){
         float prev=t;
         t=min(t+stride,reach);
@@ -134,7 +134,7 @@ vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,float sigma,vec3 continu
     float trust=screenRay(p,d,through?40.:96.,through,tc,r);
     vec3 screenHit=vec3(0.);
     if(trust>0.){
-        screenHit=textureLod(colortex6,tc,0.).rgb;
+        screenHit=textureLod(colortex6,sceneUV(tc),0.).rgb;
         if(through) screenHit=waterPath(screenHit,r,medium);
         if(trust>.998){ travel=r; return screenHit; }
     }
@@ -197,14 +197,14 @@ vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,
     return mix(wet,air,airWeight);
 }
 vec3 gloss(vec3 hdr,vec3 p,vec3 d,vec4 face){
-    vec4 surface=textureLod(colortex1,uv,0.);
+    vec4 surface=textureLod(colortex1,sceneUV(uv),0.);
     vec3 n=octDecode(face.xy);
     vec3 ns=visibleNormal(n,octDecode(surface.xy),-d);
     vec4 response=texelFetch(colortex2,ivec2(gl_FragCoord.xy),0);
     if(peak(response.rgb)<=0.) return hdr;
     float wet=response.a;
     if(wet>.001 && n.y>.9){
-        vec2 slope=rainPatch(eye+p,2.*length(p)/viewHeight,false)[2].xz;
+        vec2 slope=rainPatch(eye+p,2.*length(p)/renderSize().y,false)[2].xz;
         ns=normalize(mix(ns,n,.7*wet)-vec3(slope.x,0.,slope.y)*wet);
     }
     vec3 reflected=reflect(d,ns);

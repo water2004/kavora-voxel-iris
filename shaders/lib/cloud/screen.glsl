@@ -1,6 +1,6 @@
 #include "/lib/dimensions.glsl"
 #include "/lib/cloud/state.glsl"
-#ifdef KV_TAA
+#ifdef KV_TEMPORAL_SAMPLING
 const float temporalEnabled=1.;
 #else
 const float temporalEnabled=0.;

@@ -144,7 +144,7 @@ IceBank iceSection(vec3 d, float k, vec2 span, bool upper, vec2 salt, IceLight s
     float h = band.z;
     float height = deck.x + deck.y * h;
     float along = (span.y - span.x) * length(d.xz);
-    float pitch = 1.4 * at / (max(1., viewHeight) * viewMagnification());
+    float pitch = 1.4 * at / (max(1., renderSize().y) * viewMagnification());
     float area = max(pitch * inversesqrt(max(.085, abs(d.y + 2. * k * at))),
                      along * mix(.023, .083, smoothstep(1350., 9700., along)));
     float lod = log2(max(1., area / 16.));

@@ -15,7 +15,7 @@ vec3 skyDiscs(vec3 d,vec3 sun){
     vec3 t=normalize(cross(sun,abs(sun.z)<.98?vec3(0,0,1):vec3(1,0,0)));
     vec2 q=vec2(dot(t,d),dot(cross(sun,t),d));
     float mask=1.-smoothstep(.025,.028,max(abs(q.x),abs(q.y)));
-    float pixel=2.*length(gbufferProjectionInverse[1].xyz)/viewHeight;
+    float pixel=2.*length(gbufferProjectionInverse[1].xyz)/renderSize().y;
     vec3 moon=airLight(1)/vec3(.157,.244,.322)*(1.-rainStrength);
     float limit=tangentMu(airHeight());
     return (c>0.?solarDisc()*mask:moon*lunarDisc(q/.033,moonPhase,pixel/.033))*smoothstep(limit-.004,limit+.004,d.y);
@@ -29,13 +29,13 @@ vec3 skyRadiance(vec3 d) {
     float amount=stellarVisibility(d);
     if(amount>0.) {
         vec3 g=galacticDirection(d);
-        float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/viewHeight;
+        float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/renderSize().y;
         c+=(milkyWay(g,pixelAngle)+KV_STARS*foregroundStars(g,pixelAngle))*amount;
     }
     c+=auroraRadiance(d);
     return c;
 #elif defined(KV_END)
-    float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/viewHeight;
+    float pixelAngle=2.*length(gbufferProjectionInverse[1].xyz)/renderSize().y;
     vec3 centre,north;
     planetFrame(centre,north);
     bool limb=abs(dot(d,centre)-sqrt(1.-RADIUS*RADIUS))<.005;

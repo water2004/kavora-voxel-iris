@@ -1,5 +1,15 @@
 #ifndef KAVORA_SETTINGS
 #define KAVORA_SETTINGS
+
+#if defined(SR_ENABLE) && SR_ENABLE == 1 && SR_CONFIG_SCHEMA_VERSION >= 3
+#define KV_SR 1
+#if SR_SHOULD_APPLY_SCALE == 1
+#define KV_UPSCALE 1
+#if SR_SHOULD_APPLY_JITTER == 1
+#define KV_SR_JITTER 1
+#endif
+#endif
+#endif
 #define KV_SUN 1.0 // [0.0 0.25 0.5 0.7 0.85 1.0 1.15 1.3 1.5 1.75 2.0 2.25 2.5]
 #define KV_MOON 0.6 // [0.1 0.25 0.4 0.6 0.8 1.0 1.5]
 #define KV_SKY 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
@@ -78,6 +88,14 @@
 #define KV_WATER_DENSITY 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SSR_STEPS 24 // [8 12 16 20 24 32 48]
 #define KV_TAA
+#ifdef KV_TAA
+#ifndef KV_UPSCALE
+#define KV_PACK_TAA 1
+#endif
+#endif
+#if defined(KV_SR_JITTER) || defined(KV_PACK_TAA)
+#define KV_TEMPORAL_SAMPLING 1
+#endif
 #define KV_BLOOM 0.08 // [0.0 0.02 0.04 0.06 0.08 0.1 0.15 0.2]
 #define KV_AUTO_EXPOSURE
 #define KV_LOCAL_EXPOSURE 0.8 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]

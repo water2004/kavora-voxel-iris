@@ -110,7 +110,7 @@ bool cubeRay(vec3 p,vec3 d,ivec3 target,out vec3 box) {
 // surrounded by opaque edges. Shift the lattice with the same blue noise
 // as the solar disk, so the sample boundaries cannot project as stripes.
 vec3 apertureLight(vec3 p,vec3 delta,ivec3 cell,float radius,bool dry,float contribution) {
-#ifdef KV_TAA
+#ifdef KV_TEMPORAL_SAMPLING
     const bool temporal=true;
 #else
     const bool temporal=false;

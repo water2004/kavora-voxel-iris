@@ -14,6 +14,8 @@
 
 Run `./pack.ps1` in PowerShell, then place `dist/kavora-voxel.zip` in your `shaderpacks` folder and select it in Iris.
 
+For optional DLSS, install [Super Resolution](https://modrinth.com/mod/superresolution) with shader pack interface V3 and select **NVIDIA DLSS** in its settings. Minecraft can stay on OpenGL. Turning upscaling off restores the pack’s TAA setting.
+
 ## Credits
 
 Night sky data from [NASA’s Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/). See [NOTICE](NOTICE) for attribution.

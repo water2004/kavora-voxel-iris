@@ -67,6 +67,5 @@ void main(){
     illumination=particleTransport(p,illumination.rgb);
 #endif
 #endif
-    gl_Position=gl_ModelViewProjectionMatrix*gl_Vertex;
-    gl_Position.xy+=2.*currentJitter()*gl_Position.w;
+    gl_Position=sceneClip(gl_ModelViewProjectionMatrix*gl_Vertex);
 }

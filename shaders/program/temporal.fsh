@@ -4,8 +4,37 @@
 uniform sampler2D colortex3,colortex7,colortex8,colortex9,colortex10,colortex11;
 #include "/lib/motion.glsl"
 in vec2 uv;
+#ifdef KV_SR
+#include "/lib/sr_export.glsl"
+#endif
+
+#ifdef KV_UPSCALE
+#ifdef KV_SSGI
+/* RENDERTARGETS: 16,17,18 */
+layout(location=2) out float previousRange;
+#else
+/* RENDERTARGETS: 16,17 */
+#endif
+
+void main() {
+    ivec2 p=ivec2(gl_FragCoord.xy);
+    float tag=texelFetch(colortex7,p,0).w;
+    Reprojection motion=reprojectPixel(p,uv,tag);
+    exportFrame(p,uv,motion);
+#ifdef KV_SSGI
+    float coverage=texelFetch(colortex8,p,0).a;
+    previousRange=(motion.sky || motion.actor || coverage>0.) ? 0. : min(60000.,length(motion.position));
+#endif
+}
+#else
+#ifdef KV_SR
+// Frame generation alone consumes motion and depth but leaves TAA to the pack.
+/* RENDERTARGETS: 16,17,10 */
+layout(location=2) out vec4 resolved;
+#else
 /* RENDERTARGETS: 10 */
 layout(location=0) out vec4 resolved;
+#endif
 #ifdef KV_END
 const bool inEnd=true;
 #else
@@ -52,11 +81,16 @@ void main() {
     ivec2 screen=textureSize(colortex7,0);
     ivec2 p=ivec2(gl_FragCoord.xy);
     vec4 current=texelFetch(colortex7,p,0);
-#if !defined(KV_TAA) || KV_DEBUG != 0
+#if defined(KV_SR) || (defined(KV_PACK_TAA) && KV_DEBUG == 0)
+    Reprojection motion = reprojectPixel(p,uv,current.w);
+#endif
+#ifdef KV_SR
+    exportFrame(p,uv,motion);
+#endif
+#if !defined(KV_PACK_TAA) || KV_DEBUG != 0
     resolved=current;
 #else
     float coverage = texelFetch(colortex8,p,0).a;
-    Reprojection motion = reprojectPixel(p,uv,current.w);
     vec2 oldUV = motion.historyUV;
     float velocity = length(motion.pixels);
     float translation = length(cameraPosition-previousCameraPosition);
@@ -194,3 +228,4 @@ void main() {
     resolved=vec4(color,coverage>0. ? FORWARD_HISTORY : motion.sky ? -1. : motion.actor ? -(2.+depth) : depth);
 #endif
 }
+#endif

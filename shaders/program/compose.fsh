@@ -12,7 +12,7 @@ uniform sampler2D colortex0,colortex1,colortex2,colortex3,colortex4,colortex6,co
 /* RENDERTARGETS: 7 */
 layout(location=0) out vec4 result;
 void main(){
-    vec4 opaque=textureLod(colortex6,uv,0.);
+    vec4 opaque=textureLod(colortex6,sceneUV(uv),0.);
     vec3 hdr=opaque.rgb;
 #if KV_DEBUG == 0
     hdr=texelFetch(colortex0,ivec2(gl_FragCoord.xy),0).rgb;
@@ -67,7 +67,7 @@ void main(){
         hdr=cloud.rgb+(1.-cloud.a)*hdr;
     }
 #endif
-    vec4 overlay=textureLod(colortex8,uv,0.);
+    vec4 overlay=textureLod(colortex8,sceneUV(uv),0.);
     hdr=hdr*(1.-saturate(overlay.a))+overlay.rgb;
 #endif
     result=vec4(clamp(hdr,vec3(0.),vec3(4096.)),tag);

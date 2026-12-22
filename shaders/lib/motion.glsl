@@ -47,6 +47,6 @@ Reprojection reprojectPixel(ivec2 p, vec2 uv, float tag) {
         oldUV=uv;
         before=pos;
     }
-    return Reprojection(pos,before,oldUV,(oldUV-uv)*vec2(viewWidth,viewHeight),optical,pomDist,
+    return Reprojection(pos,before,oldUV,(oldUV-uv)*renderSize(),optical,pomDist,
                         oldClip.w>0.,sky,actor,hand,liquid);
 }

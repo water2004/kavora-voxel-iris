@@ -2,7 +2,7 @@
 // current resource pack's atlas, including animated and non-square sprites.
 uniform sampler2D blockAtlas,blockNormals,blockSpecular;
 float pixelSpan(float distanceToEye){
-    return 2.*length(gbufferProjectionInverse[1].xyz)*distanceToEye/viewHeight;
+    return 2.*length(gbufferProjectionInverse[1].xyz)*distanceToEye/renderSize().y;
 }
 uint faceReference(ivec3 c,vec3 n,bool sheet){
     uint ref=directory[faceSlot(c,n)];

@@ -1,0 +1,51 @@
+{
+    "schema_version": 3,
+    "profiles": {
+        "*": {
+            "jitter": {
+                "enabled": true,
+                "source": "mod"
+            },
+            "upscale": {
+                "enabled": true,
+                "internal_format": "rgba16f",
+                "auto_exposure": true,
+                "hdr": true,
+                "motion_jittered": false,
+                "pre_exposure": {
+                    "source": "const",
+                    "type": "float",
+                    "value": 1.0
+                },
+                "trigger": {
+                    "type": "BEFORE",
+                    "pass": "composite5"
+                },
+                "inputs": {
+                    "color": {
+                        "enabled": true,
+                        "src": "autotex7",
+                        "region": [0, 0, -1, -1]
+                    },
+                    "motion_vectors": {
+                        "enabled": true,
+                        "src": "autotex16",
+                        "region": [0, 0, -1, -1]
+                    },
+                    "depth": {
+                        "enabled": true,
+                        "src": "autotex17",
+                        "region": [0, 0, -1, -1]
+                    }
+                },
+                "outputs": {
+                    "upscaled_color": {
+                        "enabled": true,
+                        "target": ["autotex10"],
+                        "region": [0, 0, -2, -2]
+                    }
+                }
+            }
+        }
+    }
+}

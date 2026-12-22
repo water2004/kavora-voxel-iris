@@ -6,7 +6,8 @@
 // Catches sub-voxel geometry (grass blades, flowers, fences, modded shapes)
 // uniformly for all local lights without per-block special cases.
 float screenContactShadow(vec3 worldP,vec3 n,vec3 dir,float maxDist) {
-#if defined(KV_DIMENSIONS) && defined(KV_CONTACT_SHADOW)
+#ifdef KV_CONTACT_SHADOW
+#ifdef KV_DIMENSIONS
     float camDist=length(worldP);
     float fade=1.-smoothstep(18.,28.,camDist);
     if(fade<=0. || maxDist<=.06) return 1.;
@@ -30,7 +31,7 @@ float screenContactShadow(vec3 worldP,vec3 n,vec3 dir,float maxDist) {
         vec4 clip=gbufferProjection*vec4(sampleView,1.);
         vec2 tc=clip.xy/max(clip.w,1e-5)*.5+.5+cj;
         if(any(lessThan(tc,vec2(0.))) || any(greaterThan(tc,vec2(1.)))) break;
-        float z=textureLod(depthtex1,tc,0.).r;
+        float z=textureLod(depthtex1,sceneUV(tc),0.).r;
         if(z>=1. || z<.56) continue;
         float ndcZ=z*2.-1.;
         float hitZ=(pz*ndcZ+p3z)/(pw*ndcZ+p3w);
@@ -41,6 +42,7 @@ float screenContactShadow(vec3 worldP,vec3 n,vec3 dir,float maxDist) {
             return 1.-fade*edge;
         }
     }
+#endif
 #endif
     return 1.;
 }
