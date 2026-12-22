@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_END
-#include "/program/actor.vsh"
+#include "/program/surface/actor.vsh"

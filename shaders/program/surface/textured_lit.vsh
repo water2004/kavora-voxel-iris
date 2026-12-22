@@ -1,4 +1,4 @@
-#include "/lib/surface_vertex.glsl"
+#include "/lib/surface/vertex.glsl"
 
 void main() {
     mat3 normal_to_world_axes;

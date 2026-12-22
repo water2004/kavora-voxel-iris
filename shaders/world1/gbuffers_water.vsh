@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_END
-#include "/program/terrain.vsh"
+#include "/program/surface/terrain.vsh"

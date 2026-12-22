@@ -1,4 +1,4 @@
-#include "/lib/surface_vertex.glsl"
+#include "/lib/surface/vertex.glsl"
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
 #include "/lib/vegetation.glsl"
