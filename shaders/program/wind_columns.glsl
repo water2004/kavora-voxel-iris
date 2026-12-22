@@ -1,7 +1,8 @@
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(128,2,1);
 #include "/lib/storage.glsl"
-layout(std430,binding=2) readonly buffer WindTranspose { uvec2 coefficients[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_WIND) readonly buffer WindTranspose { uvec2 coefficients[]; };
 layout(rgba16f) uniform writeonly image2D swellImage;
 layout(rgba16f) uniform writeonly image2D chopImage;
 #include "/lib/wind.glsl"

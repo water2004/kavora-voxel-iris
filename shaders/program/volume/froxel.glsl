@@ -211,7 +211,7 @@ float beamGain(vec3 p,vec3 light,vec3 below,float path,vec2 footprint) {
 // its exact endpoint, so it does not need a low-resolution depth approximation.
 // Evaluate the directional source before integrating the three channels.
 vec3 submergedSource(vec3 p,vec3 ray,uvec2 v,float width) {
-    if (worldKind(v)==2u) return vec3(0.);
+    if (worldKind(v) == KV_SOLID) return vec3(0.);
     vec3 light = keyDir();
     vec3 below = refractedSun(light);
     float g = .4;

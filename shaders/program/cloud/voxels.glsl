@@ -11,7 +11,8 @@ vec4 thermalField(vec3 tc,float level){
 }
 #ifdef OUTER
 #include "/lib/storage.glsl"
-layout(std430,binding=4) writeonly buffer RemoteConvection { uint remoteData[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_CONVECTION) writeonly buffer RemoteConvection { uint remoteData[]; };
 const float HEIGHT_SCALE=8.;
 #else
 const float HEIGHT_SCALE=1.;

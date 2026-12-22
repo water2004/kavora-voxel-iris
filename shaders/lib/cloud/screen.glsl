@@ -8,7 +8,7 @@ const float temporalEnabled=0.;
 // Water is the front endpoint. Glass is composed after its opaque background.
 float cloudEndpoint(vec2 tc){
     vec3 p;
-    bool water=interfaceAt(tc).material==14;
+    bool water = interfaceAt(tc).material == MAT_WATER;
     return surfaceAt(tc,water,p)?min(CLOUD_SKY-32.,length(p)):CLOUD_SKY;
 }
 vec2 cloudOffset() {

@@ -62,7 +62,7 @@ bool sampleHit(ivec3 cell,uvec2 data,vec3 p,vec3 d,vec3 n,float t,bool sheet,out
     vec2 margin=min(.5*(hi-lo),vec2(.51*exp2(ceil(mip))));
     vec2 st=clamp(mix(lo,hi,f),lo+margin,hi-margin)/size;
     vec4 c=textureLod(blockAtlas,st,mip);
-    if(c.a<.5 && (sheet || cellId(data.x)==2 || worldEmission(data)>0.)) return false;
+    if (c.a < .5 && (sheet || cellId(data.x) == MAT_LEAVES || worldEmission(data) > 0.)) return false;
     vec3 color=mix(cellColor(data.x),c.rgb*tint,smoothstep(.08,.6,c.a));
     h=OpticalHit(point,n,color,st,mip,T,B,data,worldEmission(data)>0. ? spriteMaskFill(rect) : 0.);
     return true;
@@ -102,9 +102,9 @@ bool traceWorld(vec3 p,vec3 d,float reach,out OpticalHit h){
         uvec2 data=worldLoad(c);
         uint kind=worldKind(data);
         int id=cellId(data.x);
-        if(id==10 || crystal(id) || coral(id)){
-            if(crossHit(c,data,p,d,enter,min(leave,reach),h)) return true;
-        }else if(enter>0. && data.x!=0u && kind!=KV_WATER && id!=4 && id!=5){
+        if (id == MAT_FOLIAGE || crystal(id) || coral(id)) {
+            if (crossHit(c, data, p, d, enter, min(leave, reach), h)) return true;
+        } else if (enter > 0. && data.x != 0u && kind != KV_WATER && id != MAT_GLASS && id != MAT_STAINED) {
             float t=enter;
             vec3 face=n;
             bool hit=true;

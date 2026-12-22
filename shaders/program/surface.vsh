@@ -51,7 +51,7 @@ void main(){
         recordLamp(cameraPositionInt+ivec3(floor(center)),material,uint(round(level)),paint);
     }
     mid=mc_midTexCoord; halfTile=abs(tex-mid);
-    if(material==10 || material==2) {
+    if (isFoliage(material)) {
         player.xz+=windOffset(player,material,at_midBlock.y,lm.y);
         view=gbufferModelView*vec4(player,1.);
     }

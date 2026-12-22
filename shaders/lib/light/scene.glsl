@@ -16,10 +16,10 @@ uvec3 modelAxes(uvec2 v){return (uvec3(v.y)>>uvec3(0,9,18))&511u;}
 uint worldKind(uvec2 v){
     if(v.x==0u) return v.y==0xffffffffu?KV_UNKNOWN:KV_AIR;
     int id=cellId(v.x);
-    if(id==14) return KV_WATER;
-    if(id==2) return KV_LEAVES;
-    if(id==4 || id==5 || id==6) return KV_GLASS;
-    if(id==10 || coral(id)) return KV_THIN;
+    if (id == MAT_WATER) return KV_WATER;
+    if (id == MAT_LEAVES) return KV_LEAVES;
+    if (isGlassBlock(id)) return KV_GLASS;
+    if (id == MAT_FOLIAGE || coral(id)) return KV_THIN;
     uvec3 axes=modelAxes(v);
     ivec3 span=findMSB(axes)-findLSB(axes);
     if(all(greaterThan(axes,uvec3(0u)))){

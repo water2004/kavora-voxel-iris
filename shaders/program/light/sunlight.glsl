@@ -9,11 +9,11 @@ void main() {
     float open = skyAccess(data);
     vec3 trans = vec3(0.);
     vec3 p = vec3(cell)+.5;
-    if (worldKind(data)==3u) {
+    if (worldKind(data) == KV_WATER) {
         float path;
         vec3 sigma = waterAttenuation(viewerClimate());
         trans = waterSunlight(p,keyDir(),refractedSun(keyDir()),sigma,path);
-    } else if (open>.0 && worldKind(data)!=2u) {
+    } else if (open > .0 && worldKind(data) != KV_SOLID) {
         vec3 dir = keyDir();
         trans = shadowAt(p-eye,dir,1);
         if (dir.y>.04 && any(greaterThan(trans,vec3(.01)))) {
@@ -21,7 +21,7 @@ void main() {
         }
     }
     uvec2 entry = lampAt(cell);
-    if (hasMovingLights && worldKind(data)!=0u && worldKind(data)!=2u) {
+    if (hasMovingLights && worldKind(data) != KV_UNKNOWN && worldKind(data) != KV_SOLID) {
         vec3 first = vec3(0.);
         vec3 unused = vec3(0.);
         vec3 mobile = movingLight(p,vec3(0.),true,diffuseOnly(),unused,first);

@@ -1,6 +1,7 @@
 // Reuse the wind transpose after begin2. Column coordinates follow
 // the game's 32 by 32 weather lattice, relative to the camera block.
-layout(std430,binding=2) buffer RainField {
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_RAIN_FIELD) buffer RainField {
     uint columns[1024];
     uint columnRadius;
     uint slopes[];

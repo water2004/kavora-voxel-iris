@@ -15,7 +15,8 @@ vec2 deflection(vec2 slope,vec3 light,vec3 bent) {
 // Scatter into integer packets. The filter writes a second plane of
 // float bits so the next frame can clear the packets independently.
 const int focusCells=128*128*8;
-layout(std430,binding=11) buffer WaterFocus { uint packets[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_WATER_FOCUS) buffer WaterFocus { uint packets[]; };
 float filteredFocus(int i){return uintBitsToFloat(packets[focusCells+i]);}
 void storeFocus(int i,float value){packets[focusCells+i]=floatBitsToUint(value);}
 int focusIndex(ivec3 p){return (p.x&127)+128*((p.y&127)+128*p.z);}

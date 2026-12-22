@@ -13,7 +13,7 @@ vec3 gatherLamp(ivec3 p,ivec3 stepDir) {
         if (k==KV_AIR || k==KV_THIN) continue;
         if (k==KV_GLASS) { tr *= glassTransmission(v); continue; }
         if (k==KV_WATER) { tr *= exp(-waterAttenuation(viewerClimate())); continue; }
-        if (cellId(v.x)==15) return molten(worldAlbedo(v))*tr;
+        if (cellId(v.x) == MAT_LAVA) return molten(worldAlbedo(v)) * tr;
         vec3 n=-d;
         if (k==KV_PARTIAL) {
             vec3 inv=mix(vec3(1e20),d,notEqual(stepDir,ivec3(0)));

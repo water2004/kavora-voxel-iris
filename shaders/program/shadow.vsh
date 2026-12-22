@@ -27,7 +27,7 @@ void main(){
     material=max(1,int(mc_Entity.x+.5));
     vec3 player=(shadowModelViewInverse*pos).xyz;
     vec3 center=player+at_midBlock.xyz/64.;
-    if(material==10 || material==2) {
+    if (isFoliage(material)) {
         float sky=clamp(((gl_TextureMatrix[1]*gl_MultiTexCoord1).y-1./32.)*(16./15.),0.,1.);
         vec2 wind=windOffset(player,material,at_midBlock.y,sky);
         pos.xyz+=transpose(mat3(shadowModelViewInverse))*vec3(wind.x,0.,wind.y);
@@ -45,7 +45,7 @@ void main(){
     if(resident(cell,size)) {
         // Publish once from the low UV corner. A water face must not
         // replace the cutout carried by a waterlogged plant.
-        if(material!=14 && all(lessThan(tex,mc_midTexCoord))){
+        if (material != MAT_WATER && all(lessThan(tex, mc_midTexCoord))) {
             mat3 basis=mat3(shadowModelViewInverse)*gl_NormalMatrix;
             recordFace(cell,basis*gl_Normal,basis*at_tangent.xyz,at_tangent.w,mc_midTexCoord,2.*(mc_midTexCoord-tex),vertexColor.rgb);
         }

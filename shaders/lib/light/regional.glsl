@@ -14,7 +14,7 @@ struct LampBrick {
 // Sprite rectangles are stable for the lifetime of an atlas. Resolve
 // collisions by comparing both words, including cropped model faces.
 const uint maskCount=4096u;
-layout(std430,binding=9) buffer BrickIndex {
+layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uvec2 pointSources[16384];
     uint changes[16384];
     uvec2 activeBricks[sectionCount];

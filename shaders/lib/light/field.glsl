@@ -13,7 +13,7 @@ const ivec3 gridSize = ivec3(64,40,64);
 const int probeCount = gridSize.x*gridSize.y*gridSize.z;
 const int draftBase = 3*probeCount;
 const int directBase = draftBase+3*probeCount;
-layout(std430,binding=7) buffer LightGrid { uvec2 probeData[]; };
+layout(std430, binding = KV_BIND_LIGHT_GRID) buffer LightGrid { uvec2 probeData[]; };
 uvec2 filteredLobe(int i) { return probeData[i]; }
 uvec2 draftLobe(int i) { return probeData[draftBase+i]; }
 uvec2 directProbe(int i) { return probeData[directBase+i]; }
@@ -33,7 +33,7 @@ bool inGrid(ivec3 q) { return all(lessThan(uvec3(q),uvec3(gridSize))); }
 
 const int DETAIL_LIMIT = 8;
 const int TILE_WORDS = DETAIL_LIMIT+2;
-layout(std430,binding=8) buffer LampCache {
+layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
     uint lights[2048*TILE_WORDS];
     uint lampDirty[2048];
     uvec2 lampData[];

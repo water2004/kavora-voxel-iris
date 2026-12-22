@@ -1,6 +1,9 @@
 #ifndef KV_MATH
 #define KV_MATH
 #include "/lib/settings.glsl"
+#include "/lib/materials.glsl"
+#include "/lib/gbuffer.glsl"
+#include "/lib/bindings.glsl"
 float saturate(float v) { return clamp(v,0.0,1.0); }
 float luminance(vec3 c) { return dot(c,vec3(.2126,.7152,.0722)); }
 float peak(vec3 c) { return max(c.x,max(c.y,c.z)); }

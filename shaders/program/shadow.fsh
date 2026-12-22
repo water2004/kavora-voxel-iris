@@ -7,6 +7,6 @@ layout(location=0) out vec4 attenuation;
 void main(){
     vec4 c=texture(gtexture,tex)*vertexColor;
     if(c.a<.1) discard;
-    vec3 tr=material==14?vec3(.74,.9,.96):mix(vec3(1.),c.rgb*c.rgb,c.a);
+    vec3 tr = material == MAT_WATER ? vec3(.74, .9, .96) : mix(vec3(1.), c.rgb * c.rgb, c.a);
     attenuation=vec4(tr,1.);
 }

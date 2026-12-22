@@ -22,7 +22,8 @@ float orbitColumn(float angle) {
     float hi = float(ORBIT_WIDTH-ORBIT_POLE-1)*sqrt(max(0.,x/(ORBIT_PI-CRITICAL_ANGLE)));
     return (float(ORBIT_POLE)+.5+lo+hi)/float(ORBIT_WIDTH);
 }
-layout(std430,binding=6) buffer Orbits { uvec2 paths[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_ORBITS) buffer Orbits { uvec2 paths[]; };
 vec4 pathAt(ivec2 pixel){
     pixel=clamp(pixel,ivec2(0),ivec2(ORBIT_WIDTH-1,ORBIT_ARC));
     uvec2 bits=paths[pixel.y*ORBIT_WIDTH+pixel.x];

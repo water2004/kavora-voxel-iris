@@ -48,7 +48,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir, int sam
         uint k = worldKind(v);
         if (k==KV_UNKNOWN) { p -= stepDir; break; }
         if (k==KV_AIR || k==KV_THIN) continue;
-        if(cellId(v.x)==15) return throughput*molten(worldAlbedo(v));
+        if (cellId(v.x) == MAT_LAVA) return throughput * molten(worldAlbedo(v));
         if (k==KV_GLASS) { throughput *= glassTransmission(v); continue; }
         if (k==KV_WATER) { wet += min(next.x,min(next.y,next.z))-end; continue; }
         vec3 n = -vec3(stepDir);
@@ -71,7 +71,7 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir, int sam
             ambient = mix(ambient,previous,KV_GI_FEEDBACK*probeCoverage(vec3(adjacent)+.5-(eye-viewDeltaCells())));
         }
         vec3 flux = ambient+KV_LAMPS*lampIrradiance(adjacent,n);
-        bool submerged = worldKind(outside)==3u;
+        bool submerged = worldKind(outside) == KV_WATER;
         float cosine = max(0.,dot(n,submerged ? refractedSun(lightDir) : lightDir));
         if (cosine>.0 && (open>.0 || submerged)) {
             ivec3 q = adjacent-gridBase();

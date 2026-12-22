@@ -48,7 +48,7 @@ vec2 relief(vec2 st,mat3 tbn,vec2 dx,vec2 dy,out vec3 side,out float visibility,
     visibility=1.;
     pomDist=0.;
 #ifdef KV_TRACE_RELIEF
-    if(material==2 || material==10 || dot(tbn[0],tbn[0])<.5) return st;
+    if (isFoliage(material) || dot(tbn[0], tbn[0]) < .5) return st;
     vec3 v=(player-gbufferModelViewInverse[3].xyz)*tbn;
     if(v.z>=0.) return st;
     vec2 size=vec2(textureSize(normals,0));

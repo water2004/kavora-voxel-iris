@@ -4,9 +4,9 @@
 // CloudClipmap's submitted-frame state. The block is written by a single
 // invocation before the independent workgroups for the four tori run.
 #ifdef UPDATE_CLIPMAP
-layout(std430,binding=0) buffer CloudState {
+layout(std430, binding = KV_BIND_CLOUD_STATE) buffer CloudState {
 #else
-layout(std430,binding=0) readonly buffer CloudState {
+layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
 #endif
     ivec4 cloudWindow[4];
     vec4 cloudResidual[4];

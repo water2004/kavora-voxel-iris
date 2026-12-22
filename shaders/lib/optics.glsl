@@ -108,8 +108,8 @@ float screenRay(vec3 p,vec3 d,float reach,bool through,out vec2 tc,out float dis
             // A front depth can be the back of an overhanging ledge
             // when seen in a reflection. Keep two-sided cutouts.
             vec4 face=texelFetch(colortex3,ivec2(tc*size),0);
-            int id=int(round(face.z*65535.))>>8;
-            if(id!=0 && id!=16 && id!=2 && id!=10 && dot(octDecode(face.xy),d)>=0.) return 0.;
+            int id = unpackSurfaceId(face);
+            if (id != MAT_NONE && id != MAT_ENTITY && !isFoliage(id) && dot(octDecode(face.xy), d) >= 0.) return 0.;
             vec3 r=p+d*t;
             float tolerance=.095+.013*length(r);
             vec2 edge=min(tc,1.-tc);
@@ -160,7 +160,7 @@ vec3 sceneRay(vec3 p,vec3 d,float openness,bool through,float sigma,vec3 continu
     return mix(other,screenHit,trust);
 }
 vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,vec4 glass,float backDistance,out float parallax){
-    bool water=id==14;
+    bool water = id == MAT_WATER;
     bool inside=water && isEyeInWater==1 && normal.y<-.92;
     vec3 geometry=inside?-normal:normal;
     float sigma=.006;
@@ -179,7 +179,7 @@ vec3 interfaceRadiance(vec3 hdr,vec3 p,vec3 d,vec3 normal,int id,float openness,
         if(geometry.y>.92) wetDir.y=min(-.002,wetDir.y);
         wet=sceneRay(p-.01*geometry,normalize(wetDir),openness,true,sigma,hdr,inside?0.:backDistance,wetTravel);
     }else{
-        float density=id==4?max(.58,glass.a):glass.a;
+        float density = id == MAT_GLASS ? max(.58, glass.a) : glass.a;
         wet*=mix(vec3(1.),glass.rgb*glass.rgb,density);
         wet+=glass.rgb*glass.rgb*density*(.18*skyIrradiance()*openness+.2*cellFlux(p));
     }

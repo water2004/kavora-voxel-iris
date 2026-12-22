@@ -2,7 +2,7 @@
 uniform sampler2D colortex10;
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(1,1,1);
-layout(std430,binding=1) buffer Meter { vec4 exposure; };
+layout(std430, binding = KV_BIND_METER) buffer Meter { vec4 exposure; };
 // One workgroup meters a stratified 128 x 72 subset of linear scene light.
 // Histogram clipping limits the influence of small emitters and dark borders.
 shared uint bins[64];

@@ -19,11 +19,11 @@ vec3 lampTint(int id) {
     if (id==55) return vec3(1.,.192,.141);
     if (id==56) return vec3(1.,.718,.149);
     if (id==57) return vec3(.247,.420,1.);
-    if (id==15) return vec3(1.,.259,.031);
+    if (id == MAT_LAVA) return vec3(1., .259, .031);
     return vec3(1.);
 }
 // Block emission supplies a level even when a mod supplies no mapping.
-bool useSpriteColour(int id){return id!=15 && id<40;}
+bool useSpriteColour(int id) { return id != MAT_LAVA && id < 40; }
 vec3 spriteTint(vec3 base){
     vec3 rgb=base*base;
     float value=max(rgb.r,max(rgb.g,rgb.b));
@@ -49,7 +49,8 @@ bool resident(ivec3 p,ivec3 size) { return all(lessThan(uvec3(p),uvec3(size))); 
 // An explicit presence bit distinguishes a default block from an unobserved cell.
 uint encodeCell(int id,float level,vec3 tint) {
     uvec3 rgb=uvec3(round(clamp(tint,0.,1.)*63.));
-    return (uint(round(level))<<28u)|(1u<<27u)|(uint(id!=14)<<26u)|(uint(max(0,id)&255u)<<18u)|(rgb.r<<12u)|(rgb.g<<6u)|rgb.b;
+    return (uint(round(level)) << 28u) | (1u << 27u) | (uint(id != MAT_WATER) << 26u)
+         | (uint(max(0, id) & 255u) << 18u) | (rgb.r << 12u) | (rgb.g << 6u) | rgb.b;
 }
 int cellId(uint v) {return int((v>>18u)&255u);}
 float cellGlow(uint v) { return float(v>>28u)/15.; }
@@ -57,11 +58,11 @@ vec3 cellColor(uint v) { return vec3((uvec3(v)>>uvec3(12,6,0))&63u)/63.; }
 vec3 transmission(uint v) {
     if (v==0u) return vec3(1.);
     int id=cellId(v);
-    if (id==2) return vec3(.42,.61,.34);
-    if (id==10) return vec3(.84,.91,.77);
-    if (id==14) return vec3(.76,.89,.95);
-    if (id==4) return mix(vec3(.1),cellColor(v),.82);
-    if (id==5 || id==6) return vec3(.94);
+    if (id == MAT_LEAVES) return vec3(.42, .61, .34);
+    if (id == MAT_FOLIAGE) return vec3(.84, .91, .77);
+    if (id == MAT_WATER) return vec3(.76, .89, .95);
+    if (id == MAT_GLASS) return mix(vec3(.1), cellColor(v), .82);
+    if (id == MAT_STAINED || id == MAT_ICE) return vec3(.94);
     if (id>=40 || cellGlow(v)>0.) return vec3(.68);
     return vec3(0.);
 }

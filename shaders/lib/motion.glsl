@@ -24,8 +24,8 @@ Reprojection reprojectPixel(ivec2 p, vec2 uv, float tag) {
     bool actor=tag==.5;
     bool liquid=tag>1.5 && tag<4.;
     vec3 d=worldRay(uv);
-    uint faceWord=uint(round(texelFetch(colortex3,p,0).z*65535.));
-    float pomDist=!sky && !actor && !liquid && tag!=4. ? float(faceWord&255u)/255. : 0.;
+    vec4 faceMeta = texelFetch(colortex3, p, 0);
+    float pomDist = !sky && !actor && !liquid && tag != 4. ? unpackPomDist(faceMeta) : 0.;
     if(pomDist>0.) pos+=d*pomDist;
     vec3 before=sky ? d : pos+(cameraPosition-previousCameraPosition);
     bool directional=sky;
@@ -42,7 +42,7 @@ Reprojection reprojectPixel(ivec2 p, vec2 uv, float tag) {
         before.xz+=opticalOffset(pos,tag-2.,optical);
     vec4 oldClip=gbufferPreviousProjection*gbufferPreviousModelView*vec4(before,directional?0.:1.);
     vec2 oldUV=oldClip.xy/max(.0001,oldClip.w)*.5+.5;
-    bool hand=actor && (faceWord>>8u)==32u;
+    bool hand = actor && unpackSurfaceId(faceMeta) == MAT_HAND;
     if(hand) {
         oldUV=uv;
         before=pos;

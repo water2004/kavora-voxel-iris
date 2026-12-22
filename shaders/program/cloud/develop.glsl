@@ -1,10 +1,11 @@
 #include "/lib/cloud/cloud_grid.glsl"
 uniform sampler3D structureTex;
 #include "/lib/storage.glsl"
-layout(std430,binding=3) readonly buffer Climate { uvec2 columns[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_CLIMATE) readonly buffer Climate { uvec2 columns[]; };
 uniform sampler3D insideTex;
 layout(rgba8) uniform writeonly image3D materialOut;
-layout(std430,binding=5) writeonly buffer Occupancy { uint bricks[]; };
+layout(std430, binding = KV_BIND_OCCUPANCY) writeonly buffer Occupancy { uint bricks[]; };
 
 // Promote one ring at a time, including its occupancy. New columns and
 // discontinuous changes become visible in this same submission. The old

@@ -9,7 +9,7 @@ void main(){
     ivec3 p=4*ivec3(gl_WorkGroupID)+worldOffset4(int(lane));
     uint index=previousBase+2u*uint(lampIndex(p));
     uvec2 v=worldLoad(p);
-    if(worldEmission(v)>0. && cellId(v.x)!=15) atomicOr(masks[lane>>5u],1u<<(lane&31u));
+    if (worldEmission(v) > 0. && cellId(v.x) != MAT_LAVA) atomicOr(masks[lane >> 5u], 1u << (lane & 31u));
     if(frameCounter<=1 || v!=directoryPair(index)) atomicOr(change,1u);
     directory[index]=v.x;
     directory[index+1u]=v.y;

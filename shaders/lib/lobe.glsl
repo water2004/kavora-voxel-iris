@@ -1,11 +1,12 @@
 #ifndef KV_LOBE
 #define KV_LOBE
+#include "/lib/bindings.glsl"
 // Persistent optics data shares binding 1 with the exposure meter.
-const ivec2 lobeSize=ivec2(128,96);
+const ivec2 lobeSize = ivec2(128, 96);
 #ifdef BUILD_LOBES
-layout(std430,binding=1) buffer OpticalResponse {
+layout(std430, binding = KV_BIND_OPTICAL_LUT) buffer OpticalResponse {
 #else
-layout(std430,binding=1) readonly buffer OpticalResponse {
+layout(std430, binding = KV_BIND_OPTICAL_LUT) readonly buffer OpticalResponse {
 #endif
     vec4 exposure;
     uvec2 integrated[];

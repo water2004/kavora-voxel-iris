@@ -1,7 +1,8 @@
 #include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud/cloud_forecast.glsl"
 #include "/lib/storage.glsl"
-layout(std430,binding=4) readonly buffer RemoteConvection { uint remoteData[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_CONVECTION) readonly buffer RemoteConvection { uint remoteData[]; };
 layout(rg8) uniform writeonly image3D outerOut;
 
 // Compress a coarse column to the probability of a visible interface and

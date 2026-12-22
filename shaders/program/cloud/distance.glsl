@@ -4,9 +4,10 @@
 // distribute, so one 3D minimum can be computed by three 1D filters.
 // The torus can add a closer neighbour at the border, never remove one.
 #include "/lib/storage.glsl"
-layout(std430,binding=5) readonly buffer Occupancy { uint bricks[]; };
+#include "/lib/bindings.glsl"
+layout(std430, binding = KV_BIND_OCCUPANCY) readonly buffer Occupancy { uint bricks[]; };
 layout(r8) uniform image3D clearance;
-layout(std430,binding=6) buffer DistanceScratch { float horizontal[]; };
+layout(std430, binding = KV_BIND_DIST_SCRATCH) buffer DistanceScratch { float horizontal[]; };
 const int CAP=10;
 
 #ifdef VERTICAL
