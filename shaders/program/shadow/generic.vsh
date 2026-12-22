@@ -1,4 +1,4 @@
-#include "/lib/surface/shadow_vertex.glsl"
+#include "/program/shadow/common_vertex.glsl"
 
 // Shadow vertex shader for non-terrain casters (entities, block entities, and position-only draws).
 void main() {

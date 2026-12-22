@@ -18,7 +18,7 @@ in vec2 uv;
 uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex6, colortex8;
 
 #include "/lib/water/optics.glsl"
-#include "/lib/post/mist.glsl"
+#include "/program/post/mist.glsl"
 
 // Output to colortex7:
 //   rgb = composed linear HDR radiance (water, glass, glossy reflections, volumetric fog, clouds, overlays)

@@ -4,7 +4,7 @@ const ivec3 workGroups=ivec3(128,2,1);
 #include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_WIND) writeonly buffer WindTranspose { uvec2 coefficients[]; };
 uniform float frameTimeCounter;
-#include "/lib/water/wind.glsl"
+#include "/program/water/common_wind.glsl"
 
 uint waveSeed(uvec2 p) {
     uint x = p.x*0x79a84debu+p.y*0x41749f01u;

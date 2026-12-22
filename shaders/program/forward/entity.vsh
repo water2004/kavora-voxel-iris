@@ -1,5 +1,5 @@
-#include "/lib/surface/forward_vertex.glsl"
-#include "/lib/surface/forward_light.glsl"
+#include "/program/forward/common_vertex.glsl"
+#include "/program/forward/common_light.glsl"
 
 uniform mat3 normalMatrix;
 in ivec2 vaUV2;

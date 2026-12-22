@@ -1,4 +1,4 @@
-#include "/lib/surface/fragment.glsl"
+#include "/program/surface/common_fragment.glsl"
 uniform sampler2D normals, specular;
 uniform float alphaTestRef;
 
@@ -15,7 +15,7 @@ layout(location = 1) out vec4 normal_and_light_out;
 layout(location = 2) out vec4 material_pbr_out;
 layout(location = 3) out vec4 extra_surface_data_out;
 
-#include "/lib/surface/relief.glsl"
+#include "/program/surface/relief.glsl"
 
 void main() {
     vec3 flat_face_normal = compute_flat_face_normal();

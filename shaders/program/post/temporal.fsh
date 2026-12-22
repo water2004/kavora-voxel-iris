@@ -2,10 +2,10 @@
 #include "/lib/light/field.glsl"
 #include "/lib/cloud/state.glsl"
 uniform sampler2D colortex3, colortex7, colortex8, colortex9, colortex10, colortex11;
-#include "/lib/core/motion.glsl"
+#include "/program/post/motion.glsl"
 in vec2 uv;
 #ifdef KV_SR
-#include "/lib/core/sr_export.glsl"
+#include "/program/post/sr_export.glsl"
 #endif
 
 #ifdef KV_UPSCALE

@@ -1,5 +1,5 @@
-#include "/lib/surface/forward_vertex.glsl"
-#include "/lib/surface/forward_light.glsl"
+#include "/program/forward/common_vertex.glsl"
+#include "/program/forward/common_light.glsl"
 #include "/lib/light/water_exit.glsl"
 
 in ivec2 vaUV2;

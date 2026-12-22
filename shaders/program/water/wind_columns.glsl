@@ -5,7 +5,7 @@ const ivec3 workGroups=ivec3(128,2,1);
 layout(std430, binding = KV_BIND_WIND) readonly buffer WindTranspose { uvec2 coefficients[]; };
 layout(rgba16f) uniform writeonly image2D swellImage;
 layout(rgba16f) uniform writeonly image2D chopImage;
-#include "/lib/water/wind.glsl"
+#include "/program/water/common_wind.glsl"
 
 void saveWave(int col, int row, int band) {
     if (band == 0) imageStore(swellImage, ivec2(col, row), transformed(row));

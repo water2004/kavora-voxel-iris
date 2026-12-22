@@ -1,4 +1,4 @@
-#include "/lib/surface/vertex.glsl"
+#include "/program/surface/common_vertex.glsl"
 
 // Item/armor-trim ID from item.properties for the currently drawn entity item (-1 if unmapped), provided by Iris.
 uniform int currentRenderedItemId;

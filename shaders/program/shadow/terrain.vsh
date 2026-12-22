@@ -1,8 +1,8 @@
-#include "/lib/surface/shadow_vertex.glsl"
+#include "/program/shadow/common_vertex.glsl"
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
 #include "/lib/surface/vegetation.glsl"
-#include "/lib/light/capture.glsl"
+#include "/program/shadow/capture.glsl"
 
 // Terrain shadow pass also captures the surrounding voxel scene (block shapes, faces, and lamps)
 // into 3D images and SSBOs for voxel GI and local lighting.

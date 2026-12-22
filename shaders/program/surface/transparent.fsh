@@ -1,4 +1,4 @@
-#include "/lib/surface/fragment.glsl"
+#include "/program/surface/common_fragment.glsl"
 #include "/lib/surface/interface.glsl"
 
 #if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
