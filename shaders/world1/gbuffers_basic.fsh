@@ -1,4 +1,3 @@
 #version 430 core
 #define KV_END
-#define KV_UNTEXTURED
-#include "/program/forward/forward.fsh"
+#include "/program/forward/lit_untextured.fsh"

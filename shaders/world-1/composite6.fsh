@@ -1,4 +1,3 @@
 #version 430 core
 #define KV_NETHER
-#define KV_VERTICAL
-#include "/program/post/bloom.fsh"
+#include "/program/post/bloom_vertical.fsh"

@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_OVERWORLD
-#include "/program/shadow/shadow.vsh"
+#include "/program/shadow/generic.vsh"

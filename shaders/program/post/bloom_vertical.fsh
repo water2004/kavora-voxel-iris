@@ -1,0 +1,25 @@
+#include "/lib/core/view.glsl"
+
+in vec2 uv;
+uniform sampler2D colortex11;
+
+// Second pass of the 2-pass separable Gaussian bloom blur (vertical).
+// Blurs colortex11.rgb vertically into colortex12.rgb and preserves the log-luminance guide in alpha.
+/* RENDERTARGETS: 12 */
+layout(location = 0) out vec4 bloom_vertical_out;
+
+void main() {
+    vec3 blurred_light = vec3(0.0);
+    float weight_sum = 0.0;
+
+    for (int offset = -6; offset <= 6; offset++) {
+        float y = float(offset);
+        float gaussian_weight = exp(-y * y * 0.083);
+        vec3 sample_rgb = textureLod(colortex11, uv + vec2(0.0, y * 3.0 / viewHeight), 0.0).rgb;
+        blurred_light += gaussian_weight * sample_rgb;
+        weight_sum += gaussian_weight;
+    }
+
+    float center_log_light = textureLod(colortex11, uv, 0.0).a;
+    bloom_vertical_out = vec4(blurred_light / weight_sum, center_log_light);
+}
