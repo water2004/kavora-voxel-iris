@@ -2,26 +2,26 @@
 // at sea level before integrating so a descending path through a valley
 // does not extrapolate an exponential profile underground.
 float hazeColumn(float start, float finish, float distance) {
-    float low = min(start, finish)-64., high = max(start, finish)-64.;
-    float fraction = clamp(-low/max(.0001, high-low), 0., 1.);
-    float dh = (max(0., high)-max(0., low))/KV_HAZE_HEIGHT;
-    float mean = dh<.01 ? 1.-.5*dh : (1.-exp(-dh))/dh;
-    return distance*mix(exp(-max(0., low)/KV_HAZE_HEIGHT)*mean, 1., fraction);
+    float low = min(start, finish)-64.0, high = max(start, finish)-64.0;
+    float fraction = clamp(-low/max(0.0001, high-low), 0.0, 1.0);
+    float dh = (max(0.0, high)-max(0.0, low))/KV_HAZE_HEIGHT;
+    float mean = dh<0.01 ? 1.0-0.5*dh : (1.0-exp(-dh))/dh;
+    return distance*mix(exp(-max(0.0, low)/KV_HAZE_HEIGHT)*mean, 1.0, fraction);
 }
 
 // Apply the remaining low-altitude aerosol to a radiance that already
 // includes atmospheric scattering. Only the eye path has a froxel prefix.
 vec3 beyondFroxels(vec3 a, vec3 ray, float meters, float fromHeight, bool reflected) {
-    float prefix = reflected ? 0. : 124.;
-    if (meters <= prefix || KV_FOG <= 0.) return a;
+    float prefix = reflected ? 0.0 : 124.0;
+    if (meters <= prefix || KV_FOG <= 0.0) return a;
     float mass = hazeColumn(fromHeight+prefix*ray.y, fromHeight+meters*ray.y, meters-prefix);
-    float dawn = smoothstep(-.13, .03, sunDir().y)*(1.-smoothstep(.17, .56, sunDir().y));
+    float dawn = smoothstep(-0.13, 0.03, sunDir().y)*(1.0-smoothstep(0.17, 0.56, sunDir().y));
     vec4 climate = viewerClimate();
-    float transmission = exp(-KV_FOG*mass*(hazeDensity(climate, rainStrength)+.00065*KV_MORNING_MIST*dawn));
+    float transmission = exp(-KV_FOG*mass*(hazeDensity(climate, rainStrength)+0.00065*KV_MORNING_MIST*dawn));
     // A horizontal band of pure sky colour makes successive ridges
     // disappear into each other. The lower atmosphere also sees the land.
     vec3 horizon = skyAir(ray, sunDir(), rainStrength);
-    float land = 1.-smoothstep(-.4, .14, ray.y);
-    vec3 source = mix(horizon, airDiffuse()*.78, land*.48)*hazeTint(climate);
+    float land = 1.0-smoothstep(-0.4, 0.14, ray.y);
+    vec3 source = mix(horizon, airDiffuse()*0.78, land*0.48)*hazeTint(climate);
     return mix(source, a, transmission);
 }

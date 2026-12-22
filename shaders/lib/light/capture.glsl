@@ -7,8 +7,8 @@ void recordFace(ivec3 cell, vec3 n, vec3 t, float hand, vec2 mid, vec2 span, vec
     uint first = (hash^(hash>>16u))&(spriteCount-1u);
     vec3 a = abs(t);
     uint axis = a.y>max(a.x, a.z)?1u:a.x>a.z?0u:2u;
-    uvec3 rgb = uvec3(round(clamp(tint, 0., 1.)*15.));
-    uint frame = axis*2u+uint(t[axis]>0.)+8u*uint(hand>0.);
+    uvec3 rgb = uvec3(round(clamp(tint, 0.0, 1.0)*15.0));
+    uint frame = axis*2u+uint(t[axis]>0.0)+8u*uint(hand>0.0);
     uint info = (rgb.r<<28u)|(rgb.g<<24u)|(rgb.b<<20u)|(frame<<16u);
     for (uint probe = 0u; probe<16u; probe++) {
         uint slot = (first+probe)&(spriteCount-1u);

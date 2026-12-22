@@ -10,13 +10,13 @@ bool refreshProbe(ivec3 cell) {
 }
 float probeSky(ivec3 cell) {
 #ifdef KV_END
-    return 1.;
+    return 1.0;
 #elif defined(KV_NETHER)
-    return 0.;
+    return 0.0;
 #else
     uvec2 self = worldLoad(cell);
     if (self.x != 0u) return skyAccess(self);
-    float best = -1.;
+    float best = -1.0;
     const ivec3 dirs[6] = ivec3[6](
         ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 1, 0),
         ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1)
@@ -25,7 +25,7 @@ float probeSky(ivec3 cell) {
         uvec2 nb = worldLoad(cell + dirs[i]);
         if (nb.x != 0u) best = max(best, skyAccess(nb));
     }
-    return best >= 0. ? best : float(eyeBrightnessSmooth.y) / 240.;
+    return best >= 0.0 ? best : float(eyeBrightnessSmooth.y) / 240.0;
 #endif
 }
 // A continuous sky boundary plus diffuse transport from the first visible
@@ -34,10 +34,10 @@ float probeSky(ivec3 cell) {
 vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir, int sampleDir, float cellSky) {
     ivec3 p = cell;
     ivec3 offset = ivec3(sign(d));
-    vec3 stride = 1./max(abs(d), vec3(1e-5));
-    vec3 next = .5*stride;
-    vec3 throughput = vec3(1.);
-    float wet = worldKind(worldLoad(cell)) == 3u ? min(next.x, min(next.y, next.z)) : 0.;
+    vec3 stride = 1.0/max(abs(d), vec3(1e-5));
+    vec3 next = 0.5*stride;
+    vec3 throughput = vec3(1.0);
+    float wet = worldKind(worldLoad(cell)) == 3u ? min(next.x, min(next.y, next.z)) : 0.0;
     for (int i = 0; i<KV_GI_STEPS; i++) {
         float end = min(next.x, min(next.y, next.z));
         ivec3 axis = ivec3(lessThanEqual(next, vec3(end)));
@@ -54,47 +54,47 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir, int sam
         vec3 n = -vec3(stepDir);
         if (k == KV_PARTIAL) {
             float exitT = min(next.x, min(next.y, next.z));
-            vec3 inv = mix(-stride, stride, greaterThanEqual(d, vec3(0.)));
-            if (!shapeHit(v, vec3(cell-p)+.5, inv, end, exitT, n)) continue;
+            vec3 inv = mix(-stride, stride, greaterThanEqual(d, vec3(0.0)));
+            if (!shapeHit(v, vec3(cell-p)+0.5, inv, end, exitT, n)) continue;
         }
         ivec3 adjacent = p-stepDir;
         uvec2 outside = worldLoad(adjacent);
         float open = skyAccess(v);
         // Only higher bounces cross a frame boundary. Reuse the previous
         // incident hemisphere at this exact world cell, never its camera image.
-        int face = n.x != 0. ? 0 : n.y != 0. ? 1 : 2;
-        int side = int(n[face]<0.);
-        vec3 ambient = sky*mix(open, open*open, .45)*(.65+.35*n.y);
+        int face = n.x != 0.0 ? 0 : n.y != 0.0 ? 1 : 2;
+        int side = int(n[face]<0.0);
+        vec3 ambient = sky*mix(open, open*open, 0.45)*(0.65+0.35*n.y);
         ivec3 old = adjacent-ivec3(floor(eye-viewDeltaCells()))+gridSize/2;
-        if (KV_GI_FEEDBACK>0. && frameCounter>1 && inGrid(old)) {
+        if (KV_GI_FEEDBACK>0.0 && frameCounter>1 && inGrid(old)) {
             vec3 previous = energy(filteredLobe(3*gridIndex(old)+face)[side]);
-            ambient = mix(ambient, previous, KV_GI_FEEDBACK*probeCoverage(vec3(adjacent)+.5-(eye-viewDeltaCells())));
+            ambient = mix(ambient, previous, KV_GI_FEEDBACK*probeCoverage(vec3(adjacent)+0.5-(eye-viewDeltaCells())));
         }
         vec3 flux = ambient+KV_LAMPS*lampIrradiance(adjacent, n);
         bool submerged = worldKind(outside) == KV_WATER;
-        float cosine = max(0., dot(n, submerged ? refractedSun(lightDir) : lightDir));
-        if (cosine>.0 && (open>.0 || submerged)) {
+        float cosine = max(0.0, dot(n, submerged ? refractedSun(lightDir) : lightDir));
+        if (cosine>0.0 && (open>0.0 || submerged)) {
             ivec3 q = adjacent-gridBase();
             vec3 trans = inGrid(q) ? unpackUnorm4x8(directProbe(gridIndex(q)).x).rgb :
-                vec3(smoothstep(.68, 1., open));
+                vec3(smoothstep(0.68, 1.0, open));
             flux += direct*cosine*trans;
         }
         vec3 albedo = worldAlbedo(v);
-        vec3 outgoing = min(vec3(.83), albedo*albedo)*flux + KV_LAMPS*worldTint(v)*worldEmission(v)*.06;
-        if (k == 4u) outgoing += vec3(.15, .28, .1)*sky*open;
-        if (wet>0.) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
-        return throughput*min(vec3(3.), outgoing);
+        vec3 outgoing = min(vec3(0.83), albedo*albedo)*flux + KV_LAMPS*worldTint(v)*worldEmission(v)*0.06;
+        if (k == 4u) outgoing += vec3(0.15, 0.28, 0.1)*sky*open;
+        if (wet>0.0) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
+        return throughput*min(vec3(3.0), outgoing);
     }
     uvec2 tail = worldLoad(p);
     float open = tail.x != 0u ? skyAccess(tail) : cellSky;
     // Opposite rays use opposite signs of the same cached sky gradient.
     #ifdef KV_END
-    vec3 horizon = sky+(sampleDir<0 ? -1. : 1.)*airLight(abs(sampleDir))*KV_SKY;
+    vec3 horizon = sky+(sampleDir<0 ? -1.0 : 1.0)*airLight(abs(sampleDir))*KV_SKY;
 #else
-    vec3 horizon = d.y>.0 ? sky : sky*.23+direct*min(.16, lightDir.y*.16);
+    vec3 horizon = d.y>0.0 ? sky : sky*0.23+direct*min(0.16, lightDir.y*0.16);
 #endif
-    if (wet>0.) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
-    return throughput*horizon*mix(open, open*open, .45);
+    if (wet>0.0) throughput *= exp(-waterAttenuation(viewerClimate())*wet);
+    return throughput*horizon*mix(open, open*open, 0.45);
 }
 
 void main() {
@@ -111,12 +111,12 @@ void main() {
     vec3 lightDir = keyDir();
     vec3 direct = atmosphericBeam();
 #ifdef KV_OVERWORLD
-    if (dot(sunDir(), lightDir)>0.) direct *= 1.25*KV_SUN;
+    if (dot(sunDir(), lightDir)>0.0) direct *= 1.25*KV_SUN;
 #endif
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
-    mat3 plus = mat3(0.), minus = mat3(0.);
-    vec3 weight = vec3(0.);
+    mat3 plus = mat3(0.0), minus = mat3(0.0);
+    vec3 weight = vec3(0.0);
     // Complementary latitudes and azimuths at adjacent probes. Anchor to the
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
     ivec3 world = cell+viewOrigin.xyz;
@@ -127,8 +127,8 @@ void main() {
         int shift = 8+layer*probePairs()+i;
         vec3 a = gatherRay(cell, d, sky, direct, lightDir, shift, cellSky);
         vec3 b = gatherRay(cell, -d, sky, direct, lightDir, -shift, cellSky);
-        vec3 pos = max(vec3(0.), d);
-        vec3 neg = max(vec3(0.), -d);
+        vec3 pos = max(vec3(0.0), d);
+        vec3 neg = max(vec3(0.0), -d);
         plus += outerProduct(a, pos)+outerProduct(b, neg);
         minus += outerProduct(a, neg)+outerProduct(b, pos);
         weight += abs(d);

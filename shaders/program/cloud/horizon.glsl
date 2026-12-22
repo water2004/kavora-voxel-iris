@@ -15,24 +15,24 @@ void main() {
     vec4 air = columnClimate(farBlock(cell));
     float front = deckFraction();
     float water = layerWater(front, air.w);
-    float tau = 0.;
+    float tau = 0.0;
     for (int j = 15; j >= 0; j--) {
         ivec3 dst = ivec3(cell&511, j);
         vec4 mass = unpackUnorm4x8(remoteData[flatten(dst, ivec2(512))]);
-        float k = 8.*(float(j)+.5);
+        float k = 8.0*(float(j)+0.5);
         vec4 field = mass*convectiveGrowth(k, air.xy, mass);
-        if (water>0.) addDeck(field, air, k, front, water);
-        float dh = cloudHeight(k+4.)-cloudHeight(k-4.);
+        if (water>0.0) addDeck(field, air, k, front, water);
+        float dh = cloudHeight(k+4.0)-cloudHeight(k-4.0);
         float optical = CLOUD_EXTINCTION*dh*field.g;
         // Approximate the probability that an eroded sample survives,
         // instead of converting every partially occupied cell to fog.
-        float profile = max(.001, field.r);
+        float profile = max(0.001, field.r);
         float kind = field.b/profile;
-        float halfP = .108+.118*kind;
-        float chance = exp2(-pow(halfP/profile, 2.25+4.*kind*kind));
-        float alpha = chance*(1.-exp(-1.55*optical));
-        float illumination = exp(-.33*tau-.094*optical);
-        imageStore(outerOut, dst, vec4(alpha, alpha*illumination, 0., 0.));
+        float halfP = 0.108+0.118*kind;
+        float chance = exp2(-pow(halfP/profile, 2.25+4.0*kind*kind));
+        float alpha = chance*(1.0-exp(-1.55*optical));
+        float illumination = exp(-0.33*tau-0.094*optical);
+        imageStore(outerOut, dst, vec4(alpha, alpha*illumination, 0.0, 0.0));
         tau += chance*optical;
     }
 }

@@ -11,7 +11,7 @@ vec4 integral(float at) {
 }
 
 vec4 shadowAverage(float center, float radius) {
-    float a = max(0., center-radius), b = min(192., center+radius);
+    float a = max(0.0, center-radius), b = min(192.0, center+radius);
     return (integral(b)-integral(a))/(b-a);
 }
 
@@ -23,7 +23,7 @@ void scan(int lane, int first, int offset, inout vec4 sum) {
 }
 void main() {
     float sine = keyDir().y;
-    if (sine <= .04) return;
+    if (sine <= 0.04) return;
     int lane = int(gl_LocalInvocationIndex);
     int line = int(gl_WorkGroupID.x);
     int first = 3*lane;
@@ -33,7 +33,7 @@ void main() {
     vec4 b = a+imageLoad(cloudShadowOut, p+stepDir);
     vec4 sum = b+imageLoad(cloudShadowOut, p+2*stepDir);
     memoryBarrierImage();
-    if (lane == 0) prefix[0] = vec4(0.);
+    if (lane == 0) prefix[0] = vec4(0.0);
     prefix[first+3] = sum;
     barrier();
     scan(lane, first, 1, sum);
@@ -50,11 +50,11 @@ void main() {
     // Radii on the plane perpendicular to the light. The first channel
     // spans from sea level to the lower deck, the others start inside it.
     float m = SUN_RADIUS/(sine*CLOUD_PITCH);
-    float ground = (CLOUD_BASE-64.+128.)*m;
-    float aloft = max(.5, 192.*m);
+    float ground = (CLOUD_BASE-64.0+128.0)*m;
+    float aloft = max(0.5, 192.0*m);
     for (int i = 0; i<3; i++) {
-        float u = float(first+i)+.5;
+        float u = float(first+i)+0.5;
         vec4 visibility = vec4(shadowAverage(u, ground).r, shadowAverage(u, aloft).gba);
-        imageStore(cloudShadowOut, p+i*stepDir, clamp(visibility, 0., 1.));
+        imageStore(cloudShadowOut, p+i*stepDir, clamp(visibility, 0.0, 1.0));
     }
 }

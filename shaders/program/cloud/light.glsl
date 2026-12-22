@@ -7,12 +7,12 @@ layout(rg8) uniform writeonly image3D opticalOut;
 // The eye stays within four material cells of the snapped origin.
 // Trilinear optical filtering can reach two more cells along each axis.
 bool opticalSupport(ivec2 local, int level) {
-    vec2 a = abs(vec2(local)-127.);
-    vec2 nearBox = max(vec2(0.), a-6.0625);
+    vec2 a = abs(vec2(local)-127.0);
+    vec2 nearBox = max(vec2(0.0), a-6.0625);
     vec2 farBox = a+6.0625;
     float invPitch = cloudResidual[level].w;
     float outer = CLOUD_END[level]*invPitch;
-    float inner = vec4(0., CLOUD_JOIN.xyz)[level]*invPitch;
+    float inner = vec4(0.0, CLOUD_JOIN.xyz)[level]*invPitch;
     return dot(nearBox, nearBox) <= outer*outer && dot(farBox, farBox) >= inner*inner;
 }
 
@@ -34,15 +34,15 @@ float opticalOpacity(int level, vec2 p, int j) {
 // Optical centres are at odd material coordinates. Both members of
 // the vertical pair, including all trilinear taps, lie inside one brick.
 vec2 pairOpacity(int level, vec2 p, int j, float gap) {
-    if (gap>.5/255.) return vec2(0.);
+    if (gap>0.5/255.0) return vec2(0.0);
     return vec2(opticalOpacity(level, p, j), opticalOpacity(level, p, j-1));
 }
 
 vec2 pairSky(vec2 opacity, inout float upper) {
     vec2 sky;
-    sky.x = upper+.5*opacity.x;
+    sky.x = upper+0.5*opacity.x;
     upper += opacity.x;
-    sky.y = upper+.5*opacity.y;
+    sky.y = upper+0.5*opacity.y;
     upper += opacity.y;
     return sky;
 }
@@ -51,14 +51,14 @@ vec2 pairSky(vec2 opacity, inout float upper) {
 // independent termination and sample the same material at each height.
 vec2 opticalSun(int level, vec2 p, int j, vec3 light) {
     vec2 h = vec2(cloudHeight(float(2*j+1)), cloudHeight(float(2*j-1)));
-    vec2 tau = vec2(0.);
+    vec2 tau = vec2(0.0);
     float a = CLOUD_NEAR_SUN;
-    float stepLength = 18.+cloudResidual[level].z*.38;
+    float stepLength = 18.0+cloudResidual[level].z*0.38;
     for (int i = 0; i<13; i++) {
-        float d = a+.45*stepLength;
+        float d = a+0.45*stepLength;
         vec2 y = h+d*light.y;
-        bool high = y.x>CLOUD_BASE && y.x<CLOUD_BASE+CLOUD_EXTENT && tau.x <= 32.;
-        bool low = y.y>CLOUD_BASE && y.y<CLOUD_BASE+CLOUD_EXTENT && tau.y <= 32.;
+        bool high = y.x>CLOUD_BASE && y.x<CLOUD_BASE+CLOUD_EXTENT && tau.x <= 32.0;
+        bool low = y.y>CLOUD_BASE && y.y<CLOUD_BASE+CLOUD_EXTENT && tau.y <= 32.0;
         if (!high && !low) break;
         vec2 q = p+d*light.xz;
         float r = length(q);
@@ -75,9 +75,9 @@ vec2 opticalSun(int level, vec2 p, int j, vec3 light) {
 }
 
 void storePair(ivec3 dst, int level, vec2 p, int j, vec3 light, vec2 sky, bool lit) {
-    vec2 tau = lit ? opticalSun(level, p, j, light) : vec2(0.);
-    imageStore(opticalOut, dst, vec4(sqrt(vec2(tau.x, sky.x)/vec2(48., 192.)), 0., 0.));
-    imageStore(opticalOut, dst-ivec3(0, 0, 1), vec4(sqrt(vec2(tau.y, sky.y)/vec2(48., 192.)), 0., 0.));
+    vec2 tau = lit ? opticalSun(level, p, j, light) : vec2(0.0);
+    imageStore(opticalOut, dst, vec4(sqrt(vec2(tau.x, sky.x)/vec2(48.0, 192.0)), 0.0, 0.0));
+    imageStore(opticalOut, dst-ivec3(0, 0, 1), vec4(sqrt(vec2(tau.y, sky.y)/vec2(48.0, 192.0)), 0.0, 0.0));
 }
 
 // 8x8 workgroup, eight columns, 32 vertical pairs per column. Each
@@ -98,7 +98,7 @@ void main() {
     ivec2 local = 2*(tile*ivec2(4, 2)+ivec2(slice&3, slice>>2));
     bool due = opticalDue(local, level, batch);
     ivec2 cell = cloudWindow[level].xy+local-128;
-    vec2 p = (vec2(local)-127.)*cloudResidual[level].z-cloudResidual[level].xy;
+    vec2 p = (vec2(local)-127.0)*cloudResidual[level].z-cloudResidual[level].xy;
     ivec2 brick = (cell>>2)&63;
     uint sunMask = 0u;
     if (split && due) {
@@ -106,7 +106,7 @@ void main() {
             int k = row+8*i;
             int b = 31-k;
             float gap = texelFetch(clearanceTex, ivec3(brick, b+level*32), 0).r;
-            if (gap<1.75/255.) sunMask |= 1u<<i;
+            if (gap<1.75/255.0) sunMask |= 1u<<i;
             slabs[8*k+col] = pairOpacity(level, p, 2*b+1, gap);
         }
     }
@@ -114,13 +114,13 @@ void main() {
     // One lane per column replays the exact top-down optical sum.
     // No floating-point reassociation, even for very thin layers.
     if (split && due && row == 0) {
-        float above = 0.;
+        float above = 0.0;
         for (int k = 0; k<32; k++)
             slabs[8*k+col] = pairSky(slabs[8*k+col], above);
     }
     barrier();
     if (!due) return;
-    float upper = 0.;
+    float upper = 0.0;
     vec3 light = cloudLight();
     for (int i = 0; i<(split?4:32); i++) {
         int k = split ? row+8*i : i;
@@ -136,7 +136,7 @@ void main() {
             // original column schedule and update every exposed strip.
             float gap = texelFetch(clearanceTex, ivec3(brick, b+level*32), 0).r;
             sky = pairSky(pairOpacity(level, p, j, gap), upper);
-            lit = gap<1.75/255.;
+            lit = gap<1.75/255.0;
         }
         storePair(ivec3((cell>>1)&127, j+level*64), level, p, j, light, sky, lit);
     }

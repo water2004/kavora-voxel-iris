@@ -11,20 +11,20 @@ layout(rgba16f) uniform image2D weatherMap;
 vec2 gaussianMode(ivec2 index, uint salt) {
     vec2 xi = randomVector(lattice(ivec3(index, 0), FFT_SIZE, salt)).xy;
     float phi = 6.28318530718*xi.x;
-    return sqrt(-2.*log(xi.y))*vec2(cos(phi), sin(phi));
+    return sqrt(-2.0*log(xi.y))*vec2(cos(phi), sin(phi));
 }
 
 vec4 spectrum(ivec2 index) {
     const int halfN = FFT_SIZE/2;
     vec2 k = vec2(((index+halfN)&(FFT_SIZE-1))-halfN);
-    if (dot(k, k) == 0.) return vec4(0.);
+    if (dot(k, k) == 0.0) return vec4(0.0);
     // A 32.768 km torus. Broad humid fronts and convection on a 5.6 km
     // scale, torn into smaller patches by two ~1 km wind-aligned fields.
-    vec2 along = vec2(dot(k, vec2(.8, .6)), dot(k, vec2(-.6, .8)));
-    vec2 r = vec2(length(along*vec2(1.38, .80)), length(along*vec2(1.15, .92)));
-    vec2 q = log(r/vec2(5.8, 32.))/vec2(.74, .75);
+    vec2 along = vec2(dot(k, vec2(0.8, 0.6)), dot(k, vec2(-0.6, 0.8)));
+    vec2 r = vec2(length(along*vec2(1.38, 0.80)), length(along*vec2(1.15, 0.92)));
+    vec2 q = log(r/vec2(5.8, 32.0))/vec2(0.74, 0.75);
     // Log-normal energy per octave. Normalize sum(amplitude^2) over k to 1.
-    vec2 amplitude = vec2(.30768048, .29954363)*exp(-.25*q*q)/r;
+    vec2 amplitude = vec2(0.30768048, 0.29954363)*exp(-0.25*q*q)/r;
     return vec4(amplitude.x*gaussianMode(index, 158u), amplitude.y*gaussianMode(index, 426u));
 }
 #endif
@@ -47,8 +47,8 @@ void main() {
 #ifdef WEATHER_SPECTRUM
         imageStore(weatherMap, ivec2(j, line), f);
 #else
-        vec2 state = vec2(.44, .47)+vec2(.161, .191)*f.xy+vec2(.094, .076)*f.zw;
-        imageStore(weatherMap, ivec2(line, j), vec4(state, .32*f.zw));
+        vec2 state = vec2(0.44, 0.47)+vec2(0.161, 0.191)*f.xy+vec2(0.094, 0.076)*f.zw;
+        imageStore(weatherMap, ivec2(line, j), vec4(state, 0.32*f.zw));
 #endif
     }
 }

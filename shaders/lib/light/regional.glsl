@@ -46,17 +46,17 @@ float spriteMaskFill(uvec2 rect) {
         if (entry.x == 0u) break;
         if (entry.xy == rect) return uintBitsToFloat(entry.w);
     }
-    return 0.;
+    return 0.0;
 }
 float opticalLevel(int id, float game) {
-    return defaultMask(id)>0. ? maskLevel(id) : nativeLevel(id, game);
+    return defaultMask(id)>0.0 ? maskLevel(id) : nativeLevel(id, game);
 }
 // The same unmodified atlas rectangle can be shared by many blocks.
 // A reference also carries that face's tint and its tangent frame.
 uint faceSlot(ivec3 c, vec3 n) {
     vec3 a = abs(n);
     int axis = a.y>max(a.x, a.z)?1:a.x>a.z?0:2;
-    return faceBase+uint(c.x+extent.x*(c.z+extent.z*c.y)+cellCount*(axis*2+int(n[axis]>0.)));
+    return faceBase+uint(c.x+extent.x*(c.z+extent.z*c.y)+cellCount*(axis*2+int(n[axis]>0.0)));
 }
 LampBrick loadLampBrick(int k) {
     uint i = regionalSlot(k);
@@ -72,8 +72,8 @@ uint lampHash(uint addr) {return (addr*2654435769u)&0x3ffffffu; }
 uint lampTag(int k, int index) {return uint(k*64+index); }
 #ifdef KV_RECORD_LAMPS
 float requestMask(vec2 mid, vec2 uv) {
-    uvec2 rect = uvec2(packUnorm2x16(mid), packUnorm2x16(2.*abs(mid-uv)));
-    if (any(equal(rect, uvec2(0u)))) return 0.;
+    uvec2 rect = uvec2(packUnorm2x16(mid), packUnorm2x16(2.0*abs(mid-uv)));
+    if (any(equal(rect, uvec2(0u)))) return 0.0;
     uint first = maskSlot(rect);
     for (uint i = 0u; i<8u; i++) {
         uint slot = (first+i)&(maskCount-1u);
@@ -83,20 +83,20 @@ float requestMask(vec2 mid, vec2 uv) {
         uint x = atomicCompSwap(spriteMasks[slot].x, 0u, rect.x);
         if (x != 0u && x != rect.x) continue;
         uint y = atomicCompSwap(spriteMasks[slot].y, 0u, rect.y);
-        if (y == 0u || y == rect.y) return 0.;
+        if (y == 0u || y == rect.y) return 0.0;
     }
-    return 0.;
+    return 0.0;
 }
 // Sample inside the face, at a level no coarser than its shorter side.
 // Only unmapped emitters need atlas colour in the regional directory.
 vec3 lampPaint(sampler2D atlas, vec2 mid, vec2 uv, vec3 tint) {
-    vec2 span = 2.*abs(mid-uv)*textureSize(atlas, 0);
-    float lod = clamp(floor(log2(max(1., min(span.x, span.y))))-1., 0., float(textureQueryLevels(atlas)-1));
-    vec2 d = .5*abs(mid-uv);
-    vec4 sum = vec4(0.);
+    vec2 span = 2.0*abs(mid-uv)*textureSize(atlas, 0);
+    float lod = clamp(floor(log2(max(1.0, min(span.x, span.y))))-1.0, 0.0, float(textureQueryLevels(atlas)-1));
+    vec2 d = 0.5*abs(mid-uv);
+    vec4 sum = vec4(0.0);
     for (int i = 0; i<4; i++) {
-        vec4 c = textureLod(atlas, mid+d*(2.*vec2(i&1, i>>1)-1.), lod);
-        sum += vec4(c.rgb, 1.)*c.a;
+        vec4 c = textureLod(atlas, mid+d*(2.0*vec2(i&1, i>>1)-1.0), lod);
+        sum += vec4(c.rgb, 1.0)*c.a;
     }
     return sum.rgb/max(sum.a, 1e-5)*tint;
 }
@@ -107,7 +107,7 @@ void recordLamp(ivec3 block, int id, uint level, vec3 paint) {
     int page = sectionIndex(s);
     int b = offsetIndex((block>>2)&3);
     atomicOr(activeBricks[page][b>>5], 1u<<(b&31));
-    if (defaultMask(id)>0.) atomicOr(extraBricks[page][b>>5], 1u<<(b&31));
+    if (defaultMask(id)>0.0) atomicOr(extraBricks[page][b>>5], 1u<<(b&31));
     int k = page*64+b;
     uint slot = regionalSlot(k);
     int index = offsetIndex(block&3);
@@ -116,7 +116,7 @@ void recordLamp(ivec3 block, int id, uint level, vec3 paint) {
     uint hash = lampHash(lampTag(k, index));
     // Four level bits, eight class bits, RGB444. The low byte of the
     // directory entry remains the collision tag.
-    uvec3 c = uvec3(round(clamp(paint, 0., 1.)*15.));
+    uvec3 c = uvec3(round(clamp(paint, 0.0, 1.0)*15.0));
     uint energyCode = (level<<20u)|(uint(id&255)<<12u)|(c.r<<8u)|(c.g<<4u)|c.b;
     atomicMax(directory[slot], energyCode);
     atomicMax(directory[tagSlot(hash)], (energyCode<<8u)|(hash>>18u));

@@ -14,22 +14,22 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
     ivec3 stepDir = sign(delta);
     uint type = worldKind(worldLoad(target));
     // Inset of the source in its cell, including its offset along Y.
-    float a = .499-emitterRadius(type)-emitterRise(type);
+    float a = 0.499-emitterRadius(type)-emitterRise(type);
     float n = float(count);
     // Reflect all axes towards positive indices. At path fraction t,
     // each component falls between (delta+a)*t and 1+(delta-a)*t.
     // Clip this swept box to slab [i,i+1] along its longest axis.
     vec2 u = (span+a)/(n-a);
-    vec2 v = max(vec2(0.), span-a)/(n+a);
+    vec2 v = max(vec2(0.0), span-a)/(n+a);
     bool open = true, cubes = true, dry = true;
     for (int i = 0; i <= count; i++) {
-        ivec2 lo = ivec2(floor(u*float(max(0, i-1))+.00001));
-        ivec2 hi = min(ivec2(span), ivec2(ceil(v*float(i+1)-.00001)));
+        ivec2 lo = ivec2(floor(u*float(max(0, i-1))+0.00001));
+        ivec2 hi = min(ivec2(span), ivec2(ceil(v*float(i+1)-0.00001)));
         // At the single fraction i/n every ray is inside the slab.
         // Blocking this smaller rectangle proves a fully opaque beam.
         float t = float(i)/n;
-        ivec2 fullLo = ivec2(floor((span+a)*t+.00001));
-        ivec2 fullHi = ivec2(ceil((span-a)*t-.00001));
+        ivec2 fullLo = ivec2(floor((span+a)*t+0.00001));
+        ivec2 fullHi = ivec2(ceil((span-a)*t-0.00001));
         bool blocked = i<count;
         for (int y = lo.y; y <= hi.y; y++) {
             for (int x = lo.x; x <= hi.x; x++) {
@@ -52,15 +52,15 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
 }
 
 uint lightMask(ivec3 cell) {
-    int tile = lightTile(vec3(cell)+.5);
+    int tile = lightTile(vec3(cell)+0.5);
     int count = int(lights[tile]);
     if (count == 0 || count>DETAIL_LIMIT) return 0u;
-    vec3 origin = vec3(cell)+.5-eye;
-    vec4 clip = gbufferProjection*gbufferModelView*vec4(origin, 1.);
-    if (max(abs(clip.x), abs(clip.y))>clip.w+2.9 || dot(origin, origin)>26.*26.) return 0u;
+    vec3 origin = vec3(cell)+0.5-eye;
+    vec4 clip = gbufferProjection*gbufferModelView*vec4(origin, 1.0);
+    if (max(abs(clip.x), abs(clip.y))>clip.w+2.9 || dot(origin, origin)>26.0*26.0) return 0u;
     // Deep air cells rarely host a surface. Omitting them, like
     // omitting off-screen cells, always retains the exact pixel path.
-    if (dot(origin, origin)>25. && worldKind(worldLoad(cell)) == 1u) {
+    if (dot(origin, origin)>25.0 && worldKind(worldLoad(cell)) == 1u) {
         int i = 0;
         for (; i<6; i++) {
             ivec3 stepDir = ivec3(0);
@@ -73,7 +73,7 @@ uint lightMask(ivec3 cell) {
     for (int i = 0; i<count; i++) {
         ivec3 lamp = emitterCell(tile, i);
         ivec3 r = abs(lamp-cell);
-        if (dot(vec3(r), vec3(r))>15.*15.) continue;
+        if (dot(vec3(r), vec3(r))>15.0*15.0) continue;
         uint code = classifyBeam(cell, lamp);
         if (code != 0u) bits |= 1u << (i+8*(int(code)-1));
     }
@@ -94,13 +94,13 @@ void main() {
     }
     int centerId = 3*draftIndex(cell);
     mat3 plus, minus;
-    float sum = 2.;
+    float sum = 2.0;
     for (int i = 0; i<3; i++) {
         uvec2 pair = draftLobe(centerId+i);
         plus[i] = sum*energy(pair.x);
         minus[i] = sum*energy(pair.y);
     }
-    for (int i = 0; KV_GI_FILTER>0. && i<6; i++) {
+    for (int i = 0; KV_GI_FILTER>0.0 && i<6; i++) {
         ivec3 d = ivec3(0);
         d[i>>1] = (i&1)*2-1;
         if (!inGrid(q+d)) continue;
@@ -108,9 +108,9 @@ void main() {
         uint other = worldKind(there);
         if (other == KV_UNKNOWN || other == KV_SOLID || other == KV_GLASS || center == KV_GLASS) continue;
         bool sameMedium = (center == KV_WATER) == (other == KV_WATER) && (center == KV_LEAVES) == (other == KV_LEAVES);
-        float w = KV_GI_FILTER*(sameMedium ? 1. : .16);
+        float w = KV_GI_FILTER*(sameMedium ? 1.0 : 0.16);
         w *= probeOpening(here, i)*probeOpening(there, i^1);
-        if (w == 0.) continue;
+        if (w == 0.0) continue;
         int id = 3*draftIndex(cell+d);
         for (int a = 0; a<3; a++) {
             uvec2 pair = draftLobe(id+a);

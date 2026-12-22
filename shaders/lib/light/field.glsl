@@ -6,7 +6,7 @@ uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 // Inventory contents persist in spectator mode even though the hands and
 // the player have left the scene. Gate every light consumer at the source.
 uniform bool isSpectator;
-#define hasMovingLights (!isSpectator && KV_HELD>0. && (opticalLevel(heldItemId,float(heldBlockLightValue))>0. || opticalLevel(heldItemId2,float(heldBlockLightValue2))>0.))
+#define hasMovingLights (!isSpectator && KV_HELD>0.0 && (opticalLevel(heldItemId,float(heldBlockLightValue))>0.0 || opticalLevel(heldItemId2,float(heldBlockLightValue2))>0.0))
 // Three contiguous planes of uvec2 pairs. Draft probes scroll in world
 // space. Filtered probes and direct light are indexed relative to the eye.
 const ivec3 gridSize = ivec3(64, 40, 64);
@@ -75,40 +75,40 @@ ivec3 emitterCell(int tile, int i) {
     ivec3 slotPos = ivec3((uvec3(encoded)>>uvec3(0, 14, 7))&uvec3(127, 63, 127));
     return (slotPos-viewOrigin.xyz)&(extent-1);
 }
-float emitterRadius(uint type) { return type == 2u ? .46 : type == 7u ? .083 : .16; }
+float emitterRadius(uint type) { return type == 2u ? 0.46 : type == 7u ? 0.083 : 0.16; }
 
 float probeCoverage(vec3 delta) {
-    return (1.-smoothstep(23., 31., length(delta.xz)))*(1.-smoothstep(12., 19., abs(delta.y)));
+    return (1.0-smoothstep(23.0, 31.0, length(delta.xz)))*(1.0-smoothstep(12.0, 19.0, abs(delta.y)));
 }
 float gridCoverage(ivec3 q) {
-    return probeCoverage(vec3(q-gridSize/2)+.5-fract(eye));
+    return probeCoverage(vec3(q-gridSize/2)+0.5-fract(eye));
 }
-uint packEnergy(vec3 x) { return packUnorm4x8(vec4(sqrt(max(vec3(0.), x))*.5, 0.)); }
+uint packEnergy(vec3 x) { return packUnorm4x8(vec4(sqrt(max(vec3(0.0), x))*0.5, 0.0)); }
 vec3 energy(uint word) {
     vec3 x = unpackUnorm4x8(word).rgb;
-    return x*x*4.;
+    return x*x*4.0;
 }
 
 uvec2 packDirect(vec3 trans, vec3 local, vec3 first) {
-    vec3 m = clamp(first/max(1e-6, luminance(local)), vec3(-1.), vec3(1.));
-    uvec3 s = uvec3(ivec3(round(m*15.)))&31u;
+    vec3 m = clamp(first/max(1e-6, luminance(local)), vec3(-1.0), vec3(1.0));
+    uvec3 s = uvec3(ivec3(round(m*15.0)))&31u;
     uint code = s.x|(s.y<<5u)|(s.z<<10u);
-    return uvec2(packUnorm4x8(vec4(trans, 0.))|(code<<24u),
+    return uvec2(packUnorm4x8(vec4(trans, 0.0))|(code<<24u),
                  packEnergy(local)|((code>>8u)<<24u));
 }
 
 vec3 lampMoment(uvec2 probe) {
     int code = int((probe.x>>24u)|((probe.y>>24u)<<8u));
-    return vec3(bitfieldExtract(code, 0, 5), bitfieldExtract(code, 5, 5), bitfieldExtract(code, 10, 5))/15.;
+    return vec3(bitfieldExtract(code, 0, 5), bitfieldExtract(code, 5, 5), bitfieldExtract(code, 10, 5))/15.0;
 }
 
 // The grid stores the mean over 4 pi. Reconstruct the cosine response
 // as a blend between isotropic illumination and one dominant direction.
 // This preserves unit mean over all normals, including opposed emitters.
 vec3 cosineResponse(uvec2 entry, vec3 n) {
-    if ((entry.y&0xffffffu) == 0u) return vec3(0.);
+    if ((entry.y&0xffffffu) == 0u) return vec3(0.0);
     vec3 moment = lampMoment(entry);
-    float gain = 1.-min(length(moment), 1.)+4.*max(0., dot(moment, n))/max(1., length(moment));
+    float gain = 1.0-min(length(moment), 1.0)+4.0*max(0.0, dot(moment, n))/max(1.0, length(moment));
     return energy(entry.y)*gain;
 }
 
@@ -134,16 +134,16 @@ int bounceIndex(ivec3 cell) {
     return bounceBase+q.x+64*(q.z+64*q.y);
 }
 vec3 diffuseResponse(uvec2 entry, vec3 kernel) {
-    return energy(entry.y)*max(0., 1.+dot(lampMoment(entry), kernel));
+    return energy(entry.y)*max(0.0, 1.0+dot(lampMoment(entry), kernel));
 }
 // Face stencil rather than diagonal taps through corners. Each adjacent
 // octant must also be open at the exact position where the stencil crosses.
 vec3 outerIrradiance(ivec3 cell, vec3 kernel) {
-    if (!worldContains(cell)) return vec3(0.);
+    if (!worldContains(cell)) return vec3(0.0);
     ivec3 sub = cell&1;
     uvec2 center = lampData[bounceIndex(cell)];
-    if (!openCorner(center.x, sub)) return vec3(0.);
-    float weight = 3.;
+    if (!openCorner(center.x, sub)) return vec3(0.0);
+    float weight = 3.0;
     vec3 sum = weight*diffuseResponse(center, kernel);
     for (int axis = 0; axis<3; axis++) {
         ivec3 other = cell;
@@ -151,7 +151,7 @@ vec3 outerIrradiance(ivec3 cell, vec3 kernel) {
         if (!worldContains(other)) continue;
         uvec2 adjacent = lampData[bounceIndex(other)];
         if (!openCorner(adjacent.x, other&1)) continue;
-        weight += 1.;
+        weight += 1.0;
         sum += diffuseResponse(adjacent, kernel);
     }
     return sum/weight;

@@ -14,12 +14,12 @@ void main() {
 #ifndef KV_UNTEXTURED
     c *= texture(gtexture, tex);
 #endif
-    if (c.a<max(.001, alphaTestRef)) discard;
+    if (c.a<max(0.001, alphaTestRef)) discard;
 #ifdef KV_ENTITY
     c.rgb = mix(c.rgb, entityColor.rgb, entityColor.a);
 #endif
 #ifdef KV_GLINT
-    layer = vec4(c.rgb*tint.a, 0.);
+    layer = vec4(c.rgb*tint.a, 0.0);
 #elif defined(KV_BRIGHT)
     layer = vec4(c.rgb*c.rgb*1.45, c.a);
 #else

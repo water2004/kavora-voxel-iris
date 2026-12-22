@@ -22,7 +22,7 @@ void main() {
     vec4 air = loadHalf4(columns[flatten(ivec3(cell, level), ivec2(256))]);
     float front = deckFraction();
     float water = layerWater(front, air.w);
-    bool bank = front>.0001 && cloudHeight(float(first+8))>air.z
+    bool bank = front>0.0001 && cloudHeight(float(first+8))>air.z
               && cloudHeight(float(first))<air.z+air.w;
     int quadrant = ((cell.x>>2)&1)+2*((cell.y>>2)&1);
     barrier();
@@ -32,11 +32,11 @@ void main() {
         vec4 mass = texelFetch(structureTex, texel, 0);
         // Moist air activates each convective shaft from the bottom.
         // Threshold and material channels were both premultiplied by P.
-        float growth = convectiveGrowth(float(first+s)+.5, air.xy, mass);
+        float growth = convectiveGrowth(float(first+s)+0.5, air.xy, mass);
         vec4 field = vec4(mass.rgb, texelFetch(insideTex, texel, 0).r)*growth;
-        if (bank) addDeck(field, air, float(first+s)+.5, front, water);
+        if (bank) addDeck(field, air, float(first+s)+0.5, front, water);
         imageStore(materialOut, texel, field);
-        if (field.r >= .5/255.) mask |= 1u<<(s>>2);
+        if (field.r >= 0.5/255.0) mask |= 1u<<(s>>2);
     }
     if ((mask&1u) != 0u) atomicOr(occupied[quadrant], 1u);
     if ((mask&2u) != 0u) atomicOr(occupied[quadrant+4], 1u);

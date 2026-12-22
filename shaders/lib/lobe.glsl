@@ -18,7 +18,7 @@ vec4 integratedAt(ivec2 p) {
     return vec4(unpackHalf2x16(data.x), unpackHalf2x16(data.y));
 }
 vec4 lobe(float nv, float roughness) {
-    vec2 q = vec2(sqrt(saturate(nv)), roughness)*lobeSize-.5;
+    vec2 q = vec2(sqrt(saturate(nv)), roughness)*lobeSize-0.5;
     ivec2 i = ivec2(floor(q));
     vec2 f = fract(q);
     return mix(mix(integratedAt(i), integratedAt(i+ivec2(1, 0)), f.x),
@@ -27,7 +27,7 @@ vec4 lobe(float nv, float roughness) {
 vec3 reflectedFraction(vec4 integral, vec3 f0) {
     // Return the missing energy of a perfect white conductor as a broad
     // lobe. Two Fresnel events give a conservative tint to that estimate.
-    return f0*integral.x+integral.y+f0*f0*max(0., 1.-integral.x-integral.y);
+    return f0*integral.x+integral.y+f0*f0*max(0.0, 1.0-integral.x-integral.y);
 }
 
 // A rough highlight still has a preferred direction. At grazing angles a
@@ -35,11 +35,11 @@ vec3 reflectedFraction(vec4 integral, vec3 f0) {
 // Keep the VNDF integral as the energy budget and redistribute within it.
 vec3 sharpFraction(vec4 integral, vec3 f0, float dist, float roughness) {
     vec3 k = f0*integral.z+integral.w;
-    float footprint = 2.*dist*length(gbufferProjectionInverse[1].xyz)/renderSize().y;
-    float weight = smoothstep(.005, .023, max(k.r, max(k.g, k.b)))*(1.-smoothstep(.05, .125, footprint));
-    float shoulder = 1.-smoothstep(.31, .56, roughness);
+    float footprint = 2.0*dist*length(gbufferProjectionInverse[1].xyz)/renderSize().y;
+    float weight = smoothstep(0.005, 0.023, max(k.r, max(k.g, k.b)))*(1.0-smoothstep(0.05, 0.125, footprint));
+    float shoulder = 1.0-smoothstep(0.31, 0.56, roughness);
     vec3 energy = reflectedFraction(integral, f0);
-    return min(energy, k+.27*shoulder*max(energy-k, vec3(0.)))*weight*shoulder;
+    return min(energy, k+0.27*shoulder*max(energy-k, vec3(0.0)))*weight*shoulder;
 }
 
 

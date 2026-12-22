@@ -9,21 +9,21 @@ void main() {
     if (any(greaterThanEqual(p, res))) return;
     vec2 uv = vec2(p)/vec2(res-1);
     float h = TOP*uv.y*uv.y;
-    float last = sqrt(h*(2.*PLANET+h)) + sqrt(TOP*(2.*PLANET+TOP));
+    float last = sqrt(h*(2.0*PLANET+h)) + sqrt(TOP*(2.0*PLANET+TOP));
     float lengthKm = mix(TOP-h, last, uv.x);
-    float q = (TOP-h)*(2.*PLANET+TOP+h);
-    float mu = (q-lengthKm*lengthKm)/max(.000001, 2.*(PLANET+h)*lengthKm);
+    float q = (TOP-h)*(2.0*PLANET+TOP+h);
+    float mu = (q-lengthKm*lengthKm)/max(0.000001, 2.0*(PLANET+h)*lengthKm);
     // Two-point quadrature on non-uniform segments resolves both the narrow
     // surface aerosol layer and long grazing paths from high altitude.
-    vec3 column = vec3(0.);
-    float a = 0.;
+    vec3 column = vec3(0.0);
+    float a = 0.0;
     for (int i = 1; i <= 32; ++i) {
-        float t = float(i)/32.;
+        float t = float(i)/32.0;
         float b = t*t*lengthKm;
-        vec2 s = a + (b-a)*vec2(.211324865, .788675135);
-        column += .5*(b-a)*(profiles(altitude(h, mu, s.x))+profiles(altitude(h, mu, s.y)));
+        vec2 s = a + (b-a)*vec2(0.211324865, 0.788675135);
+        column += 0.5*(b-a)*(profiles(altitude(h, mu, s.x))+profiles(altitude(h, mu, s.y)));
         a = b;
     }
     // Storing the Mie column separately permits continuous weather changes.
-    imageStore(transOut, p, vec4(exp(-airExtinction(column, 0.)), column.y));
+    imageStore(transOut, p, vec4(exp(-airExtinction(column, 0.0)), column.y));
 }

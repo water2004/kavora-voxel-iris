@@ -14,20 +14,20 @@ ivec2 reliefCell(ivec2 cell, ivec2 size) {
 bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool shadow,
                  out vec3 hit, out vec2 wall, out ivec2 cell) {
     ivec2 stepDir = ivec2(sign(delta));
-    vec2 stride = 1./max(abs(delta), vec2(1e-20));
-    vec2 edge = mix(fract(start.xy), 1.-fract(start.xy), greaterThanEqual(delta, vec2(0.)))*stride;
-    float enter = 0.;
-    wall = vec2(0.);
+    vec2 stride = 1.0/max(abs(delta), vec2(1e-20));
+    vec2 edge = mix(fract(start.xy), 1.0-fract(start.xy), greaterThanEqual(delta, vec2(0.0)))*stride;
+    float enter = 0.0;
+    wall = vec2(0.0);
     cell = ivec2(floor(start.xy));
     while (enter<limit) {
         ivec2 pixel = tile.xy+reliefCell(cell, tile.zw);
-        float depth = 1.-texelFetch(normals, pixel, mip).a;
+        float depth = 1.0-texelFetch(normals, pixel, mip).a;
         float leave = min(edge.x, edge.y);
         if (shadow) {
             float cover = start.z-enter-depth;
-            if (cover>1e-6) { hit = vec3(0., 0., cover); return true; }
+            if (cover>1e-6) { hit = vec3(0.0, 0.0, cover); return true; }
         } else if (depth <= leave) {
-            if (depth >= enter) wall = vec2(0.);
+            if (depth >= enter) wall = vec2(0.0);
             float t = max(enter, depth);
             hit = vec3(start.xy+delta*t, t);
             return true;
@@ -36,7 +36,7 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
         ivec2 stepCell = ivec2(axes)*stepDir;
         cell += stepCell;
         wall = -vec2(stepCell);
-        edge += mix(vec2(0.), stride, axes);
+        edge += mix(vec2(0.0), stride, axes);
         enter = leave;
     }
     return false;
@@ -44,16 +44,16 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
 #endif
 
 vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibility, out float pomDist) {
-    side = vec3(0.);
-    visibility = 1.;
-    pomDist = 0.;
+    side = vec3(0.0);
+    visibility = 1.0;
+    pomDist = 0.0;
 #ifdef KV_TRACE_RELIEF
-    if (isFoliage(material) || dot(tbn[0], tbn[0]) < .5) return st;
-    vec3 v = (player-gbufferModelViewInverse[3].xyz)*tbn;
-    if (v.z >= 0.) return st;
+    if (isFoliage(material_id) || dot(tbn[0], tbn[0]) < 0.5) return st;
+    vec3 v = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * tbn;
+    if (v.z >= 0.0) return st;
     vec2 size = vec2(textureSize(normals, 0));
-    ivec2 lo = max(ivec2(0), ivec2(round((mid-halfTile)*size)));
-    ivec2 hi = min(ivec2(size), ivec2(round((mid+halfTile)*size)));
+    ivec2 lo = max(ivec2(0), ivec2(round((block_texture_center_uv - block_texture_half_size_uv) * size)));
+    ivec2 hi = min(ivec2(size), ivec2(round((block_texture_center_uv + block_texture_half_size_uv) * size)));
     ivec2 extent = hi-lo;
     if (any(lessThanEqual(extent, ivec2(0)))) return st;
 
@@ -62,7 +62,7 @@ vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibi
     vec2 u = dx*size, w = dy*size;
     float area = abs(u.x*w.y-u.y*w.x);
     int aligned = findLSB(lo.x|lo.y|extent.x|extent.y);
-    int mip = min(int(.5*log2(max(1., area))), min(aligned, textureQueryLevels(normals)-1));
+    int mip = min(int(0.5*log2(max(1.0, area))), min(aligned, textureQueryLevels(normals)-1));
     ivec4 tile = ivec4(lo, extent)>>mip;
     vec2 q = (st*size-vec2(lo))*exp2(-float(mip));
     vec2 slope = KV_HEIGHT*v.xy;
@@ -72,23 +72,23 @@ vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibi
     vec3 hit;
     vec2 wall;
     ivec2 cell;
-    if (!traceRelief(tile, mip, vec3(q, 0.), slope*vec2(tile.zw), 1.000001, false, hit, wall, cell)) return st;
+    if (!traceRelief(tile, mip, vec3(q, 0.0), slope*vec2(tile.zw), 1.000001, false, hit, wall, cell)) return st;
     pomDist = hit.z*KV_HEIGHT*length(v)/denom;
 
-    vec2 coord = vec2(reliefCell(cell, tile.zw))+.5;
-    if (any(notEqual(wall, vec2(0.)))) side = normalize(tbn*vec3(wall, 0.));
+    vec2 coord = vec2(reliefCell(cell, tile.zw))+0.5;
+    if (any(notEqual(wall, vec2(0.0)))) side = normalize(tbn*vec3(wall, 0.0));
     vec3 light = keyDir()*tbn;
-    if (light.z>0. && hit.z>0.) {
+    if (light.z>0.0 && hit.z>0.0) {
         vec2 sun = KV_HEIGHT*light.xy/light.z;
-        if (KV_PARALLAX_SHADOW>0.) {
-            float floorVis = clamp(1.-.68*KV_PARALLAX_SHADOW, 0., 1.);
-            if (dot(wall, sun)<0.) visibility = floorVis;
+        if (KV_PARALLAX_SHADOW>0.0) {
+            float floorVis = clamp(1.0-0.68*KV_PARALLAX_SHADOW, 0.0, 1.0);
+            if (dot(wall, sun)<0.0) visibility = floorVis;
             else {
                 hit.xy += wall*1e-4;
-                float reach = min(hit.z, 1./max(1e-7, max(abs(sun.x), abs(sun.y))));
+                float reach = min(hit.z, 1.0/max(1e-7, max(abs(sun.x), abs(sun.y))));
                 vec3 blocker;
                 if (traceRelief(tile, mip, hit, sun*vec2(tile.zw), reach, true, blocker, wall, cell))
-                    visibility = mix(floorVis, 1., exp(-blocker.z*6.));
+                    visibility = mix(floorVis, 1.0, exp(-blocker.z*6.0));
             }
         }
     }

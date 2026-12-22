@@ -4,14 +4,14 @@ uniform sampler2D normals, specular;
 uniform float alphaTestRef;
 uniform vec4 entityColor;
 
-in vec2 tex, lm;
-in vec4 vertexColor;
-in vec3 faceNormal, player;
-in vec4 tangent;
-flat in vec2 mid, halfTile;
-flat in int material;
-flat in float emission;
-flat in float maskFill;
+in vec2 texture_uv, block_and_sky_light;
+in vec4 vertex_color;
+in vec3 face_normal, pos_relative_to_camera;
+in vec4 texture_right_dir_and_flip;
+flat in vec2 block_texture_center_uv, block_texture_half_size_uv;
+flat in int material_id;
+flat in float glow_strength;
+flat in float glowing_area_ratio_of_texture;
 
 #if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
 #include "/lib/glint.glsl"
@@ -22,100 +22,100 @@ flat in float maskFill;
 #include "/lib/interface.glsl"
 #ifdef KV_INLINE
 /* RENDERTARGETS: 4,5,8 */
-layout(location = 2) out vec4 glintLayer;
+layout(location = 2) out vec4 enchant_glint_out;
 #else
 /* RENDERTARGETS: 4,5 */
 #endif
-layout(location = 0) out vec4 front;
-layout(location = 1) out vec4 interfaceData;
+layout(location = 0) out vec4 transparent_color_out;
+layout(location = 1) out vec4 transparent_surface_out;
 #else
 #ifdef KV_INLINE
 /* RENDERTARGETS: 0,1,2,3,8 */
-layout(location = 4) out vec4 glintLayer;
+layout(location = 4) out vec4 enchant_glint_out;
 #else
 /* RENDERTARGETS: 0,1,2,3 */
 #endif
-layout(location = 0) out vec4 base;
-layout(location = 1) out vec4 surface;
-layout(location = 2) out vec4 spec;
-layout(location = 3) out vec4 attributes;
+layout(location = 0) out vec4 color_and_corner_shadow_out;
+layout(location = 1) out vec4 normal_and_light_out;
+layout(location = 2) out vec4 material_pbr_out;
+layout(location = 3) out vec4 extra_surface_data_out;
 #endif
 
 #include "/lib/relief.glsl"
 
 void main() {
-    vec3 geomNormal = length(faceNormal) > .1
-        ? normalize(faceNormal)
-        : safeUnit(cross(dFdx(player), dFdy(player)));
-    if (dot(geomNormal, player) > 0.) geomNormal = -geomNormal;
+    vec3 flat_face_normal = length(face_normal) > 0.1
+        ? normalize(face_normal)
+        : safeUnit(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
+    if (dot(flat_face_normal, pos_relative_to_camera) > 0.0) flat_face_normal = -flat_face_normal;
 
-    vec3 tangentDir = safeUnit(tangent.xyz - dot(tangent.xyz, geomNormal) * geomNormal);
+    vec3 texture_right_dir = safeUnit(texture_right_dir_and_flip.xyz - dot(texture_right_dir_and_flip.xyz, flat_face_normal) * flat_face_normal);
     // Iris encodes the sign relative to T cross N, with V increasing down the sprite.
-    mat3 tbn = mat3(tangentDir, safeUnit(cross(tangentDir, geomNormal)) * sign(tangent.w), geomNormal);
+    mat3 texture_to_world_basis = mat3(texture_right_dir, safeUnit(cross(texture_right_dir, flat_face_normal)) * sign(texture_right_dir_and_flip.w), flat_face_normal);
 
-    vec2 dx = dFdx(tex);
-    vec2 dy = dFdy(tex);
+    vec2 uv_step_x = dFdx(texture_uv);
+    vec2 uv_step_y = dFdy(texture_uv);
 #ifdef KV_UPSCALE
     // Keep the source texture footprint tied to the resolved pixel grid.
-    dx *= sceneScale().x;
-    dy *= sceneScale().y;
+    uv_step_x *= sceneScale().x;
+    uv_step_y *= sceneScale().y;
 #endif
 
-    vec3 reliefSide;
-    float reliefVisibility, pomDist;
-    vec2 displacedUV = relief(tex, tbn, dx, dy, reliefSide, reliefVisibility, pomDist);
+    vec3 parallax_wall_normal;
+    float parallax_self_shadow, parallax_depth_distance;
+    vec2 parallax_shifted_uv = relief(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, parallax_wall_normal, parallax_self_shadow, parallax_depth_distance);
 
-    vec4 albedo = textureGrad(gtexture, displacedUV, dx, dy);
+    vec4 base_color = textureGrad(gtexture, parallax_shifted_uv, uv_step_x, uv_step_y);
 #ifdef KV_TERRAIN
-    albedo.rgb *= vertexColor.rgb;
+    base_color.rgb *= vertex_color.rgb;
 #else
-    albedo *= vertexColor;
+    base_color *= vertex_color;
 #endif
 
 #ifdef KV_INLINE
-    glintLayer = vec4(inlineGlint(), 0.);
+    enchant_glint_out = vec4(inlineGlint(), 0.0);
 #endif
 #if defined(KV_ACTOR) || defined(KV_HAND)
-    albedo.rgb = mix(albedo.rgb, entityColor.rgb, entityColor.a);
+    base_color.rgb = mix(base_color.rgb, entityColor.rgb, entityColor.a);
 #endif
 
 #ifdef KV_TRANSPARENT
-    if (albedo.a < .001 && material != MAT_WATER) discard;
-    front = albedo;
-    interfaceData = packInterface(octEncode(geomNormal), uint(material), lm.y, false);
+    if (base_color.a < 0.001 && material_id != MAT_WATER) discard;
+    transparent_color_out = base_color;
+    transparent_surface_out = packInterface(octEncode(flat_face_normal), uint(material_id), block_and_sky_light.y, false);
 #else
-    if (albedo.a < max(.01, alphaTestRef)) discard;
+    if (base_color.a < max(0.01, alphaTestRef)) discard;
 
-    vec4 normalMap = textureGrad(normals, displacedUV, dx, dy);
+    vec4 normal_map_sample = textureGrad(normals, parallax_shifted_uv, uv_step_x, uv_step_y);
     // Metal IDs and emission sentinels must survive sampler filtering.
-    vec2 specSize = vec2(textureSize(specular, 0));
-    float footprint = max(length(dx * specSize), length(dy * specSize));
-    int lod = clamp(int(round(log2(max(footprint, 1.)))), 0, textureQueryLevels(specular) - 1);
-    ivec2 specDim = textureSize(specular, lod);
-    vec4 pbr = texelFetch(specular, clamp(ivec2(displacedUV * specDim), ivec2(0), specDim - 1), lod);
+    vec2 pbr_texture_size = vec2(textureSize(specular, 0));
+    float screen_pixel_size_in_texture = max(length(uv_step_x * pbr_texture_size), length(uv_step_y * pbr_texture_size));
+    int mip_level = clamp(int(round(log2(max(screen_pixel_size_in_texture, 1.0)))), 0, textureQueryLevels(specular) - 1);
+    ivec2 pbr_mip_size = textureSize(specular, mip_level);
+    vec4 pbr_texture_sample = texelFetch(specular, clamp(ivec2(parallax_shifted_uv * pbr_mip_size), ivec2(0), pbr_mip_size - 1), mip_level);
 
-    vec3 shadingNormal = geomNormal;
-    float ao = 1.;
-    vec2 normalXY = (normalMap.xy * 255. - 128.) / 127.;
-    if (dot(tangentDir, tangentDir) > .5 && dot(normalXY, normalXY) < 1.04) {
-        normalXY *= KV_NORMAL;
-        shadingNormal = safeUnit(tbn * vec3(normalXY, sqrt(max(.001, 1. - dot(normalXY, normalXY)))));
-        ao = normalMap.b;
+    vec3 detailed_normal = flat_face_normal;
+    float corner_shadow = 1.0;
+    vec2 normal_map_xy = (normal_map_sample.xy * 255.0 - 128.0) / 127.0;
+    if (dot(texture_right_dir, texture_right_dir) > 0.5 && dot(normal_map_xy, normal_map_xy) < 1.04) {
+        normal_map_xy *= KV_NORMAL;
+        detailed_normal = safeUnit(texture_to_world_basis * vec3(normal_map_xy, sqrt(max(0.001, 1.0 - dot(normal_map_xy, normal_map_xy)))));
+        corner_shadow = normal_map_sample.b;
     }
-    if (dot(reliefSide, reliefSide) > 0.) {
-        shadingNormal = safeUnit(mix(shadingNormal, reliefSide, KV_PARALLAX_SIDE));
+    if (dot(parallax_wall_normal, parallax_wall_normal) > 0.0) {
+        detailed_normal = safeUnit(mix(detailed_normal, parallax_wall_normal, KV_PARALLAX_SIDE));
     }
 #ifdef KV_TERRAIN
-    ao *= vertexColor.a;
+    corner_shadow *= vertex_color.a;
 #endif
 
-    base = vec4(albedo.rgb, ao);
-    surface = vec4(octEncode(shadingNormal), lm);
-    spec = pbr;
-    attributes = vec4(
-        octEncode(geomNormal),
-        packFaceMeta(material, pomDist),
-        packSourceMeta(emission, reliefVisibility, maskFill)
+    color_and_corner_shadow_out = vec4(base_color.rgb, corner_shadow);
+    normal_and_light_out = vec4(octEncode(detailed_normal), block_and_sky_light);
+    material_pbr_out = pbr_texture_sample;
+    extra_surface_data_out = vec4(
+        octEncode(flat_face_normal),
+        packFaceMeta(material_id, parallax_depth_distance),
+        packSourceMeta(glow_strength, parallax_self_shadow, glowing_area_ratio_of_texture)
     );
 #endif
 }

@@ -3,7 +3,7 @@
 // Four parallel beams per cube face cover the complete 2x2 footprint.
 // The input is always the direct field; never feed back last frame's bounce.
 vec3 gatherLamp(ivec3 p, ivec3 stepDir) {
-    vec3 tr = vec3(1.);
+    vec3 tr = vec3(1.0);
     vec3 d = vec3(stepDir);
     for (int i = 0; i<8; i++) {
         p += stepDir;
@@ -17,13 +17,13 @@ vec3 gatherLamp(ivec3 p, ivec3 stepDir) {
         vec3 n = -d;
         if (k == KV_PARTIAL) {
             vec3 inv = mix(vec3(1e20), d, notEqual(stepDir, ivec3(0)));
-            if (!shapeHit(v, .5-d, inv, .5, 1.5, n)) continue;
+            if (!shapeHit(v, 0.5-d, inv, 0.5, 1.5, n)) continue;
         }
         vec3 albedo = worldAlbedo(v);
         vec3 light = cosineResponse(lampAt(p-stepDir), n);
-        return tr*min(vec3(.83), albedo*albedo)*light;
+        return tr*min(vec3(0.83), albedo*albedo)*light;
     }
-    return vec3(0.);
+    return vec3(0.0);
 }
 
 shared uint dirty, lit;
@@ -52,13 +52,13 @@ void main() {
         uint k = worldKind(worldLoad(base+cornerOffset(i)));
         if (k != KV_SOLID && k != KV_UNKNOWN && k != KV_GLASS) open |= 1u<<i;
     }
-    vec3 total = vec3(0.), first = vec3(0.);
+    vec3 total = vec3(0.0), first = vec3(0.0);
     if (open != 0u && lit != 0u) {
         for (int face = 0; face<6; face++) {
             int axis = face>>1;
             ivec3 dir = ivec3(0);
             dir[axis] = (face&1)*2-1;
-            vec3 radiance = vec3(0.);
+            vec3 radiance = vec3(0.0);
             for (int j = 0; j<4; j++) {
                 ivec3 d = ivec3(0);
                 d[axis] = face&1;
@@ -73,7 +73,7 @@ void main() {
             first += vec3(dir)*luminance(radiance);
         }
     }
-    uvec2 result = packDirect(vec3(0.), total/24., first/24.);
+    uvec2 result = packDirect(vec3(0.0), total/24.0, first/24.0);
     result.x |= open;
     lampData[bounceIndex(base)] = result;
 }

@@ -11,17 +11,17 @@ void main() {
     float stop = cloudEndpoint(physical);
     vec3 ray = worldRay(physical);
     float spatial = hash12(floor(gl_FragCoord.xy));
-    float animated = fract(spatial+.618033989*float(frameCounter&63));
-    vec2 offset = temporalEnabled>.5 ? .07+.86*vec2(animated, spatial) : vec2(.5);
-    float t = 0.;
+    float animated = fract(spatial+0.618033989*float(frameCounter&63));
+    vec2 offset = temporalEnabled>0.5 ? 0.07+0.86*vec2(animated, spatial) : vec2(0.5);
+    float t = 0.0;
 #ifdef KV_CLOUDS
     layer = traceClouds(ray, stop, offset, false, t);
-    if (layer.a>0.) {
+    if (layer.a>0.0) {
         vec4 mist = fogAt(physical, t);
         layer.rgb = mist.a*layer.rgb+mist.rgb*layer.a;
     }
 #else
-    layer = vec4(0.);
+    layer = vec4(0.0);
 #endif
     depths = vec2(t, stop);
 }

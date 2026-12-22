@@ -10,38 +10,38 @@ const ivec3 workGroups=ivec3(16,1,1);
 // See E. Bruneton, Real-time High-Quality Rendering of Non-Rotating
 // Black Holes (2020), Eq. 8. This table has one observer radius.
 const float H = ORBIT_PI/float(ORBIT_ARC);
-vec2 derivative(vec2 p) { return vec2(p.y,p.x*(1.5*p.x-1.)); }
+vec2 derivative(vec2 p) { return vec2(p.y,p.x*(1.5*p.x-1.0)); }
 
 vec2 stepOrbit(vec2 p) {
-    if (p.x<=0. || p.x>=1.) return p;
+    if (p.x<=0.0 || p.x>=1.0) return p;
     vec2 a = derivative(p);
-    vec2 b = derivative(p+.5*H*a);
-    vec2 c = derivative(p+.5*H*b);
+    vec2 b = derivative(p+0.5*H*a);
+    vec2 c = derivative(p+0.5*H*b);
     vec2 d = derivative(p+H*c);
-    return p+(H/6.)*(a+2.*(b+c)+d);
+    return p+(H/6.0)*(a+2.0*(b+c)+d);
 }
 
 void main() {
     int col = int(gl_GlobalInvocationID.y)*128+int(gl_GlobalInvocationID.x);
-    float alpha = clamp(orbitAngle(col),.0001,ORBIT_PI-.0001);
+    float alpha = clamp(orbitAngle(col),0.0001,ORBIT_PI-0.0001);
     vec2 initial = vec2(OBSERVER_U,ORBIT_FACTOR*cos(alpha)/sin(alpha));
-    vec2 p = initial, halfTurn = p, escape = vec2(0.);
+    vec2 p = initial, halfTurn = p, escape = vec2(0.0);
     // A plane through the origin intersects a ray once every half turn.
     // Save the two dominant disk images. Continue tracing to the celestial
     // sphere so a narrow arc of lensed stars can still escape beyond them.
     for (int i=0;i<5*ORBIT_ARC;i++) {
         vec2 q = stepOrbit(p);
-        if (p.x>0. && q.x<=0.) {
+        if (p.x>0.0 && q.x<=0.0) {
             float angle = H*(float(i)+p.x/(p.x-q.x));
             escape = vec2(cos(angle),sin(angle));
         }
         p = q;
         if (i==ORBIT_ARC-1) halfTurn = p;
-        if (i>=ORBIT_ARC-1 && (p.x<=0. || p.x>=1.)) break;
+        if (i>=ORBIT_ARC-1 && (p.x<=0.0 || p.x>=1.0)) break;
     }
     // Re-evaluation keeps the 129-row working set out of private memory.
     for (int j=0;j<=ORBIT_ARC;j++) {
-        vec2 u = clamp(vec2(initial.x,halfTurn.x),0.,1.);
+        vec2 u = clamp(vec2(initial.x,halfTurn.x),0.0,1.0);
         paths[j*ORBIT_WIDTH+col]=uvec2(packHalf2x16(u),packHalf2x16(escape));
         initial = stepOrbit(initial);
         halfTurn = stepOrbit(halfTurn);

@@ -22,7 +22,7 @@ void main() {
         int below = findMSB(column<<(31-k));
         int above = findLSB(column>>k);
         int d = min(31-below, above<0?CAP:above);
-        imageStore(clearance, ivec3(id.xy, base+k), vec4(min(CAP, d)/255.));
+        imageStore(clearance, ivec3(id.xy, base+k), vec4(min(CAP, d)/255.0));
     }
 }
 #else
@@ -40,7 +40,7 @@ void main() {
     if (!cloudDirty(id.z>>5) && !cloudRefresh(id.z>>5)) return;
     float d = neighbour(id, 0);
     for (int i = 1; i<CAP; i++) {
-        float offset = float(i)/255.;
+        float offset = float(i)/255.0;
         if (d <= offset) break;
         d = min(d, max(offset, min(neighbour(id, i), neighbour(id, -i))));
     }

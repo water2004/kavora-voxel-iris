@@ -8,14 +8,14 @@ float logLight(vec3 rgb) {
 // applying most of the correction to the local base. Gate each level
 // against the centre so a bright window cannot darken its frame.
 float localExposure(vec4 pyramid, float ev, float amount) {
-    vec4 stops = pyramid+ev-log2(.18);
+    vec4 stops = pyramid+ev-log2(0.18);
     vec4 bias = -2.5*smoothstep(1.25, 6.75, stops);
     vec3 distanceEV = abs(stops.yzw-stops.xxx);
-    vec3 support = vec3(.35, .26, .19)*(1.-smoothstep(.45, 2., distanceEV));
+    vec3 support = vec3(0.35, 0.26, 0.19)*(1.0-smoothstep(0.45, 2.0, distanceEV));
     return exp2(amount*(bias.x+dot(support, bias.yzw-bias.xxx)));
 }
 
 vec3 bloomFlux(vec3 x) {
-    float y = max(0., luminance(x));
-    return x*(y/(y+.155));
+    float y = max(0.0, luminance(x));
+    return x*(y/(y+0.155));
 }

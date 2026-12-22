@@ -7,5 +7,5 @@ vec3 inlineGlint() {
         return c*c;
     }
 #endif
-    return vec3(0.);
+    return vec3(0.0);
 }

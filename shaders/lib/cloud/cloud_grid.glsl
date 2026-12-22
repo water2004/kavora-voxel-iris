@@ -3,29 +3,29 @@
 // All storage is X, Z, height. Each cascade is a separate torus in XZ
 // and a clamped, quadratically stretched stack in altitude. The two spare
 // half cells keep trilinear filtering away from the other cascades.
-const float CLOUD_RANGE = 24000.;
-#define CLOUD_EXTINCTION (.178*cloudDensity())
+const float CLOUD_RANGE = 24000.0;
+#define CLOUD_EXTINCTION (0.178*cloudDensity())
 // Reserve the first 48 m for high frequency self-shadowing. The
 // optical grid stores the remaining sun integral at the shading point.
-const float CLOUD_NEAR_SUN = 48.;
+const float CLOUD_NEAR_SUN = 48.0;
 
 // Above terrain the upper deck remains sunlit for longer. The beam
 // lookup in skyview.comp uses this same solar to lunar transition.
-vec3 cloudLight() { return sunDir().y<-.061 ? -sunDir() : sunDir(); }
-const vec4 CLOUD_JOIN = vec4(1190., 3230., 8640., 21000.);
-const vec4 CLOUD_END = vec4(1650., 4260., 11520., 24000.);
+vec3 cloudLight() { return sunDir().y<-0.061 ? -sunDir() : sunDir(); }
+const vec4 CLOUD_JOIN = vec4(1190.0, 3230.0, 8640.0, 21000.0);
+const vec4 CLOUD_END = vec4(1650.0, 4260.0, 11520.0, 24000.0);
 
 float cloudHeight(float cell) {
-    return CLOUD_BASE+cell*(12.+.09375*cell);
+    return CLOUD_BASE+cell*(12.0+0.09375*cell);
 }
 
 float heightCell(float height) {
-    float dy = max(0., height-CLOUD_BASE);
-    return 2.*dy/(12.+sqrt(144.+.375*dy));
+    float dy = max(0.0, height-CLOUD_BASE);
+    return 2.0*dy/(12.0+sqrt(144.0+0.375*dy));
 }
 
 int cloudLevel(float r) {
-    return r<CLOUD_END.x ? 0 : r<CLOUD_END.y ? 1 : r<11520. ? 2 : 3;
+    return r<CLOUD_END.x ? 0 : r<CLOUD_END.y ? 1 : r<11520.0 ? 2 : 3;
 }
 
 // Position relative to the eye in XZ, absolute altitude in Y. Sampling
@@ -37,7 +37,7 @@ vec2 cloudGridXZ(int level, vec2 p) {
 }
 
 vec3 cloudUVW(int level, vec2 xz, float k) {
-    return vec3(xz, clamp(k, .5, 127.5)+float(level*128))/vec3(256., 256., 512.);
+    return vec3(xz, clamp(k, 0.5, 127.5)+float(level*128))/vec3(256.0, 256.0, 512.0);
 }
 
 bool cloudRefresh(int level) {
@@ -63,21 +63,21 @@ ivec2 cloudBlock(ivec2 cell, int level) {
 // progressively with layered condensate. Keep this envelope independent
 // of the four convective families and use it in every distance band.
 float deckFraction() {
-    return max(smoothstep(.04, .86, rainStrength), smoothstep(1.07, 1.83, cloudCover()));
+    return max(smoothstep(0.04, 0.86, rainStrength), smoothstep(1.07, 1.83, cloudCover()));
 }
 
 float layerWater(float front, float span) {
-    return front*(.39-.14*rainStrength+.085*saturate(thunderStrength))*smoothstep(100., 480., span);
+    return front*(0.39-0.14*rainStrength+0.085*saturate(thunderStrength))*smoothstep(100.0, 480.0, span);
 }
 
 float convectiveGrowth(float k, vec2 state, vec4 mass) {
-    float h = smoothstep(15., 78., k);
-    float humidity = mix(state.x, state.y, .19+.54*h);
-    return smoothstep(-.17, .075, humidity-mass.w/max(.001, mass.r));
+    float h = smoothstep(15.0, 78.0, k);
+    float humidity = mix(state.x, state.y, 0.19+0.54*h);
+    return smoothstep(-0.17, 0.075, humidity-mass.w/max(0.001, mass.r));
 }
 
 vec2 forecastOrigin() {
-    return vec2(uvec2(cloudSeed, cloudSeed>>16)&65535u)*(1./65536.);
+    return vec2(uvec2(cloudSeed, cloudSeed>>16)&65535u)*(1.0/65536.0);
 }
 
 // Distant liquid uses the last snap origin. One column is twice as
@@ -102,8 +102,8 @@ bool farNew(ivec2 local) {
 void addDeck(inout vec4 field, vec4 air, float k, float front, float water) {
     float z = cloudHeight(k)-air.z;
     float inward = min(z, air.w-z);
-    float p = water*smoothstep(0., min(168., air.w*.43), inward);
-    float layer = p*(1.-field.r);
-    field.rgb += layer*vec3(1., .295+.03*rainStrength+.025*saturate(thunderStrength), .075+.26*air.g);
-    field.a = max(field.a, front*clamp(inward/128., 0., 1.));
+    float p = water*smoothstep(0.0, min(168.0, air.w*0.43), inward);
+    float layer = p*(1.0-field.r);
+    field.rgb += layer*vec3(1.0, 0.295+0.03*rainStrength+0.025*saturate(thunderStrength), 0.075+0.26*air.g);
+    field.a = max(field.a, front*clamp(inward/128.0, 0.0, 1.0));
 }
