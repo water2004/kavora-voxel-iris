@@ -2,43 +2,56 @@
 #define KV_DIMENSIONS
 #include "/lib/core/view.glsl"
 #include "/lib/surface/interface.glsl"
+
 #ifdef VOXY
 uniform sampler2D vxDepthTexOpaque, vxDepthTexTrans;
 uniform mat4 vxViewProjInv;
 #endif
+// depthtex0 includes transparent surfaces (water/glass); depthtex1 is opaque geometry only.
 uniform sampler2D depthtex0, depthtex1;
+// colortex5 stores transparent surface metadata (oct-encoded normal, material_id, sky_light).
 uniform sampler2D colortex5;
+
 struct InterfaceLayer {
     vec2 normal;
     int material;
     float sky;
 };
-InterfaceLayer interfaceAt(vec2 coord) {
-    // Never interpolate material IDs, including on the reduced cloud lattice.
-    ivec2 size = ivec2(renderSize());
-    ivec2 p = clamp(ivec2(coord*vec2(size)), ivec2(0), size-1);
-    vec4 raw = texelFetch(colortex5, p, 0);
-    uint code = uint(round(raw.z*65535.0));
-    // Voxy writes during terrain cutout. Later solids can cover its
-    // surface without touching colortex5. Match the depth choice below.
-    if ((code&DISTANT_INTERFACE) != 0u && texelFetch(depthtex0, p, 0).r<1.0)
+
+// Reads the transparent surface layer (water, glass, ice) at a logical screen UV without interpolation.
+InterfaceLayer interfaceAt(vec2 screen_uv) {
+    ivec2 render_dim = ivec2(renderSize());
+    ivec2 pixel_coord = clamp(ivec2(screen_uv * vec2(render_dim)), ivec2(0), render_dim - 1);
+    vec4 raw_data = texelFetch(colortex5, pixel_coord, 0);
+    uint packed_code = uint(round(raw_data.z * 65535.0));
+    // Distant Voxy water can be occluded by closer vanilla solids without clearing colortex5.
+    if ((packed_code & DISTANT_INTERFACE) != 0u && texelFetch(depthtex0, pixel_coord, 0).r < 1.0) {
         return InterfaceLayer(vec2(0.0), 0, 0.0);
-    return InterfaceLayer(raw.xy, int(code&255u), raw.w);
+    }
+    return InterfaceLayer(raw_data.xy, int(packed_code & 255u), raw_data.w);
 }
-bool surfaceAt(vec2 coord, bool front, out vec3 point) {
-    float z = front?textureLod(depthtex0, sceneUV(coord), 0.0).r:textureLod(depthtex1, sceneUV(coord), 0.0).r;
-    if (z<1.0) {
-        point = playerPoint(coord, z);
+
+// Reconstructs the 3D position (relative to camera, world axes) at screen_uv.
+// include_transparent = true reads depthtex0 (frontmost surface); false reads depthtex1 (opaque surface behind water).
+// Returns false when the pixel is sky (depth == 1.0).
+bool surfaceAt(vec2 screen_uv, bool include_transparent, out vec3 pos_relative_to_camera) {
+    float depth_val = include_transparent
+        ? textureLod(depthtex0, sceneUV(screen_uv), 0.0).r
+        : textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
+    if (depth_val < 1.0) {
+        pos_relative_to_camera = playerPoint(screen_uv, depth_val);
         return true;
     }
 #ifdef VOXY
-    z = front?textureLod(vxDepthTexTrans, coord, 0.0).r:textureLod(vxDepthTexOpaque, coord, 0.0).r;
-    if (z<1.0 && z>0.0) {
-        point = projectPoint(vxViewProjInv, vec3(coord-currentJitter(), z)*2.0-1.0);
+    depth_val = include_transparent
+        ? textureLod(vxDepthTexTrans, screen_uv, 0.0).r
+        : textureLod(vxDepthTexOpaque, screen_uv, 0.0).r;
+    if (depth_val < 1.0 && depth_val > 0.0) {
+        pos_relative_to_camera = projectPoint(vxViewProjInv, vec3(screen_uv - currentJitter(), depth_val) * 2.0 - 1.0);
         return true;
     }
 #endif
-    point = vec3(0.0);
+    pos_relative_to_camera = vec3(0.0);
     return false;
 }
 #endif

@@ -2,42 +2,50 @@
 #define KV_VIEWPORT
 uniform float viewWidth, viewHeight;
 
-// Iris keeps the shared depth buffer and its G-buffer attachments at
-// display size. The scene occupies the lower left of these textures.
-// World-space samples and reprojections always use logical UVs in [0,1].
+// Iris keeps the shared depth buffer and G-buffer attachments at full display size.
+// When Super Resolution upscaling is active, the rendered scene occupies only the lower-left
+// sub-rectangle of those textures, while logical UVs always stay in [0, 1].
 vec2 displaySize() { return vec2(viewWidth, viewHeight); }
 #ifdef KV_UPSCALE
 uniform vec2 SRScaledViewportSize;
 vec2 renderSize() { return SRScaledViewportSize; }
-vec2 sceneScale() { return renderSize()/displaySize(); }
+vec2 sceneScale() { return renderSize() / displaySize(); }
 #else
 vec2 renderSize() { return displaySize(); }
 vec2 sceneScale() { return vec2(1.0); }
 #endif
-vec2 sceneUV(vec2 uv) { return uv*sceneScale(); }
-vec2 pixelSize() { return 1.0/renderSize(); }
+// Converts a logical [0, 1] UV into the physical texture UV inside the active render sub-rectangle.
+vec2 sceneUV(vec2 logical_uv) { return logical_uv * sceneScale(); }
+// Size of one rendered pixel in logical UV units.
+vec2 pixelSize() { return 1.0 / renderSize(); }
 
 #ifdef KV_SR_JITTER
 uniform vec2 SRJitterOffset;
 #endif
-vec2 jitter(int frame) {
+// Sub-pixel jitter offset (in pixels) cycled per frame for TAA or external Super Resolution.
+vec2 jitter(int frame_index) {
 #ifdef KV_SR_JITTER
     return SRJitterOffset;
 #elif defined(KV_PACK_TAA)
-    const vec2 sequence[8] = vec2[8](vec2(0.5, 0.333333), vec2(0.25, 0.666667), vec2(0.75, 0.111111),
-        vec2(0.125, 0.444444), vec2(0.625, 0.777778), vec2(0.375, 0.222222), vec2(0.875, 0.555556), vec2(0.0625, 0.888889));
-    return sequence[frame&7]-vec2(0.4453125, 0.5);
+    const vec2 halton_8[8] = vec2[8](
+        vec2(0.5, 0.333333), vec2(0.25, 0.666667), vec2(0.75, 0.111111), vec2(0.125, 0.444444),
+        vec2(0.625, 0.777778), vec2(0.375, 0.222222), vec2(0.875, 0.555556), vec2(0.0625, 0.888889)
+    );
+    return halton_8[frame_index & 7] - vec2(0.4453125, 0.5);
 #else
     return vec2(0.0);
 #endif
 }
-vec2 currentJitter() { return jitter(frameCounter)*pixelSize(); }
+// Current frame's sub-pixel jitter in logical UV units.
+vec2 currentJitter() { return jitter(frameCounter) * pixelSize(); }
 
-vec4 sceneClip(vec4 clip) {
-    clip.xy += 2.0*currentJitter()*clip.w;
+// Applies sub-pixel jitter and optional upscaler viewport scaling to clip-space gl_Position.
+// Multiplying jitter by 2.0 * clip.w ensures that after hardware xyz/w divide it shifts by exactly 1 pixel fraction.
+vec4 sceneClip(vec4 clip_pos) {
+    clip_pos.xy += 2.0 * currentJitter() * clip_pos.w;
 #ifdef KV_UPSCALE
-    clip.xy = (clip.xy+clip.w)*sceneScale()-clip.w;
+    clip_pos.xy = (clip_pos.xy + clip_pos.w) * sceneScale() - clip_pos.w;
 #endif
-    return clip;
+    return clip_pos;
 }
 #endif
