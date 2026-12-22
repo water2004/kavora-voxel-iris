@@ -1,11 +1,12 @@
 #include "/lib/dimensions.glsl"
 in vec2 uv;
-uniform sampler2D colortex3,colortex10,shadowRanks;
+uniform sampler2D colortex3,colortex10,colortex19,colortex20,shadowRanks;
 #ifdef KV_UPSCALE
 uniform sampler2D colortex18;
 #endif
-/* RENDERTARGETS: 12 */
+/* RENDERTARGETS: 12,20 */
 layout(location=0) out vec4 ssgi;
+layout(location=1) out vec4 ssgiMeta;
 
 float viewDepthAt(vec2 coord) {
     float z=textureLod(depthtex1,sceneUV(coord),0.).r;
@@ -17,6 +18,7 @@ float viewDepthAt(vec2 coord) {
 
 void main() {
     ssgi=vec4(0.);
+    ssgiMeta=vec4(0.);
 #ifdef KV_SSGI
     vec3 p;
     if(!surfaceAt(uv,false,p)) return;
@@ -33,8 +35,8 @@ void main() {
 
     // Trace in the geometric face hemisphere so normal/POM bumps do not break spatial filtering.
     // Bias thin foliage hemispheres upward so crossed blades gather smooth omnidirectional bounce.
-    vec3 n=octDecode(meta.xy);
-    if(foliage) n=safeUnit(mix(n,vec3(0.,1.,0.),.65));
+    vec3 geoN=octDecode(meta.xy);
+    vec3 n=foliage ? safeUnit(mix(geoN,vec3(0.,1.,0.),.65)) : geoN;
     vec3 vPos=(gbufferModelView*vec4(p,1.)).xyz;
     vec3 vN=safeUnit(mat3(gbufferModelView)*n);
 
@@ -51,7 +53,7 @@ void main() {
     const int STEPS=8;
     const float MAX_DIST=2.4;
 
-    // Blue-noise spatiotemporal offsets cancel cleanly under spatial filtering + TAA.
+    // Blue-noise spatiotemporal offsets cancel cleanly under temporal + spatial filtering.
     ivec2 px=ivec2(gl_FragCoord.xy);
     vec2 rank=texelFetch(shadowRanks,px%textureSize(shadowRanks,0),0).rg;
     vec2 bn=fract((rank*255.+.5)/256.+float(frameCounter&63)*vec2(.75487767,.56984029));
@@ -102,7 +104,6 @@ void main() {
                         float expectedRange=length(hitPrev);
                         if(prevRange>0. && abs(prevRange-expectedRange)<max(.25,.18*expectedRange)){
                             vec3 rad=max(prev.rgb,vec3(0.));
-                            // Soft firefly clamp suppresses variance spikes from adjacent emissive faces.
                             float lum=luminance(rad);
                             if(lum>1.8) rad*=1.8/lum;
                             bounce+=rad*w;
@@ -116,6 +117,55 @@ void main() {
 
     bounce/=float(RAYS);
     occ/=float(RAYS);
-    ssgi=vec4(bounce*rangeFade,clamp(occ*rangeFade,0.,1.));
+    vec4 cur=vec4(bounce*rangeFade,clamp(occ*rangeFade,0.,1.));
+
+    // Dedicated world-space temporal reprojection so SSGI accumulates cleanly while moving.
+    float newCount=1.;
+    vec4 resolved=cur;
+    if(validHistory){
+        vec3 pPrev=p+camDelta;
+        vec4 prevClip=gbufferPreviousProjection*gbufferPreviousModelView*vec4(pPrev,1.);
+        vec2 prevUV=prevClip.xy/max(prevClip.w,1e-4)*.5+.5;
+        if(prevClip.w>0. && all(greaterThan(prevUV,vec2(0.))) && all(lessThan(prevUV,vec2(1.)))){
+            ivec2 hSize=textureSize(colortex19,0);
+            vec2 fpx=prevUV*vec2(hSize)-.5;
+            ivec2 base=ivec2(floor(fpx));
+            vec2 frac=fpx-vec2(base);
+            float expectedRange=length(pPrev);
+            float maxDiff=max(.16,(foliage ? .16 : .07)*expectedRange);
+            float minDot=foliage ? .35 : .78;
+
+            vec4 histSum=vec4(0.);
+            float countSum=0.;
+            float wSum=0.;
+            for(int iy=0;iy<=1;iy++){
+                for(int ix=0;ix<=1;ix++){
+                    ivec2 ip=base+ivec2(ix,iy);
+                    if(ip.x<0 || ip.y<0 || ip.x>=hSize.x || ip.y>=hSize.y) continue;
+                    vec4 pm=texelFetch(colortex20,ip,0);
+                    if(pm.x<=0. || pm.w<=0.) continue;
+                    float rd=abs(pm.x-expectedRange);
+                    if(rd>=maxDiff) continue;
+                    float nd=dot(octDecode(pm.yz),geoN);
+                    if(nd<minDot) continue;
+                    float bw=(ix==0 ? 1.-frac.x : frac.x)*(iy==0 ? 1.-frac.y : frac.y);
+                    float w=bw*(1.-rd/maxDiff);
+                    histSum+=texelFetch(colortex19,ip,0)*w;
+                    countSum+=pm.w*w;
+                    wSum+=w;
+                }
+            }
+            if(wSum>.01){
+                vec4 hist=histSum/wSum;
+                float prevCount=min(countSum/wSum,16.);
+                float alpha=max(1./(prevCount+1.),.075);
+                resolved=mix(hist,cur,alpha);
+                newCount=min(prevCount+1.,16.);
+            }
+        }
+    }
+
+    ssgi=resolved;
+    ssgiMeta=vec4(camDist,meta.xy,newCount);
 #endif
 }

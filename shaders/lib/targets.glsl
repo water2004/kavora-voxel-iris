@@ -31,6 +31,14 @@ const int colortex18Format = R16F;
 */
 const bool colortex18Clear = false;
 #endif
+#ifdef KV_SSGI
+/* Persistent half-resolution temporal SSGI history and reprojection metadata.
+const int colortex19Format = RGBA16F;
+const int colortex20Format = RGBA16F;
+*/
+const bool colortex19Clear = false;
+const bool colortex20Clear = false;
+#endif
 const bool colortex14Clear = false;
 const bool colortex15Clear = false;
 const bool colortex13Clear = false;
