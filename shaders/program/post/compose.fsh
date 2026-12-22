@@ -7,92 +7,111 @@
 #endif
 
 in vec2 uv;
+// Scene inputs:
+//   colortex0: camera-space lit scene (unattenuated, used for reflections/glass)
+//   colortex1: detailed normal & lightmap
+//   colortex2: sharp reflection & wet film factor
+//   colortex3: flat face normal & material_id
+//   colortex4: transparent surface color (water/glass)
+//   colortex6: deferred lit opaque radiance (rgb) + roughness (a)
+//   colortex8: forward-rendered overlays (particles, glint, beams, outlines)
 uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex6, colortex8;
 
 #include "/lib/water/optics.glsl"
 #include "/lib/post/mist.glsl"
 
+// Output to colortex7:
+//   rgb = composed linear HDR radiance (water, glass, glossy reflections, volumetric fog, clouds, overlays)
+//   a   = surface motion tag for temporal reprojection (1 = solid, 0.5 = entity/hand, 2+ = water, 4 = glass, <= -1 = sky/cloud)
 /* RENDERTARGETS: 7 */
-layout(location = 0) out vec4 result;
+layout(location = 0) out vec4 composed_hdr_out;
 
 void main() {
-    ivec2 px = ivec2(gl_FragCoord.xy);
-    vec4 opaque = textureLod(colortex6, sceneUV(uv), 0.0);
-    vec3 hdr = opaque.rgb;
+    ivec2 pixel_coord = ivec2(gl_FragCoord.xy);
+    vec4 lit_opaque = textureLod(colortex6, sceneUV(uv), 0.0);
+    vec3 hdr_color = lit_opaque.rgb;
 #if KV_DEBUG == 0
-    hdr = texelFetch(colortex0, px, 0).rgb;
+    hdr_color = texelFetch(colortex0, pixel_coord, 0).rgb;
 #endif
 
-    vec3 ray = worldRay(uv);
-    vec3 frontPos, bottomPos;
-    bool hasSurface = surfaceAt(uv, true, frontPos);
-    bool hasBottom = surfaceAt(uv, false, bottomPos);
-    InterfaceLayer front = interfaceAt(uv);
-    vec4 faceMeta = texelFetch(colortex3, px, 0);
+    vec3 ray_dir = worldRay(uv);
+    vec3 front_pos, back_opaque_pos;
+    bool has_front_surface = surfaceAt(uv, true, front_pos);
+    bool has_back_opaque = surfaceAt(uv, false, back_opaque_pos);
+    InterfaceLayer transparent_layer = interfaceAt(uv);
+    vec4 face_meta = texelFetch(colortex3, pixel_coord, 0);
 
-    float range = hasSurface ? length(frontPos) : 0.0;
-    float tag = hasSurface ? 1.0 : -1.0;
+    float dist_to_front = has_front_surface ? length(front_pos) : 0.0;
+    float motion_tag = has_front_surface ? 1.0 : -1.0;
 
 #if KV_DEBUG == 0
-    int faceId = unpackSurfaceId(faceMeta);
-    bool isHand = faceId == MAT_HAND;
-    if (hasSurface && (isHand || faceId == MAT_ENTITY)) tag = 0.5;
+    int material_id = unpackSurfaceId(face_meta);
+    bool is_hand = material_id == MAT_HAND;
+    if (has_front_surface && (is_hand || material_id == MAT_ENTITY)) motion_tag = 0.5;
 
-    bool hasInterface = hasSurface && front.material != MAT_NONE && !isHand;
-    bool isWater = hasInterface && front.material == MAT_WATER;
-    bool isPane = hasInterface && !isWater;
+    bool has_transparent = has_front_surface && transparent_layer.material != MAT_NONE && !is_hand;
+    bool is_water = has_transparent && transparent_layer.material == MAT_WATER;
+    bool is_glass_pane = has_transparent && !is_water;
 
 #if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
-    // Resolve visibility behind a pane before tracing its own reflection.
-    // The first segment to the pane will be integrated by cameraMedium.
-    if (isPane && isEyeInWater == 0) {
-        float cloudDist;
-        vec4 layer = resolveCloud(uv, cloudDist);
-        vec4 mist = fogAt(uv, range);
-        vec3 behind = max(vec3(0.0), layer.rgb - mist.rgb * layer.a) / max(0.001, mist.a);
-        hdr = behind + (1.0 - layer.a) * hdr;
+    // Composite clouds visible behind glass/ice before computing the pane's own reflection.
+    if (is_glass_pane && isEyeInWater == 0) {
+        float cloud_dist;
+        vec4 cloud_layer = resolveCloud(uv, cloud_dist);
+        vec4 fog_to_pane = fogAt(uv, dist_to_front);
+        vec3 cloud_behind_pane = max(vec3(0.0), cloud_layer.rgb - fog_to_pane.rgb * cloud_layer.a) / max(0.001, fog_to_pane.a);
+        hdr_color = cloud_behind_pane + (1.0 - cloud_layer.a) * hdr_color;
     }
 #endif
 
-    if (hasInterface) {
-        vec4 glass = texelFetch(colortex4, px, 0);
-        if (isWater) hdr = opaque.rgb;
-        vec3 ifaceNormal = octDecode(front.normal);
-        float mediumDepth = hasBottom && dot(bottomPos - frontPos, ray) > 0.0
-                         && (!isWater || dot(bottomPos - frontPos, ifaceNormal) < 0.0)
-            ? length(bottomPos - frontPos) : 0.0;
-        float parallax;
-        hdr = interfaceRadiance(hdr, frontPos, ray, ifaceNormal, front.material, front.sky, glass, mediumDepth, parallax);
-        tag = isWater ? 2.0 + parallax : 4.0;
-    } else if (hasSurface && hasBottom && opaque.a < 0.56 && !isHand) {
-        hdr = gloss(hdr, frontPos, ray, faceMeta);
+    // Shade water refraction/reflection or glass/ice pane optics; otherwise add glossy reflections on smooth solids.
+    if (has_transparent) {
+        vec4 transparent_color = texelFetch(colortex4, pixel_coord, 0);
+        if (is_water) hdr_color = lit_opaque.rgb;
+        vec3 transparent_normal = octDecode(transparent_layer.normal);
+        float medium_thickness = has_back_opaque && dot(back_opaque_pos - front_pos, ray_dir) > 0.0
+                              && (!is_water || dot(back_opaque_pos - front_pos, transparent_normal) < 0.0)
+            ? length(back_opaque_pos - front_pos)
+            : 0.0;
+        float optical_parallax;
+        hdr_color = interfaceRadiance(
+            hdr_color, front_pos, ray_dir, transparent_normal,
+            transparent_layer.material, transparent_layer.sky, transparent_color, medium_thickness, optical_parallax
+        );
+        motion_tag = is_water ? 2.0 + optical_parallax : 4.0;
+    } else if (has_front_surface && has_back_opaque && lit_opaque.a < 0.56 && !is_hand) {
+        hdr_color = gloss(hdr_color, front_pos, ray_dir, face_meta);
     }
 
-    if (!isHand) {
-        float surfaceSky = hasSurface
-            ? (hasInterface ? front.sky : textureLod(colortex1, sceneUV(uv), 0.0).w)
+    // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
+    if (!is_hand) {
+        float surface_sky_light = has_front_surface
+            ? (has_transparent ? transparent_layer.sky : textureLod(colortex1, sceneUV(uv), 0.0).w)
             : 1.0;
-        hdr = cameraMedium(hdr, ray, hasSurface ? range : fogRange(float(fogSteps)), hasSurface, surfaceSky);
+        float fog_reach = has_front_surface ? dist_to_front : fogRange(float(fogSteps));
+        hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, has_front_surface, surface_sky_light);
     }
 
 #if defined(KV_OVERWORLD) && defined(KV_CLOUDS)
-    if (!isHand && !isPane && isEyeInWater == 0) {
-        float cloudDist;
-        vec4 cloud = resolveCloud(uv, cloudDist);
-        bool hidden = tag == 1.0 && cloud.a > 0.85 && cloudDist * 1.3 < range;
-        if (cloudDist > 0.0 && ((!hasSurface && cloud.a > 0.01) || hidden)) {
-            float covered = luminance(cloud.rgb);
-            float portion = covered / max(0.00001, covered + luminance(hdr) * (1.0 - cloud.a));
-            float encodedDist = 4096.0 * portion * cloud.a / max(cloudDist, 1.0);
-            if (encodedDist > 0.0005) tag = -1.0 - encodedDist;
+    // Composite volumetric clouds over sky and distant terrain, encoding inverse cloud distance in motion_tag.
+    if (!is_hand && !is_glass_pane && isEyeInWater == 0) {
+        float cloud_dist;
+        vec4 cloud_layer = resolveCloud(uv, cloud_dist);
+        bool cloud_hides_terrain = motion_tag == 1.0 && cloud_layer.a > 0.85 && cloud_dist * 1.3 < dist_to_front;
+        if (cloud_dist > 0.0 && ((!has_front_surface && cloud_layer.a > 0.01) || cloud_hides_terrain)) {
+            float cloud_luma = luminance(cloud_layer.rgb);
+            float cloud_share = cloud_luma / max(0.00001, cloud_luma + luminance(hdr_color) * (1.0 - cloud_layer.a));
+            float encoded_inv_dist = 4096.0 * cloud_share * cloud_layer.a / max(cloud_dist, 1.0);
+            if (encoded_inv_dist > 0.0005) motion_tag = -1.0 - encoded_inv_dist;
         }
-        hdr = cloud.rgb + (1.0 - cloud.a) * hdr;
+        hdr_color = cloud_layer.rgb + (1.0 - cloud_layer.a) * hdr_color;
     }
 #endif
 
-    vec4 overlay = textureLod(colortex8, sceneUV(uv), 0.0);
-    hdr = hdr * (1.0 - saturate(overlay.a)) + overlay.rgb;
+    // Blend forward-rendered particles, enchantment glint, beacon beams, and selection lines on top.
+    vec4 forward_overlay = textureLod(colortex8, sceneUV(uv), 0.0);
+    hdr_color = hdr_color * (1.0 - saturate(forward_overlay.a)) + forward_overlay.rgb;
 #endif
 
-    result = vec4(clamp(hdr, vec3(0.0), vec3(4096.0)), tag);
+    composed_hdr_out = vec4(clamp(hdr_color, vec3(0.0), vec3(4096.0)), motion_tag);
 }

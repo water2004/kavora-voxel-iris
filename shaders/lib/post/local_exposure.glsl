@@ -1,21 +1,20 @@
-// Log luminance is averaged independently of the bloom threshold. The
-// guide is scene-linear and never includes the previous frame's exposure.
-float logLight(vec3 rgb) {
-    return log2(max(luminance(rgb), 1e-5));
+// Converts linear RGB to log2 luminance for exposure metering and local exposure pyramids.
+float logLight(vec3 linear_rgb) {
+    return log2(max(luminance(linear_rgb), 1e-5));
 }
 
-// Interpolate normal and short exposures in stops. Keep fine contrast by
-// applying most of the correction to the local base. Gate each level
-// against the centre so a bright window cannot darken its frame.
-float localExposure(vec4 pyramid, float ev, float amount) {
-    vec4 stops = pyramid+ev-log2(0.18);
-    vec4 bias = -2.5*smoothstep(1.25, 6.75, stops);
-    vec3 distanceEV = abs(stops.yzw-stops.xxx);
-    vec3 support = vec3(0.35, 0.26, 0.19)*(1.0-smoothstep(0.45, 2.0, distanceEV));
-    return exp2(amount*(bias.x+dot(support, bias.yzw-bias.xxx)));
+// Local exposure compression: pulls down overly bright regions while preserving local micro-contrast
+// using a 4-level log-luminance pyramid (center + mip 1, 2, 3).
+float localExposure(vec4 log_luma_pyramid, float ev_stops, float strength) {
+    vec4 stops_above_midgrey = log_luma_pyramid + ev_stops - log2(0.18);
+    vec4 highlight_compression = -2.5 * smoothstep(1.25, 6.75, stops_above_midgrey);
+    vec3 level_diff_ev = abs(stops_above_midgrey.yzw - stops_above_midgrey.xxx);
+    vec3 edge_gate = vec3(0.35, 0.26, 0.19) * (1.0 - smoothstep(0.45, 2.0, level_diff_ev));
+    return exp2(strength * (highlight_compression.x + dot(edge_gate, highlight_compression.yzw - highlight_compression.xxx)));
 }
 
-vec3 bloomFlux(vec3 x) {
-    float y = max(0.0, luminance(x));
-    return x*(y/(y+0.155));
+// Softly extracts high-intensity light energy for the bloom pass.
+vec3 bloomFlux(vec3 linear_rgb) {
+    float luma = max(0.0, luminance(linear_rgb));
+    return linear_rgb * (luma / (luma + 0.155));
 }

@@ -2,19 +2,23 @@
 #ifdef KV_OVERWORLD
 #include "/lib/cloud/source.glsl"
 #endif
-// Integrate the first camera segment once. Reflections and refraction use
-// unattenuated scene radiance and integrate their own paths.
-vec3 cameraMedium(vec3 hdr, vec3 d, float reach, bool surface, float surfaceSky) {
-    if (isEyeInWater == 2) return mix(hdr, vec3(0.95, 0.097, 0.017), 1.0-exp(-2.8*reach));
-    if (isEyeInWater == 3) return mix(hdr, vec3(0.51, 0.64, 0.82), 1.0-exp(-0.48*reach));
-    vec4 mist = fogAt(uv, reach);
-    if (isEyeInWater == 1) return mist.rgb+hdr*exp(-waterAttenuation(viewerClimate())*reach);
+
+// Applies the medium along the primary camera ray (lava, powder snow, underwater, or volumetric fog + aerial perspective).
+vec3 cameraMedium(vec3 hdr_color, vec3 ray_dir, float ray_distance, bool hit_surface, float surface_sky_light) {
+    if (isEyeInWater == 2) return mix(hdr_color, vec3(0.95, 0.097, 0.017), 1.0 - exp(-2.8 * ray_distance));
+    if (isEyeInWater == 3) return mix(hdr_color, vec3(0.51, 0.64, 0.82), 1.0 - exp(-0.48 * ray_distance));
+
+    vec4 froxel_fog = fogAt(uv, ray_distance);
+    if (isEyeInWater == 1) {
+        return froxel_fog.rgb + hdr_color * exp(-waterAttenuation(viewerClimate()) * ray_distance);
+    }
 #ifdef KV_OVERWORLD
-    // Cloud and sky already carry their own distance-dependent airlight.
-    // Suppress outdoor aerial perspective & solar Mie halo inside closed caves.
-    float aerialOpen = smoothstep(0.02, 0.5, 0.5*(float(eyeBrightnessSmooth.y)/240.0+surfaceSky));
-    if (surface && aerialOpen>0.0)
-        hdr = mix(hdr, beyondFroxels(airPerspective(hdr, d, reach), d, reach, cameraPosition.y, false), aerialOpen);
+    // Suppress outdoor aerial perspective and solar Mie halo inside enclosed caves.
+    float outdoor_openness = smoothstep(0.02, 0.5, 0.5 * (float(eyeBrightnessSmooth.y) / 240.0 + surface_sky_light));
+    if (hit_surface && outdoor_openness > 0.0) {
+        vec3 distant_haze = beyondFroxels(airPerspective(hdr_color, ray_dir, ray_distance), ray_dir, ray_distance, cameraPosition.y, false);
+        hdr_color = mix(hdr_color, distant_haze, outdoor_openness);
+    }
 #endif
-    return mist.rgb+mist.a*hdr;
+    return froxel_fog.rgb + froxel_fog.a * hdr_color;
 }
