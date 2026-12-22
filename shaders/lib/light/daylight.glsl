@@ -1,9 +1,9 @@
 #ifndef KV_DAYLIGHT
 #define KV_DAYLIGHT
-#include "/lib/cell.glsl"
-#include "/lib/finish.glsl"
-#include "/lib/sky_air.glsl"
-#include "/lib/climate.glsl"
+#include "/lib/core/cell.glsl"
+#include "/lib/post/finish.glsl"
+#include "/lib/sky/sky_air.glsl"
+#include "/lib/sky/climate.glsl"
 #include "/lib/light/field.glsl"
 uniform sampler2D shadowtex0, shadowtex1, shadowcolor0;
 uniform mat4 shadowModelView, shadowProjection;

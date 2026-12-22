@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_NETHER
-#include "/program/multiscatter.glsl"
+#include "/program/sky/multiscatter.glsl"

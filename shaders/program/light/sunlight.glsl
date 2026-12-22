@@ -1,5 +1,5 @@
 #include "/lib/light/mobile.glsl"
-#include "/lib/weather.glsl"
+#include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
 
 void main() {

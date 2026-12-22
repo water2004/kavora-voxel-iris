@@ -1,6 +1,6 @@
 #include "/lib/cloud/cloud_ray.glsl"
 #include "/lib/cloud/environment_ray.glsl"
-#include "/lib/galaxy.glsl"
+#include "/lib/sky/galaxy.glsl"
 layout(rgba16f) uniform writeonly image2D environmentImage;
 // A relight refreshes the complete sky. The regular update interleaves
 // rows like the environment pass in the standalone renderer.

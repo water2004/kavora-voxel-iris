@@ -1,7 +1,7 @@
 #include "/lib/surface/vertex.glsl"
 #define KV_RECORD_LAMPS
 #include "/lib/light/regional.glsl"
-#include "/lib/vegetation.glsl"
+#include "/lib/surface/vegetation.glsl"
 
 // Iris uses vaPosition + chunkOffset to get the vertex's camera-relative position (world axes, origin at camera),
 // which modelViewMatrix then rotates into camera space.

@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_OVERWORLD
-#include "/program/bloom.fsh"
+#include "/program/post/bloom.fsh"

@@ -1,4 +1,4 @@
-#include "/lib/dimensions.glsl"
+#include "/lib/core/dimensions.glsl"
 #include "/lib/cloud/state.glsl"
 #ifdef KV_TEMPORAL_SAMPLING
 const float temporalEnabled = 1.0;

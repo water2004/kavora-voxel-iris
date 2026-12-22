@@ -1,4 +1,4 @@
 #version 430 core
 #define KV_END
 #define KV_TERRAIN
-#include "/program/shadow.fsh"
+#include "/program/shadow/shadow.fsh"

@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_NETHER
-#include "/program/skyview.glsl"
+#include "/program/sky/skyview.glsl"

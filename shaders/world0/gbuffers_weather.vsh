@@ -1,8 +1,8 @@
 #version 430 core
 #define KV_OVERWORLD
-#include "/lib/cell.glsl"
+#include "/lib/core/cell.glsl"
 #define eye eyePoint()
-#include "/lib/rain_field.glsl"
+#include "/lib/sky/rain_field.glsl"
 
 in vec3 vaPosition;
 in vec2 vaUV0;

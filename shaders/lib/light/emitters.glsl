@@ -1,4 +1,4 @@
-#include "/lib/screen_trace.glsl"
+#include "/lib/light/screen_trace.glsl"
 uniform sampler2D shadowRanks;
 
 // Blue-noise sample offsets advance independently of the 8-phase camera.

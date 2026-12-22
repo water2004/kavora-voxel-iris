@@ -1,6 +1,6 @@
 #ifndef KV_CLOUD_STATE
 #define KV_CLOUD_STATE
-#include "/lib/view.glsl"
+#include "/lib/core/view.glsl"
 // CloudClipmap's submitted-frame state. The block is written by a single
 // invocation before the independent workgroups for the four tori run.
 #ifdef UPDATE_CLIPMAP

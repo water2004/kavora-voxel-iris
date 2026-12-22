@@ -1,7 +1,7 @@
 #ifndef KV_OPTICAL_SCENE
 #define KV_OPTICAL_SCENE
-#include "/lib/cell.glsl"
-#include "/lib/climate.glsl"
+#include "/lib/core/cell.glsl"
+#include "/lib/sky/climate.glsl"
 uniform usampler3D voxelScene, voxelBounds;
 #define eye eyePoint()
 #define viewOrigin cellOrigin()

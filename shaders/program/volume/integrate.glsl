@@ -1,7 +1,7 @@
-#include "/lib/view.glsl"
-#include "/lib/climate.glsl"
+#include "/lib/core/view.glsl"
+#include "/lib/sky/climate.glsl"
 #define KV_FOG_COMPUTE
-#include "/lib/fog.glsl"
+#include "/lib/post/fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender=vec2(0.125,0.125);
 // Each invocation owns an entire column. RGB = accumulated in-scatter,

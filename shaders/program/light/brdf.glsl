@@ -2,9 +2,9 @@
 // x = sqrt(N.V), y = perceptual roughness. Uniform solid angles on the
 // stretched view's visible cap (Dupuy and Benyoub 2023) importance sample
 // the VNDF even for a camera almost tangent to an opaque surface.
-#include "/lib/math.glsl"
+#include "/lib/core/math.glsl"
 #define BUILD_LOBES
-#include "/lib/lobe.glsl"
+#include "/lib/light/lobe.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups=ivec3(16,12,1);
 

@@ -3,8 +3,8 @@
 // Exact truncated chessboard distance in brick space. Min and max
 // distribute, so one 3D minimum can be computed by three 1D filters.
 // The torus can add a closer neighbour at the border, never remove one.
-#include "/lib/storage.glsl"
-#include "/lib/bindings.glsl"
+#include "/lib/core/storage.glsl"
+#include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_OCCUPANCY) readonly buffer Occupancy { uint bricks[]; };
 layout(r8) uniform image3D clearance;
 layout(std430, binding = KV_BIND_DIST_SCRATCH) buffer DistanceScratch { float horizontal[]; };

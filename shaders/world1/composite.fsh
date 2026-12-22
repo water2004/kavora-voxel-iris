@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_END
-#include "/program/lighting.fsh"
+#include "/program/light/lighting.fsh"

@@ -1,4 +1,4 @@
-#include "/lib/medium.glsl"
+#include "/lib/water/medium.glsl"
 #include "/lib/light/water_exit.glsl"
 
 // The shadow atlas accumulates extinction along the straight air beam.

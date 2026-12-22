@@ -1,4 +1,4 @@
-#include "/lib/view.glsl"
+#include "/lib/core/view.glsl"
 
 // Transforms vertices from model space to camera space (provided by Iris).
 // Camera sits at the origin, looking down -Z, with +Y up and +X right.

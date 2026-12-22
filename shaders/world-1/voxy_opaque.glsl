@@ -1,1 +1,1 @@
-#include "/lib/voxy.glsl"
+#include "/lib/core/voxy.glsl"

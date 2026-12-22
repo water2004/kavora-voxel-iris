@@ -1,8 +1,8 @@
 #include "/lib/surface/fragment.glsl"
-#include "/lib/interface.glsl"
+#include "/lib/surface/interface.glsl"
 
 #if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
-#include "/lib/glint.glsl"
+#include "/lib/surface/glint.glsl"
 /* RENDERTARGETS: 4,5,8 */
 layout(location = 2) out vec4 enchant_glint_out;
 #define KV_INLINE

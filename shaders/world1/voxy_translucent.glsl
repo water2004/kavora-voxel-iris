@@ -1,2 +1,2 @@
 #define KV_TRANSPARENT
-#include "/lib/voxy.glsl"
+#include "/lib/core/voxy.glsl"

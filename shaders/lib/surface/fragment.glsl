@@ -1,4 +1,4 @@
-#include "/lib/view.glsl"
+#include "/lib/core/view.glsl"
 uniform sampler2D gtexture;
 uniform vec4 entityColor;
 

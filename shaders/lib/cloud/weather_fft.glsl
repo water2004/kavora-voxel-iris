@@ -1,6 +1,6 @@
 #define WEATHER_TRANSFORM
 const int FFT_SIZE = 512;
-#include "/lib/fft.glsl"
+#include "/lib/water/fft.glsl"
 layout(rgba16f) uniform image2D weatherMap;
 
 #ifdef WEATHER_SPECTRUM

@@ -1,7 +1,7 @@
 #include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud/cloud_forecast.glsl"
-#include "/lib/storage.glsl"
-#include "/lib/bindings.glsl"
+#include "/lib/core/storage.glsl"
+#include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CONVECTION) readonly buffer RemoteConvection { uint remoteData[]; };
 layout(rg8) uniform writeonly image3D outerOut;
 

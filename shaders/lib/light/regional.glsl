@@ -1,6 +1,6 @@
 #ifndef KV_REGIONAL_LIGHTS
 #define KV_REGIONAL_LIGHTS
-#include "/lib/cell.glsl"
+#include "/lib/core/cell.glsl"
 // One directory shared by shadow capture, visible terrain and the receivers.
 // Each 16 m section names 64 bricks. Vertex duplicates are idempotent.
 // The two masks count occupied cells, never vertices or fragments.

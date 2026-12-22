@@ -2,7 +2,7 @@
 #define KV_END
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(16,1,1);
-#include "/lib/lens.glsl"
+#include "/lib/post/lens.glsl"
 
 
 // In horizon units, the null geodesic equation for u = 1/r is

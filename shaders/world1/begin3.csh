@@ -2,7 +2,7 @@
 #define KV_END
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(1,1,1);
-#include "/lib/view.glsl"
+#include "/lib/core/view.glsl"
 uniform sampler2D environmentTex;
 #include "/lib/light/lattice.glsl"
 

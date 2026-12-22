@@ -1,11 +1,11 @@
 #include "/lib/light/daylight.glsl"
-#include "/lib/weather.glsl"
+#include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
-#include "/lib/caustic_sample.glsl"
-#include "/lib/body.glsl"
-#include "/lib/noise.glsl"
+#include "/lib/water/caustic_sample.glsl"
+#include "/lib/water/body.glsl"
+#include "/lib/core/noise.glsl"
 #define KV_FOG_COMPUTE
-#include "/lib/fog.glsl"
+#include "/lib/post/fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender=vec2(1.0,0.75);
 #ifdef KV_NETHER

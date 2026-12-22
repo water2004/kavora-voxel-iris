@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_END
-#include "/program/ssgi.fsh"
+#include "/program/light/ssgi.fsh"

@@ -1,6 +1,6 @@
 #version 430 core
 #define KV_END
-#include "/lib/void.glsl"
+#include "/lib/sky/void.glsl"
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(64,20,1);
 layout(rgba16f) uniform writeonly image2D environmentImage;

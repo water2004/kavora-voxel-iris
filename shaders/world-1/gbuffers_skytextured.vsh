@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_NETHER
-#include "/program/sky.vsh"
+#include "/program/sky/sky.vsh"

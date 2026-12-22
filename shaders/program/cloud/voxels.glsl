@@ -1,5 +1,5 @@
 #include "/lib/cloud/cloud_grid.glsl"
-#include "/lib/cloud_bounds.glsl"
+#include "/lib/cloud/cloud_bounds.glsl"
 uniform sampler3D thermals, thermal1, thermal2, thermal3;
 // Four mip levels are supplied separately because Iris raw textures have one level.
 vec4 thermalField(vec3 tc, float level) {
@@ -10,8 +10,8 @@ vec4 thermalField(vec3 tc, float level) {
     return textureLod(thermal3, tc, 0.0);
 }
 #ifdef OUTER
-#include "/lib/storage.glsl"
-#include "/lib/bindings.glsl"
+#include "/lib/core/storage.glsl"
+#include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CONVECTION) writeonly buffer RemoteConvection { uint remoteData[]; };
 const float HEIGHT_SCALE = 8.0;
 #else

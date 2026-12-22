@@ -3,7 +3,7 @@ uniform sampler2D normals, specular;
 uniform float alphaTestRef;
 
 #if (defined(KV_ACTOR) || defined(KV_HAND)) && defined(IRIS_INLINE_GLINT)
-#include "/lib/glint.glsl"
+#include "/lib/surface/glint.glsl"
 /* RENDERTARGETS: 0,1,2,3,8 */
 layout(location = 4) out vec4 enchant_glint_out;
 #define KV_INLINE

@@ -1,5 +1,5 @@
-#include "/lib/sky_air.glsl"
-#include "/lib/climate.glsl"
+#include "/lib/sky/sky_air.glsl"
+#include "/lib/sky/climate.glsl"
 vec3 airDiffuse() {return airLight(6)*KV_SKY; }
 vec3 directLight() {return airLight(dot(sunDir(), keyDir())>0.0?0:1)/AIR_PI; }
 float ozoneColumn(float h) {

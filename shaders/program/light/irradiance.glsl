@@ -1,6 +1,6 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/lattice.glsl"
-#include "/lib/medium.glsl"
+#include "/lib/water/medium.glsl"
 bool refreshProbe(ivec3 cell) {
     ivec3 old = cell-ivec3(floor(eye-viewDeltaCells()))+gridSize/2;
     int mask = KV_GI_INTERVAL-1;

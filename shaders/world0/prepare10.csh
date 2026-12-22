@@ -1,7 +1,7 @@
 #version 430 core
 #define KV_OVERWORLD
 #include "/lib/light/scene.glsl"
-#include "/lib/rain_field.glsl"
+#include "/lib/sky/rain_field.glsl"
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(64,64,1);
 void main(){

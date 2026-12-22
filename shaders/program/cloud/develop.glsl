@@ -1,7 +1,7 @@
 #include "/lib/cloud/cloud_grid.glsl"
 uniform sampler3D structureTex;
-#include "/lib/storage.glsl"
-#include "/lib/bindings.glsl"
+#include "/lib/core/storage.glsl"
+#include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CLIMATE) readonly buffer Climate { uvec2 columns[]; };
 uniform sampler3D insideTex;
 layout(rgba8) uniform writeonly image3D materialOut;

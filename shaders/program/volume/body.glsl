@@ -1,4 +1,4 @@
-#include "/lib/body.glsl"
+#include "/lib/water/body.glsl"
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 const ivec3 workGroups=ivec3(24,24,24);
 // Periodic integer lattice, used only during procedural field generation.
