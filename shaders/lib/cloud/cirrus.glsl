@@ -249,7 +249,7 @@ IceBank icePopulation(vec4 bounds, vec3 d, float k, bool upper, vec2 salt, IceLi
 
 vec4 iceVeil(vec3 d, float reach, out float distance) {
     distance = 0.;
-    if (KV_ICE_DENSITY==0. || reach <= 0.) return vec4(0.);
+    if (KV_ICE_DENSITY == 0. || reach <= 0.) return vec4(0.);
     if (reach == CLOUD_SKY) reach = ICE_HORIZON;
     float k = max(1.e-12, .5 * dot(d.xz, d.xz) / ICE_RADIUS);
     vec4 fall = iceBounds(ICE_FALL, d.y, k, reach);

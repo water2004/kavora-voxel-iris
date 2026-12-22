@@ -115,7 +115,7 @@ vec3 auroraRadiance(vec3 d) {
         float vert = smoothstep(0., .035, rise) * exp(-rise * decay);
 
         vec3 green = mix(vec3(.025, .82, .42), vec3(.12, .26, .62), smoothstep(.06, .74, rise));
-        vec3 blue  = mix(vec3(.05, .42, 1.0),  vec3(.68, .14, .74), smoothstep(.04, .78, rise));
+        vec3 blue = mix(vec3(.05, .42, 1.0), vec3(.68, .14, .74), smoothstep(.04, .78, rise));
         vec3 ink = mix(green, blue, tint);
 
         // Subtle nitrogen crimson/magenta rim exclusively along bright active lower edges.

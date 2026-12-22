@@ -25,12 +25,12 @@ float tangentMu(float h) {
 // Reserve angular resolution at both ends of the sky dome. A square
 // mapping in elevation cosine alone gives the final row an eleven-degree
 // footprint at zenith and puts a visible ring around the forward lobe.
-float skyElevation(float row,float horizon) {
-    float a=row*row, b=(1.-row)*(1.-row);
-    return mix(horizon,1.,a/(a+b));
+float skyElevation(float row, float horizon) {
+    float a = row*row, b = (1.-row)*(1.-row);
+    return mix(horizon, 1., a/(a+b));
 }
-float skyRow(float mu,float horizon) {
-    float a=sqrt(max(0.,mu-horizon)), b=sqrt(max(0.,1.-mu));
+float skyRow(float mu, float horizon) {
+    float a = sqrt(max(0., mu-horizon)), b = sqrt(max(0., 1.-mu));
     return a/(a+b);
 }
 
@@ -38,24 +38,24 @@ float skyRow(float mu,float horizon) {
 float altitude(float h, float mu, float s) {
     float r = PLANET+h;
     float dr2 = s*(s+2.*r*mu);
-    return max(0., h + dr2/(sqrt(max(0.,r*r+dr2))+r));
+    return max(0., h + dr2/(sqrt(max(0., r*r+dr2))+r));
 }
 
 float topDistance(float h, float mu) {
     float b = (PLANET+h)*mu;
     float q = (TOP-h)*(2.*PLANET+TOP+h);
     float z = sqrt(b*b+q);
-    return b < 0. ? z-b : q/max(.000001,z+b);
+    return b < 0. ? z-b : q/max(.000001, z+b);
 }
 
 float groundDistance(float h, float mu) {
     float b = -(PLANET+h)*mu;
     float q = h*(2.*PLANET+h);
-    return q/max(.000001,b+sqrt(max(0.,b*b-q)));
+    return q/max(.000001, b+sqrt(max(0., b*b-q)));
 }
 
 vec3 profiles(float h) {
-    return vec3(exp(vec2(-.125,-1./1.2)*h), max(0., 1.-abs(h-25.)/15.));
+    return vec3(exp(vec2(-.125, -1./1.2)*h), max(0., 1.-abs(h-25.)/15.));
 }
 
 vec3 airExtinction(vec3 density, float rain) {
@@ -68,17 +68,17 @@ vec3 airScattering(vec3 density, float rain) {
 
 // Integral of a constant source across one segment, including the small optical depth limit.
 vec3 stepWeight(vec3 depth, vec3 through, float ds) {
-    return ds*mix(1.-.5*depth,(1.-through)/max(vec3(1e-6),depth),greaterThan(depth,vec3(.002)));
+    return ds*mix(1.-.5*depth, (1.-through)/max(vec3(1e-6), depth), greaterThan(depth, vec3(.002)));
 }
 
 // Endpoints are texel centres. Horizon rays get the highest angular resolution.
 // As in Bruneton's distance mapping, a lookup never crosses the planet shadow.
 vec3 clearPath(float h, float mu, float rain) {
     float last = sqrt(h*(2.*PLANET+h)) + sqrt(TOP*(2.*PLANET+TOP));
-    float u = (topDistance(h,mu)-(TOP-h))/(last-(TOP-h));
-    vec2 size = textureSize(airTransmission,0);
-    vec2 uv = (clamp(vec2(u,sqrt(h/TOP)),0.,1.)*(size-1.)+.5)/size;
-    vec4 t = textureLod(airTransmission,uv,0.);
+    float u = (topDistance(h, mu)-(TOP-h))/(last-(TOP-h));
+    vec2 size = textureSize(airTransmission, 0);
+    vec2 uv = (clamp(vec2(u, sqrt(h/TOP)), 0., 1.)*(size-1.)+.5)/size;
+    vec4 t = textureLod(airTransmission, uv, 0.);
     return t.rgb*exp(-WET_EXTRA*rain*t.a);
 }
 
@@ -88,29 +88,29 @@ vec3 pathToLight(float h, float mu, float rain, float radius) {
     float edge = tangentMu(h);
     float gap = mu-edge;
     if (gap <= -radius) return vec3(0.);
-    float center = mu + .5*max(0.,radius-gap);
-    return smoothstep(-radius,radius,gap)*clearPath(h,center,rain);
+    float center = mu + .5*max(0., radius-gap);
+    return smoothstep(-radius, radius, gap)*clearPath(h, center, rain);
 }
 
 vec3 multipleSource(float h, float mu, float rain) {
     // Two adjacent 32x32 endpoints. Keep the horizon at node 12 exactly.
     float u = (sign(mu)*sqrt(abs(mu))*19.+12.)/31.;
-    vec2 size = textureSize(airMultiple,0);
-    vec2 uv = (clamp(vec2(u,sqrt(h/TOP)),0.,1.)*(size*vec2(.5,1.)-1.)+.5)/size;
-    if (rain <= 0.) return textureLod(airMultiple,uv,0.).rgb;
-    if (rain >= 1.) return textureLod(airMultiple,uv+vec2(.5,0.),0.).rgb;
-    return mix(textureLod(airMultiple,uv,0.).rgb,textureLod(airMultiple,uv+vec2(.5,0.),0.).rgb,rain);
+    vec2 size = textureSize(airMultiple, 0);
+    vec2 uv = (clamp(vec2(u, sqrt(h/TOP)), 0., 1.)*(size*vec2(.5, 1.)-1.)+.5)/size;
+    if (rain <= 0.) return textureLod(airMultiple, uv, 0.).rgb;
+    if (rain >= 1.) return textureLod(airMultiple, uv+vec2(.5, 0.), 0.).rgb;
+    return mix(textureLod(airMultiple, uv, 0.).rgb, textureLod(airMultiple, uv+vec2(.5, 0.), 0.).rgb, rain);
 }
 
 // Phase functions normalized over 4 pi. Both direction vectors point away from the eye.
 vec2 airPhase(float c, float rain) {
-    float g = mix(.89,.78,rain);
-    float inv = inversesqrt(max(.001,1.+g*g-2.*g*c));
+    float g = mix(.89, .78, rain);
+    float inv = inversesqrt(max(.001, 1.+g*g-2.*g*c));
     float rayleigh = (3./(16.*AIR_PI))*(1.+c*c);
     float mie = rayleigh*(2.*(1.-g*g)/(2.+g*g))*inv*inv*inv;
     // During rain a diffuse incident field replaces the unresolved fraction
     // of the direct beam. Both kernels retain unit angular integral.
-    return mix(vec2(rayleigh,mie),vec2(.25/AIR_PI),.93*rain);
+    return mix(vec2(rayleigh, mie), vec2(.25/AIR_PI), .93*rain);
 }
 
 vec3 airSource(vec3 density, vec2 phase, float rain) {

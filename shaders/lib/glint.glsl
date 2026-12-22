@@ -3,7 +3,7 @@
 vec3 inlineGlint() {
 #ifdef IRIS_INLINE_GLINT
     if (mc_hasGlint()) {
-        vec3 c=mc_sampleGlint();
+        vec3 c = mc_sampleGlint();
         return c*c;
     }
 #endif

@@ -18,21 +18,21 @@ float orbitAngle(int column) {
 
 float orbitColumn(float angle) {
     float x = angle-CRITICAL_ANGLE;
-    float lo = -float(ORBIT_POLE)*sqrt(max(0.,-x/CRITICAL_ANGLE));
-    float hi = float(ORBIT_WIDTH-ORBIT_POLE-1)*sqrt(max(0.,x/(ORBIT_PI-CRITICAL_ANGLE)));
+    float lo = -float(ORBIT_POLE)*sqrt(max(0., -x/CRITICAL_ANGLE));
+    float hi = float(ORBIT_WIDTH-ORBIT_POLE-1)*sqrt(max(0., x/(ORBIT_PI-CRITICAL_ANGLE)));
     return (float(ORBIT_POLE)+.5+lo+hi)/float(ORBIT_WIDTH);
 }
 #include "/lib/bindings.glsl"
 layout(std430, binding = KV_BIND_ORBITS) buffer Orbits { uvec2 paths[]; };
-vec4 pathAt(ivec2 pixel){
-    pixel=clamp(pixel,ivec2(0),ivec2(ORBIT_WIDTH-1,ORBIT_ARC));
-    uvec2 bits=paths[pixel.y*ORBIT_WIDTH+pixel.x];
-    return vec4(unpackHalf2x16(bits.x),unpackHalf2x16(bits.y));
+vec4 pathAt(ivec2 pixel) {
+    pixel = clamp(pixel, ivec2(0), ivec2(ORBIT_WIDTH-1, ORBIT_ARC));
+    uvec2 bits = paths[pixel.y*ORBIT_WIDTH+pixel.x];
+    return vec4(unpackHalf2x16(bits.x), unpackHalf2x16(bits.y));
 }
-vec4 orbitPath(vec2 uv){
-    vec2 coord=uv*vec2(ORBIT_WIDTH,ORBIT_ARC+1)-.5;
-    ivec2 p=ivec2(floor(coord));
-    vec2 w=fract(coord);
-    return mix(mix(pathAt(p),pathAt(p+ivec2(1,0)),w.x),
-               mix(pathAt(p+ivec2(0,1)),pathAt(p+ivec2(1)),w.x),w.y);
+vec4 orbitPath(vec2 uv) {
+    vec2 coord = uv*vec2(ORBIT_WIDTH, ORBIT_ARC+1)-.5;
+    ivec2 p = ivec2(floor(coord));
+    vec2 w = fract(coord);
+    return mix(mix(pathAt(p), pathAt(p+ivec2(1, 0)), w.x),
+               mix(pathAt(p+ivec2(0, 1)), pathAt(p+ivec2(1)), w.x), w.y);
 }

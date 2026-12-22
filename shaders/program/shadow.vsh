@@ -11,56 +11,56 @@ in vec4 at_tangent;
 #include "/lib/light/capture.glsl"
 in vec2 mc_midTexCoord;
 in vec4 mc_Entity;
-layout(r32ui) uniform uimage3D sceneOut,shapeOut;
+layout(r32ui) uniform uimage3D sceneOut, shapeOut;
 #endif
 out vec2 tex;
 out vec4 vertexColor;
 flat out int material;
-void main(){
-    vec4 pos=gl_ModelViewMatrix*gl_Vertex;
-    gl_Position=gl_ProjectionMatrix*pos;
-    tex=(gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;
-    vertexColor=gl_Color;
-    material=0;
+void main() {
+    vec4 pos = gl_ModelViewMatrix*gl_Vertex;
+    gl_Position = gl_ProjectionMatrix*pos;
+    tex = (gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;
+    vertexColor = gl_Color;
+    material = 0;
 #ifdef KV_TERRAIN
-    vertexColor.a=1.; // Terrain alpha carries vertex AO, never opacity.
-    material=max(1,int(mc_Entity.x+.5));
-    vec3 player=(shadowModelViewInverse*pos).xyz;
-    vec3 center=player+at_midBlock.xyz/64.;
+    vertexColor.a = 1.; // Terrain alpha carries vertex AO, never opacity.
+    material = max(1, int(mc_Entity.x+.5));
+    vec3 player = (shadowModelViewInverse*pos).xyz;
+    vec3 center = player+at_midBlock.xyz/64.;
     if (isFoliage(material)) {
-        float sky=clamp(((gl_TextureMatrix[1]*gl_MultiTexCoord1).y-1./32.)*(16./15.),0.,1.);
-        vec2 wind=windOffset(player,material,at_midBlock.y,sky);
-        pos.xyz+=transpose(mat3(shadowModelViewInverse))*vec3(wind.x,0.,wind.y);
-        gl_Position=gl_ProjectionMatrix*pos;
+        float sky = clamp(((gl_TextureMatrix[1]*gl_MultiTexCoord1).y-1./32.)*(16./15.), 0., 1.);
+        vec2 wind = windOffset(player, material, at_midBlock.y, sky);
+        pos.xyz += transpose(mat3(shadowModelViewInverse))*vec3(wind.x, 0., wind.y);
+        gl_Position = gl_ProjectionMatrix*pos;
     }
-    float level=opticalLevel(material,at_midBlock.w);
-    bool readPaint=level>.5 && useSpriteColour(material);
-    vec3 paint=readPaint ? lampPaint(gtexture,mc_midTexCoord,tex,vertexColor.rgb) : vec3(0.);
-    if(level>.5) {
-        requestMask(mc_midTexCoord,tex);
-        recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)),material,uint(round(level)),paint);
+    float level = opticalLevel(material, at_midBlock.w);
+    bool readPaint = level>.5 && useSpriteColour(material);
+    vec3 paint = readPaint ? lampPaint(gtexture, mc_midTexCoord, tex, vertexColor.rgb) : vec3(0.);
+    if (level>.5) {
+        requestMask(mc_midTexCoord, tex);
+        recordLamp(cameraPositionInt+ivec3(floor(center+cameraPositionFract)), material, uint(round(level)), paint);
     }
-    ivec3 size=imageSize(sceneOut);
-    ivec3 cell=ivec3(floor(cellSpace(center)));
-    if(resident(cell,size)) {
+    ivec3 size = imageSize(sceneOut);
+    ivec3 cell = ivec3(floor(cellSpace(center)));
+    if (resident(cell, size)) {
         // Publish once from the low UV corner. A water face must not
         // replace the cutout carried by a waterlogged plant.
         if (material != MAT_WATER && all(lessThan(tex, mc_midTexCoord))) {
-            mat3 basis=mat3(shadowModelViewInverse)*gl_NormalMatrix;
-            recordFace(cell,basis*gl_Normal,basis*at_tangent.xyz,at_tangent.w,mc_midTexCoord,2.*(mc_midTexCoord-tex),vertexColor.rgb);
+            mat3 basis = mat3(shadowModelViewInverse)*gl_NormalMatrix;
+            recordFace(cell, basis*gl_Normal, basis*at_tangent.xyz, at_tangent.w, mc_midTexCoord, 2.*(mc_midTexCoord-tex), vertexColor.rgb);
         }
-        vec3 c=readPaint ? paint : textureLod(gtexture,mc_midTexCoord,2.).rgb*vertexColor.rgb;
+        vec3 c = readPaint ? paint : textureLod(gtexture, mc_midTexCoord, 2.).rgb*vertexColor.rgb;
         // The shadow stream supplies actual model endpoints, including modded
         // meshes. Keep the occupied coordinates on each axis and an estimate
         // of adjacent sky light when no Java block model is available.
-        ivec3 q=ivec3(clamp(round(4.-at_midBlock.xyz*.125),0.,8.));
-        uint sky=uint(clamp(round((gl_TextureMatrix[1]*gl_MultiTexCoord1).y*4.),0.,4.));
-        uint axes=(1u<<q.x)|(1u<<(9+q.y))|(1u<<(18+q.z));
-        imageAtomicOr(shapeOut,cell,axes|(1u<<(27u+sky)));
-        imageAtomicMax(sceneOut,cell,encodeCell(material,level,c));
+        ivec3 q = ivec3(clamp(round(4.-at_midBlock.xyz*.125), 0., 8.));
+        uint sky = uint(clamp(round((gl_TextureMatrix[1]*gl_MultiTexCoord1).y*4.), 0., 4.));
+        uint axes = (1u<<q.x)|(1u<<(9+q.y))|(1u<<(18+q.z));
+        imageAtomicOr(shapeOut, cell, axes|(1u<<(27u+sky)));
+        imageAtomicMax(sceneOut, cell, encodeCell(material, level, c));
     }
 #endif
-    float stretch=.16+.84*length(gl_Position.xy);
-    gl_Position.xy/=stretch;
-    gl_Position.z*=.35;
+    float stretch = .16+.84*length(gl_Position.xy);
+    gl_Position.xy /= stretch;
+    gl_Position.z *= .35;
 }

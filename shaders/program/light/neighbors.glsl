@@ -4,8 +4,8 @@
 void main() {
     ivec3 base = 8*ivec3(gl_GlobalInvocationID.xzy);
     uint mask = 0u;
-    for (int i=0;i<27;i++) {
-        ivec3 p = base+8*(ivec3(i%3,i/9,(i/3)%3)-1);
+    for (int i = 0; i<27; i++) {
+        ivec3 p = base+8*(ivec3(i%3, i/9, (i/3)%3)-1);
         if (!worldContains(p)) continue;
         if (lights[TILE_WORDS*receiverTile(p)]>DETAIL_LIMIT/2) mask |= 1u<<i;
     }

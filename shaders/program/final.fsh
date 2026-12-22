@@ -69,7 +69,7 @@ vec3 grade(vec3 color) {
     // hot highlights and saturated lamp light from the surround.
     if (!immersed && !inEnd) {
         vec3 lift = climate.x * vec3(-.03, .018, .006) + climate.y * vec3(.17, -.012, -.16)
-                  + climate.z * vec3(-.11, .015, .19)  + climate.w * vec3(-.09, .02, .09);
+                  + climate.z * vec3(-.11, .015, .19) + climate.w * vec3(-.09, .02, .09);
 #ifdef KV_NETHER
         lift = KV_BIOMES * vec3(-.12, .08, .15) * smoothstep(.0, .22, fogColor.b - fogColor.r);
 #endif

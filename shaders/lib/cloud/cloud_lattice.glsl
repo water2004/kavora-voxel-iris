@@ -9,5 +9,5 @@ uint lattice(ivec3 cell, int count, uint salt) {
 }
 
 vec3 randomVector(uint n) {
-    return vec3(uvec3(n,n>>10,n>>20)&1023u)*(1./1024.)+.5/1024.;
+    return vec3(uvec3(n, n>>10, n>>20)&1023u)*(1./1024.)+.5/1024.;
 }
