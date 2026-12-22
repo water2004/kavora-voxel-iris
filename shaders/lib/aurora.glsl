@@ -4,92 +4,131 @@
 #include "/lib/climate.glsl"
 uniform int worldDay;
 
-float auroraNoise(vec2 p) {
-    vec2 i=floor(p), f=fract(p);
-    f=f*f*(3.-2.*f);
-    float a=hash12(i);
-    float b=hash12(i+vec2(1.,0.));
-    float c=hash12(i+vec2(0.,1.));
-    float d=hash12(i+vec2(1.,1.));
-    return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+float auroraHash3(vec3 p) {
+    uvec3 v = uvec3(ivec3(p));
+    uint h = v.x * 1664525u + v.y * 1013904223u + v.z * 747796405u;
+    h = (h ^ (h >> 16u)) * 2246822519u;
+    h = (h ^ (h >> 13u)) * 3266489917u;
+    h ^= h >> 16u;
+    return float(h & 16777215u) * (1. / 16777215.);
 }
 
-float auroraTri(float x) {
-    return abs(fract(x)-.5);
+float auroraNoise3(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    float a = mix(auroraHash3(i), auroraHash3(i + vec3(1., 0., 0.)), f.x);
+    float b = mix(auroraHash3(i + vec3(0., 1., 0.)), auroraHash3(i + vec3(1., 1., 0.)), f.x);
+    float c = mix(auroraHash3(i + vec3(0., 0., 1.)), auroraHash3(i + vec3(1., 0., 1.)), f.x);
+    float d = mix(auroraHash3(i + vec3(0., 1., 1.)), auroraHash3(i + vec3(1., 1., 1.)), f.x);
+    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
 }
 
-float auroraCurtain(vec2 p,float t,float seed) {
-    float angle=seed*6.2831853;
-    float ca=cos(angle), sa=sin(angle);
-    vec2 q=mat2(ca,-sa,sa,ca)*p;
+float auroraSignedNoise(vec3 p) {
+    return auroraNoise3(p) * 2. - 1.;
+}
 
-    // Gentle large-scale domain warp for meandering magnetic ribbons.
-    float w1=auroraNoise(q*.32+vec2(t*.018,-t*.012)+seed*19.3);
-    float w2=auroraNoise(q*.65-vec2(t*.014,t*.021)+seed*7.1);
-    float warp=w1*1.15+w2*.55;
+float auroraSignedFbm(vec3 p) {
+    float n = 0., w = 1.;
+    const mat2 rot = mat2(.814, .581, -.581, .814);
+    for (int i = 0; i < 3; i++) {
+        n += auroraSignedNoise(p) * w;
+        p = vec3(rot * p.xy * 2.03 + vec2(3.7, 1.9), p.z * 2.);
+        w *= .62;
+    }
+    return n;
+}
 
-    // Two folded curtain ribbons with distinct phases.
-    float r1=smoothstep(.16,0.,auroraTri(q.y*.38+sin(q.x*.28+t*.035)*.6+warp*.95));
-    float r2=smoothstep(.14,0.,auroraTri(q.y*.58-cos(q.x*.42-t*.028)*.5-warp*.72+.37))*.68;
-    float band=max(r1,r2);
-    if(band<=.001) return 0.;
+float auroraRidge(vec2 q, float time, float rise, out float fine) {
+    // Domain-warped zero-crossing ridge produces organic, meandering magnetic curtains.
+    vec2 warp = vec2(
+        auroraSignedNoise(vec3(q * 3.6 + vec2(time * .04, 0.), 1.3)),
+        auroraSignedNoise(vec3(q * 3.6 + vec2(time * .03, 0.), 6.7))
+    );
+    float n = auroraSignedFbm(vec3(q + warp * .16, time * .055));
 
-    // Fine vertical ray striations drifting along the curtain.
-    float rays=auroraNoise(vec2(q.x*3.6+warp*2.1,q.y*.85-t*.055));
-    float detail=.45+.55*smoothstep(.22,.82,rays);
+    // Knife-sharp lower boundary widening softly with altitude.
+    float width = .048 + rise * .055;
+    float ridge = exp(-pow(abs(n) / width, 1.4));
 
-    // Broad patch modulation so auroras form natural arcs rather than a uniform dome.
-    float patchMask=smoothstep(.22,.72,auroraNoise(q*.18+vec2(-t*.006,seed*11.7)));
-    return band*detail*patchMask;
+    // High-contrast vertical ray striations along the curtain.
+    float rayField = auroraSignedNoise(vec3(q * 24. + warp * 1.4, time * .045));
+    fine = mix(.20, 1., smoothstep(-.30, .58, rayField));
+
+    // Large-scale patch modulation so curtains break into natural arcs instead of filling the dome.
+    float arc = smoothstep(-.35, .45, auroraSignedNoise(vec3(q * .68, 11.4 + time * .008)));
+    return ridge * fine * arc;
 }
 
 vec3 auroraRadiance(vec3 d) {
 #if KV_AURORA_MODE == 0
     return vec3(0.);
 #else
-    if(KV_AURORA<=0. || d.y<=.015) return vec3(0.);
-    float night=(1.-smoothstep(-.20,-.04,sunDir().y))*(1.-rainStrength)*(1.-rainStrength);
-    if(night<=.001) return vec3(0.);
+    if (KV_AURORA <= 0. || d.y <= .015) return vec3(0.);
+    float night = (1. - smoothstep(-.20, -.04, sunDir().y)) * (1. - rainStrength) * (1. - rainStrength);
+    if (night <= .001) return vec3(0.);
 
-    float daySeed=hash12(vec2(float(worldDay)+.37,float(KV_CLOUD_SEED)*.0013+7.1));
-    float frost=viewerClimate().z;
+    float daySeed = hash12(vec2(float(worldDay) + .37, float(KV_CLOUD_SEED) * .0013 + 7.1));
+    float frost = viewerClimate().z;
 #if KV_AURORA_MODE == 1
     // Random clear nights (~42% globally, ~78% in cold/snowy biomes).
-    float threshold=mix(.58,.22,frost);
-    float presence=smoothstep(threshold,threshold+.18,daySeed)*(.7+.5*fract(daySeed*13.7));
+    float threshold = mix(.58, .22, frost);
+    float presence = smoothstep(threshold, threshold + .18, daySeed) * (.7 + .5 * fract(daySeed * 13.7));
 #elif KV_AURORA_MODE == 2
-    float presence=frost*(.75+.35*daySeed);
+    float presence = frost * (.75 + .35 * daySeed);
 #else
-    float presence=1.;
+    float presence = 1.;
 #endif
-    if(presence<=.001) return vec3(0.);
+    if (presence <= .001) return vec3(0.);
 
-    float t=frameTimeCounter*max(.2,KV_WIND);
-    float hueShift=fract(daySeed*29.3);
-    float jitter=hash12(d.xz*2048.+float(frameCounter&63)*vec2(17.13,31.71));
+    float time = frameTimeCounter * max(.25, KV_WIND) * .65;
+    float tint = fract(daySeed * 29.3) * .65;
+    float angle = daySeed * 6.2831853;
+    mat2 rotDay = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+    vec2 seedShift = vec2(2.3, 4.1) + vec2(fract(daySeed * 7.3), fract(daySeed * 17.9)) * 6.;
 
-    // Integrate 12 vertical altitude slices to form true 3D hanging curtains.
-    const int LAYERS=12;
-    vec3 sum=vec3(0.);
-    vec3 lowCol=vec3(.07,.95,.50);
-    vec3 highCol=mix(vec3(.20,.30,.96),vec3(.74,.16,.60),hueShift);
-    vec3 rimCol=vec3(.65,.12,.46);
+    // Temporal IGN jitter rotates cleanly under TAA to eliminate slice banding.
+    vec2 jPos = gl_FragCoord.xy + float(frameCounter & 63) * vec2(5.588238, 11.176476);
+    float jitter = fract(52.9829189 * fract(dot(jPos, vec2(.06711056, .00583715))));
 
-    for(int i=0;i<LAYERS;i++){
-        float u=(float(i)+jitter)/float(LAYERS);
-        float h=mix(1.,2.55,u);
-        vec2 p=d.xz/(d.y+.15)*h;
-        float density=auroraCurtain(p,t,daySeed);
-        if(density<=.001) continue;
-        // Sharp luminous bottom edge, soft exponential upper tail.
-        float profile=smoothstep(0.,.16,u)*exp(-2.25*u);
-        vec3 col=mix(lowCol,highCol,smoothstep(.20,.82,u));
-        col+=rimCol*smoothstep(.15,0.,u)*.28;
-        sum+=col*(density*profile);
+    // Spherical-shell ray intersection (R = 6371 km, aurora band 105..235 km).
+    // Gives true horizon curvature and natural magnetic-zenith corona convergence overhead.
+    const float R = 6371.;
+    const int LAYERS = 18;
+    vec3 curtain = vec3(0.);
+
+    for (int i = 0; i < LAYERS; i++) {
+        float u = (float(i) + jitter) / float(LAYERS);
+        float rise = mix(u, u * u, .52);
+        float stepW = mix(1., 2. * u, .52);
+
+        float H = mix(105., 235., rise);
+        float tShell = sqrt(R * R * d.y * d.y + 2. * R * H + H * H) - R * d.y;
+        float distFade = exp(-tShell * .0011);
+
+        vec2 q = rotDay * (d.xz * (tShell * .0052)) + seedShift;
+        float fine;
+        float r = auroraRidge(q, time, rise, fine);
+        if (r <= .0005) continue;
+
+        // Bright rays reach higher than dim gaps; sharp bottom edge + soft upper tail.
+        float decay = mix(4.2, 2.7, fine);
+        float vert = smoothstep(0., .035, rise) * exp(-rise * decay);
+
+        vec3 green = mix(vec3(.025, .82, .42), vec3(.12, .26, .62), smoothstep(.06, .74, rise));
+        vec3 blue  = mix(vec3(.05, .42, 1.0),  vec3(.68, .14, .74), smoothstep(.04, .78, rise));
+        vec3 ink = mix(green, blue, tint);
+
+        // Subtle nitrogen crimson/magenta rim exclusively along bright active lower edges.
+        float lowerRim = exp(-rise * 26.) * smoothstep(.42, .92, r);
+        ink += vec3(.78, .10, .42) * lowerRim * .55;
+
+        curtain += ink * (r * vert * stepW * distFade);
     }
 
-    float horizon=smoothstep(.015,.22,d.y);
-    return sum*(.32*KV_AURORA*night*presence*horizon/float(LAYERS));
+    // Soft linear HDR compression preserving vibrant color under AgX without clipping white.
+    float horizon = smoothstep(.015, .16, d.y);
+    vec3 hdr = (1. - exp(-curtain * .48)) * (.36 * KV_AURORA * night * presence * horizon);
+    return hdr;
 #endif
 }
 #endif
