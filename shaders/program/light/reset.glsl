@@ -1,4 +1,4 @@
-#include "/lib/light/regional.glsl"
+#include "/lib/world/directory.glsl"
 layout(local_size_x = 64) in;
 const ivec3 workGroups = ivec3(16384, 1, 1);
 uniform sampler2D blockSpecular;

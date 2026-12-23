@@ -1,4 +1,4 @@
-#include "/lib/light/scene.glsl"
+#include "/lib/world/scene.glsl"
 // The shadow mesh contains the surface of the water. Interior blocks have
 // no faces, so search all three axes for the exit instead of testing air.
 float beamLength(vec3 ray_origin, vec3 ray_direction, float reach, out vec3 tint) {

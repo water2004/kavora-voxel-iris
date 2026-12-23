@@ -1,7 +1,8 @@
 #ifndef KV_FIELD
 #define KV_FIELD
-#include "/lib/light/scene.glsl"
-#include "/lib/light/regional.glsl"
+#include "/lib/core/storage.glsl"
+#include "/lib/world/scene.glsl"
+#include "/lib/world/directory.glsl"
 uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 // Inventory contents persist in spectator mode even though the hands and
 // the player have left the scene. Gate every light consumer at the source.
@@ -43,16 +44,19 @@ ivec3 gridBase() {
 }
 
 int gridIndex(ivec3 probe_cell) {
-    return probe_cell.x + 64 * (probe_cell.z + 64 * probe_cell.y);
+    return flatten(probe_cell.xzy, gridSize.xz);
 }
 
 int draftIndex(ivec3 cell) {
     ivec3 world_cell = cell + cellOrigin().xyz;
-    return gridIndex(ivec3(world_cell.x & 63, int((uint(world_cell.y) ^ 0x80000000u) % 40u), world_cell.z & 63));
+    // Shift signed world heights into an unsigned interval before wrapping across Y = 0.
+    int wrapped_height = int((uint(world_cell.y) ^ 0x80000000u) % uint(gridSize.y));
+    return gridIndex(ivec3(world_cell.x & (gridSize.x - 1), wrapped_height, world_cell.z & (gridSize.z - 1)));
 }
 #ifdef KV_GRID_COMPUTE
 ivec3 gridInvocation() {
-    return ivec3(gl_GlobalInvocationID.x, gl_GlobalInvocationID.y / 64u, gl_GlobalInvocationID.y % 64u);
+    return ivec3(gl_GlobalInvocationID.x, gl_GlobalInvocationID.y / uint(gridSize.z),
+                 gl_GlobalInvocationID.y % uint(gridSize.z));
 }
 #endif
 bool inGrid(ivec3 probe_cell) {
@@ -100,7 +104,7 @@ ivec3 worldSlot(ivec3 cell) {
 
 int lampIndex(ivec3 cell) {
     ivec3 slot = worldSlot(cell);
-    return slot.x + 128 * (slot.z + 128 * slot.y);
+    return flatten(slot.xzy, extent.xz);
 }
 
 uvec2 lampAt(ivec3 cell) {
@@ -119,8 +123,10 @@ int lightTile(vec3 receiver_position) {
 
 ivec3 emitterCell(int tile, int source_index) {
     uint encoded = lights[tile + 2 + source_index];
-    ivec3 slotPos = ivec3((uvec3(encoded) >> uvec3(0, 14, 7)) & uvec3(127, 63, 127));
-    return (slotPos - cellOrigin().xyz) & (extent - 1);
+    int linear_slot = int(encoded);
+    ivec3 slot =
+        ivec3(linear_slot % extent.x, linear_slot / (extent.x * extent.z), (linear_slot / extent.x) % extent.z);
+    return (slot - cellOrigin()) & (extent - 1);
 }
 
 float emitterRadius(uint type) {
@@ -193,7 +199,7 @@ bool openCorner(uint mask, ivec3 offset) {
 
 int bounceIndex(ivec3 cell) {
     ivec3 bounce_cell = worldSlot(cell) >> 1;
-    return bounceBase + bounce_cell.x + 64 * (bounce_cell.z + 64 * bounce_cell.y);
+    return bounceBase + flatten(bounce_cell.xzy, extent.xz / 2);
 }
 
 vec3 diffuseResponse(uvec2 entry, vec3 kernel) {
@@ -227,6 +233,6 @@ vec3 viewDeltaCells() {
 }
 
 bool windowMoved() {
-    return ((previousCameraPositionInt + 4) & ~7) != ((cameraPositionInt + 4) & ~7);
+    return cell_origin_at(previousCameraPositionInt) != cellOrigin();
 }
 #endif

@@ -1,6 +1,8 @@
 #ifndef KV_CELLS
 #define KV_CELLS
 #include "/lib/core/view.glsl"
+const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u, KV_LEAVES = 4u, KV_GLASS = 5u,
+           KV_PARTIAL = 6u, KV_THIN = 7u;
 #include "/lib/surface/emission.glsl"
 #include "/lib/surface/emitter_material.glsl"
 
@@ -10,8 +12,12 @@ const ivec3 extent = ivec3(128, 64, 128);
 const int cellCount = extent.x * extent.y * extent.z;
 
 // World integer block coordinate of voxel cell (0, 0, 0).
+ivec3 cell_origin_at(ivec3 camera_block) {
+    return ((camera_block + 4) & ~7) - extent / 2;
+}
+
 ivec3 cellOrigin() {
-    return ((cameraPositionInt + 4) & ~7) - extent / 2;
+    return cell_origin_at(cameraPositionInt);
 }
 
 // Camera eye position expressed in voxel-grid coordinates.
@@ -62,7 +68,7 @@ vec3 transmission(uint packed_cell) {
     if (material_id == MAT_WATER) return vec3(0.76, 0.89, 0.95);
     if (material_id == MAT_TINTED_GLASS) return mix(vec3(0.1), cellColor(packed_cell), 0.82);
     if (material_id == MAT_CLEAR_GLASS || material_id == MAT_ICE) return vec3(0.94);
-    if (material_id >= 40 || cellGlow(packed_cell) > 0.0) return vec3(0.68);
+    if (material_id >= MAT_WARM_LIGHT || cellGlow(packed_cell) > 0.0) return vec3(0.68);
     return vec3(0.0);
 }
 #endif

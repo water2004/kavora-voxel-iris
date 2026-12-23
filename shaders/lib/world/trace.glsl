@@ -46,11 +46,8 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     vec2 sprite_min = round((sprite_center - half_sprite) * atlas_size),
          sprite_max = round((sprite_center + half_sprite) * atlas_size);
     if (any(lessThanEqual(sprite_max, sprite_min))) return false;
-    vec3 tint = vec3((uvec3(face_reference) >> uvec3(28, 24, 20)) & 15u) / 15.0;
-    uint orientation_bits = (face_reference >> 16u) & 15u;
-    vec3 texture_tangent = vec3(0.0);
-    texture_tangent[(orientation_bits >> 1u) & 3u] = (orientation_bits & 1u) != 0u ? 1.0 : -1.0;
-    vec3 texture_bitangent = cross(texture_tangent, face_normal) * ((orientation_bits & 8u) != 0u ? 1.0 : -1.0);
+    vec3 tint, texture_tangent, texture_bitangent;
+    decode_face_attributes(face_reference, face_normal, tint, texture_tangent, texture_bitangent);
     if (crossed_plane) {
         texture_tangent = vec3(face_normal.z, 0.0, -face_normal.x);
         texture_bitangent = vec3(0.0, -1.0, 0.0);

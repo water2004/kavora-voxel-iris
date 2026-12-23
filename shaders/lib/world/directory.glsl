@@ -1,11 +1,11 @@
-#ifndef KV_REGIONAL_LIGHTS
-#define KV_REGIONAL_LIGHTS
+#ifndef KV_WORLD_DIRECTORY
+#define KV_WORLD_DIRECTORY
 #include "/lib/core/cell.glsl"
 // One directory shared by shadow capture, visible terrain and the receivers.
 // Each 16 m section names 64 bricks. Vertex duplicates are idempotent.
 // The two masks count occupied cells, never vertices or fragments.
 const ivec3 sections = ivec3(32, 16, 32);
-const int sectionCount = 32 * 16 * 32;
+const int sectionCount = sections.x * sections.y * sections.z;
 struct LampBrick {
     uint representative;
     uint low;
@@ -78,6 +78,27 @@ uint faceSlot(ivec3 cell, vec3 face_normal) {
                   + cellCount * (axis * 2 + int(face_normal[axis] > 0.0)));
 }
 
+// The sprite slot occupies the low 16 bits. Store the signed tangent axis
+// and handedness so secondary hits can reconstruct the original UV frame.
+uint encode_face_attributes(vec3 tint, vec3 tangent, float handedness) {
+    vec3 absolute_tangent = abs(tangent);
+    uint axis = absolute_tangent.y > max(absolute_tangent.x, absolute_tangent.z) ? 1u
+                : absolute_tangent.x > absolute_tangent.z                        ? 0u
+                                                                                 : 2u;
+    uvec3 rgb = uvec3(round(clamp(tint, 0.0, 1.0) * 15.0));
+    uint frame = axis * 2u + uint(tangent[axis] > 0.0) + 8u * uint(handedness > 0.0);
+    return (rgb.r << 28u) | (rgb.g << 24u) | (rgb.b << 20u) | (frame << 16u);
+}
+
+void decode_face_attributes(uint face_reference, vec3 face_normal, out vec3 tint, out vec3 texture_tangent,
+                            out vec3 texture_bitangent) {
+    tint = vec3((uvec3(face_reference) >> uvec3(28, 24, 20)) & 15u) / 15.0;
+    uint orientation_bits = (face_reference >> 16u) & 15u;
+    texture_tangent = vec3(0.0);
+    texture_tangent[(orientation_bits >> 1u) & 3u] = (orientation_bits & 1u) != 0u ? 1.0 : -1.0;
+    texture_bitangent = cross(texture_tangent, face_normal) * ((orientation_bits & 8u) != 0u ? 1.0 : -1.0);
+}
+
 LampBrick loadLampBrick(int brick_index) {
     uint slot_index = regionalSlot(brick_index);
     return LampBrick(directory[slot_index], directory[slot_index + 1u], directory[slot_index + 2u]);
@@ -108,6 +129,33 @@ uint lampHash(uint addr) {
 uint lampTag(int brick_index, int index) {
     return uint(brick_index * 64 + index);
 }
+
+uint encode_lamp(int id, uint level, vec3 paint) {
+    // Four level bits, eight class bits, RGB444. The low byte of the
+    // directory entry remains the collision tag.
+    uvec3 packed_color = uvec3(round(clamp(paint, 0.0, 1.0) * 15.0));
+    return (level << 20u) | (uint(id & 255) << 12u) | (packed_color.r << 8u) | (packed_color.g << 4u)
+           | packed_color.b;
+}
+
+int lamp_material(uint lamp_code) {
+    return int((lamp_code >> 12u) & 255u);
+}
+
+struct RegionalLamp {
+    int material;
+    float level;
+    vec3 tint;
+};
+
+RegionalLamp read_lamp(int brick_index, int cell_index, uint representative) {
+    uint hash = lampHash(lampTag(brick_index, cell_index));
+    uint entry = directory[tagSlot(hash)];
+    uint lamp_code = (entry & 255u) == (hash >> 18u) ? entry >> 8u : representative;
+    vec3 tint = vec3((uvec3(lamp_code) >> uvec3(8, 4, 0)) & 15u) / 15.0;
+    return RegionalLamp(lamp_material(lamp_code), float(lamp_code >> 20u), tint);
+}
+
 #ifdef KV_RECORD_LAMPS
 float requestMask(vec2 mid, vec2 uv) {
     uvec2 rect = uvec2(packUnorm2x16(mid), packUnorm2x16(2.0 * abs(mid - uv)));
@@ -157,13 +205,9 @@ void recordLamp(ivec3 block, int id, uint level, vec3 paint) {
     else
         atomicOr(directory[slot + 2u], 1u << (index - 32));
     uint hash = lampHash(lampTag(brick_index, index));
-    // Four level bits, eight class bits, RGB444. The low byte of the
-    // directory entry remains the collision tag.
-    uvec3 packed_color = uvec3(round(clamp(paint, 0.0, 1.0) * 15.0));
-    uint energyCode =
-        (level << 20u) | (uint(id & 255) << 12u) | (packed_color.r << 8u) | (packed_color.g << 4u) | packed_color.b;
-    atomicMax(directory[slot], energyCode);
-    atomicMax(directory[tagSlot(hash)], (energyCode << 8u) | (hash >> 18u));
+    uint lamp_code = encode_lamp(id, level, paint);
+    atomicMax(directory[slot], lamp_code);
+    atomicMax(directory[tagSlot(hash)], (lamp_code << 8u) | (hash >> 18u));
 }
 #endif
 #endif

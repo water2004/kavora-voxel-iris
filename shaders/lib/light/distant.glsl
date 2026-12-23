@@ -39,11 +39,12 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
                     vec3 brick = base + vec3(worldOffset4(brick_index) * 4);
                     vec3 edge = max(abs(brick + 2.0) - 2.0, vec3(0.0));
                     if (dot(edge, edge) >= radius * radius) continue;
-                    LampBrick lamps = loadLampBrick(page * 64 + brick_index);
+                    int region_brick = page * 64 + brick_index;
+                    LampBrick lamps = loadLampBrick(region_brick);
                     uvec2 cells = uvec2(lamps.low, lamps.high);
                     // Adjacent lava cells form one radiating medium. Integrate its
                     // nearest visible surface once rather than summing the volume.
-                    if (((lamps.representative >> 12u) & 255u) == 15u) {
+                    if (lamp_material(lamps.representative) == MAT_LAVA) {
                         float brick_distance_squared = dot(edge, edge);
                         moltenDistance = min(moltenDistance, brick_distance_squared);
                         continue;
@@ -60,13 +61,10 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
                         float lamp_distance_squared = dot(delta, delta);
                         if (lamp_distance_squared >= radius * radius) continue;
                         nearest = min(nearest, lamp_distance_squared);
-                        uint hash = lampHash(lampTag(page * 64 + brick_index, index));
-                        uint entry = directory[tagSlot(hash)];
-                        uint code = (entry & 255u) == (hash >> 18u) ? entry >> 8u : lamps.representative;
-                        float power = float(code >> 20u);
-                        int id = int((code >> 12u) & 255u);
-                        vec3 paint = vec3((uvec3(code) >> uvec3(8, 4, 0)) & 15u) / 15.0;
-                        vec3 color = useSpriteColour(id) ? spriteTint(paint) : lampFlux(id);
+                        RegionalLamp lamp = read_lamp(region_brick, index, lamps.representative);
+                        int id = lamp.material;
+                        float power = lamp.level;
+                        vec3 color = useSpriteColour(id) ? spriteTint(lamp.tint) : lampFlux(id);
                         if (coral(id) || id == MAT_WARM_LIGHT || id == MAT_SOUL_LIGHT || id == MAT_END_ROD)
                             delta.y += emitterRise(KV_THIN);
                         lamp_distance_squared = dot(delta, delta);

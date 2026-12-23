@@ -82,7 +82,7 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
     distant = uvec2(0);
     if (count == 0u) return uvec2(0);
     uint receiver_kind = worldKind(worldLoad(cell));
-    if (receiver_kind == 0u || receiver_kind == 2u) return uvec2(0);
+    if (receiver_kind == KV_UNKNOWN || receiver_kind == KV_SOLID) return uvec2(0);
     vec3 receiver_position = vec3(cell) + 0.5;
     vec3 total = vec3(0.0), first = vec3(0.0);
     vec3 farEnergy = vec3(0.0), farMoment = vec3(0.0);

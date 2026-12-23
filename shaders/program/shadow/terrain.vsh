@@ -1,6 +1,6 @@
 #include "/program/shadow/common_vertex.glsl"
 #define KV_RECORD_LAMPS
-#include "/lib/light/regional.glsl"
+#include "/lib/world/directory.glsl"
 #include "/lib/surface/vegetation.glsl"
 #include "/program/shadow/capture.glsl"
 

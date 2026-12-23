@@ -9,7 +9,7 @@ float lampGain(float normalized_level) {
 
 // Vertical center offset for raised emitters (e.g. type 7 = torches).
 float emitterRise(uint emitter_type) {
-    return emitter_type == 7u ? 0.15 : 0.0;
+    return emitter_type == KV_THIN ? 0.15 : 0.0;
 }
 
 // Returns the 3D light emission center inside a voxel cell.
