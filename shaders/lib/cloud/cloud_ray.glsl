@@ -151,10 +151,23 @@ vec3 sourceFunction(Incident light, vec3 sample_position, int level, float radiu
     return power + KV_CLOUD_BOUNCE * light.ground * (1.0 - 0.63 * profile);
 }
 
-// Returns premultiplied in-scatter and opacity. Distance is an extinction
-// centroid, not the midpoint of the deck. Empty pixels have distance zero.
-// March the near cloud grids. Each sample contributes its radiance and
-// a distance weighted by opacity for reprojection behind moving terrain.
+// Clip both the detailed and distant marches to the same altitude interval.
+// Horizontal rays inside the layer keep their original distance limits.
+bool clip_to_cloud_layer(float camera_height, float vertical_speed, inout float entry_distance,
+                         inout float exit_distance) {
+    float cloud_top = CLOUD_BASE + CLOUD_EXTENT;
+    if (vertical_speed == 0.0) {
+        return camera_height >= CLOUD_BASE && camera_height <= cloud_top && entry_distance < exit_distance;
+    }
+    float base_crossing = (CLOUD_BASE - camera_height) / vertical_speed;
+    float top_crossing = (cloud_top - camera_height) / vertical_speed;
+    entry_distance = max(entry_distance, min(base_crossing, top_crossing));
+    exit_distance = min(exit_distance, max(base_crossing, top_crossing));
+    return entry_distance < exit_distance;
+}
+
+// Return premultiplied radiance and opacity. Reprojection uses the opacity-weighted
+// distance to the cloud along the ray, or zero when the ray missed the layer.
 vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
     mean_distance = 0.0;
     float camera_height = cameraPosition.y;
@@ -164,14 +177,7 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
     // fabricate an intersection or truncate one in a horizontal slab.
     vec3 inverse_speed = 1.0 / max(abs(ray_direction), vec3(0.000001));
     float ray_distance = 0.0, exit_distance = max_distance;
-    if (ray_direction.y != 0.0) {
-        float base_crossing = (CLOUD_BASE - camera_height) / ray_direction.y;
-        float top_crossing = (CLOUD_BASE + CLOUD_EXTENT - camera_height) / ray_direction.y;
-        ray_distance = max(0.0, min(base_crossing, top_crossing));
-        exit_distance = min(max_distance, max(base_crossing, top_crossing));
-    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT)
-        return vec4(0.0);
-    if (ray_distance >= exit_distance) return vec4(0.0);
+    if (!clip_to_cloud_layer(camera_height, ray_direction.y, ray_distance, exit_distance)) return vec4(0.0);
     float horizontal_speed = length(ray_direction.xz);
     float inverse_horizontal_speed = 1.0 / max(0.000001, horizontal_speed);
     Incident light = incident(ray_direction);
@@ -285,14 +291,7 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     float ray_distance = CLOUD_JOIN.w * inverse_horizontal_speed;
     float exit_distance =
         min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
-    if (ray_direction.y != 0.0) {
-        float base_crossing = (CLOUD_BASE - camera_height) / ray_direction.y;
-        float top_crossing = (CLOUD_BASE + CLOUD_EXTENT - camera_height) / ray_direction.y;
-        ray_distance = max(ray_distance, min(base_crossing, top_crossing));
-        exit_distance = min(exit_distance, max(base_crossing, top_crossing));
-    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT)
-        return near_layer;
-    if (exit_distance <= ray_distance) return near_layer;
+    if (!clip_to_cloud_layer(camera_height, ray_direction.y, ray_distance, exit_distance)) return near_layer;
     Incident light = incident(ray_direction);
     vec3 beam = mix(light.beamLow, light.beamHigh, 0.34);
     vec2 shift = cloudResidual[3].xy;

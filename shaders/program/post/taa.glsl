@@ -76,6 +76,47 @@ float adjust_cloud_history(vec2 current_uv, Reprojection motion, PixelNeighborho
     return 1.0 - cloud_response * (1.0 - cloud_reuse);
 }
 
+// Signed history tags distinguish sky, actors and opaque surfaces. Take the
+// nearest tag even when the colour itself has been filtered across pixels.
+struct HistorySurface {
+    float tag;
+    bool actor;
+    bool sky;
+    float distance_to_eye;
+};
+
+HistorySurface previous_surface(vec2 previous_uv) {
+    float tag = nearest_history(colortex10, previous_uv).a;
+    bool actor = tag < FORWARD_HISTORY;
+    bool sky = tag < 0.0 && !actor;
+    float distance_to_eye = max(tag, 0.1);
+    if (actor)
+        distance_to_eye = max(0.1, ACTOR_HISTORY - tag);
+    else if (sky)
+        distance_to_eye = 1e4;
+    return HistorySurface(tag, actor, sky, distance_to_eye);
+}
+
+// Camera rotation alone does not separate two surfaces at different depths.
+// Reject history as translation turns their depth difference into parallax.
+float disocclusion_weight(float expected_distance, float previous_distance, float distance_error,
+                          float camera_travel, float image_height) {
+    float focal_length_pixels = 0.5 * image_height / length(gbufferProjectionInverse[1].xyz);
+    float parallax_pixels =
+        camera_travel * abs(1.0 / expected_distance - 1.0 / previous_distance) * focal_length_pixels;
+    return smoothstep(0.02, 0.09, distance_error) * smoothstep(0.05, 0.90, parallax_pixels);
+}
+
+bool receiver_was_edited(Reprojection motion, HistorySurface previous) {
+    if (motion.sky) return false;
+    ivec3 current_cell = ivec3(floor(eyePoint() + motion.position));
+    if (brick_was_edited(current_cell)) return true;
+    if (previous.sky) return false;
+    // Breaking a block reveals a new surface whose own brick may be unchanged.
+    ivec3 previous_cell = ivec3(floor(eyePoint() + normalize(motion.position) * previous.distance_to_eye));
+    return brick_was_edited(previous_cell);
+}
+
 vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, float coverage) {
     ivec2 render_size = textureSize(colortex7, 0);
     vec2 previous_uv = motion.historyUV;
@@ -99,48 +140,30 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
 
     vec3 previous_color = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
                                                : textureLod(colortex10, previous_uv, 0.0).rgb;
-    // A rotation produces the same flow at different depths. A depth
-    // discontinuity invalidates history only when parallax separates it.
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
+    HistorySurface previous = previous_surface(previous_uv);
     float expected_distance = motion.sky ? 1e4 : max(length(motion.previous), 0.1);
-    // Classify the nearest sample. Filtering signed depth tags would
-    // otherwise mix moving entities with static surfaces or the sky.
-    float history_tag = nearest_history(colortex10, previous_uv).a;
-    bool previous_actor = history_tag < FORWARD_HISTORY;
-    bool previous_sky = history_tag < 0.0 && !previous_actor;
-    float previous_distance = previous_actor ? max(0.1, ACTOR_HISTORY - history_tag)
-                              : previous_sky ? 1e4
-                                             : max(history_tag, 0.1);
     float distance_error =
-        motion.sky != previous_sky ? 1.0 : abs(previous_distance - expected_distance) / expected_distance;
-    float focal_length_pixels = 0.5 * float(render_size.y) / length(gbufferProjectionInverse[1].xyz);
-    float parallax_pixels =
-        camera_travel * abs(1.0 / expected_distance - 1.0 / previous_distance) * focal_length_pixels;
-    float disocclusion = smoothstep(0.02, 0.09, distance_error) * smoothstep(0.05, 0.90, parallax_pixels);
+        motion.sky != previous.sky ? 1.0 : abs(previous.distance_to_eye - expected_distance) / expected_distance;
+    float disocclusion = disocclusion_weight(expected_distance, previous.distance_to_eye, distance_error,
+                                             camera_travel, float(render_size.y));
     float history_weight = 1.0 - disocclusion;
-    // Test the old receiver as well, so breaking a block immediately
-    // uncovers its background. Adjacent pages retain strict clipping
-    // on the edit frame for changes in indirect and cast light.
-    bool near_edit = false;
-    if (!motion.sky) {
-        ivec3 current_cell = ivec3(floor(eyePoint() + motion.position));
-        ivec3 previous_cell = ivec3(floor(eyePoint() + normalize(motion.position) * previous_distance));
-        near_edit = brick_was_edited(current_cell) || (!previous_sky && brick_was_edited(previous_cell));
-        if (near_edit && distance_error > 0.025) history_weight = 0.0;
-    }
+    bool near_edit = receiver_was_edited(motion, previous);
+    if (near_edit && distance_error > 0.025) history_weight = 0.0;
+
     // A hand source can light a stationary wall while the view turns.
     // Use the current neighbourhood to bound this radiance change.
     float moving_light_influence =
         has_moving_lights() && !motion.sky ? 1.0 - smoothstep(2.0, 14.0, expected_distance) : 0.0;
     history_weight *= 1.0 - 0.35 * moving_light_influence;
-    if (motion.actor != previous_actor)
+    if (motion.actor != previous.actor)
         history_weight = 0.0;
     else if (motion.actor)
         history_weight *= (motion.tracked ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
 
-    if (render_clouds && isEyeInWater != 1 && !motion.actor && !previous_actor && coverage == 0.0) {
+    if (render_clouds && isEyeInWater != 1 && !motion.actor && !previous.actor && coverage == 0.0) {
         bool can_recover_background = !motion.liquid && current_sample.w != GLASS_TAG
-                                      && (!motion.sky || neighborhood.only_sky) && previous_sky == motion.sky;
+                                      && (!motion.sky || neighborhood.only_sky) && previous.sky == motion.sky;
         history_weight *= adjust_cloud_history(uv, motion, neighborhood, can_recover_background, camera_travel,
                                                motion_weight, previous_color);
     }
@@ -151,17 +174,17 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // inside a water surface. Keep the hard clip at its outline.
     vec3 clipped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
     bool stable_geometry =
-        !motion.actor && !previous_actor && !motion.liquid && (!neighborhood.only_sky || !previous_sky);
+        !motion.actor && !previous.actor && !motion.liquid && (!neighborhood.only_sky || !previous.sky);
     if (near_edit) stable_geometry = false;
     float unclipped_weight = stable_geometry ? (1.0 - disocclusion) / (1.0 + 0.5 * motion_pixels) : 0.0;
     if (motion.pom > 0.0 && camera_travel > 1e-4) {
         float parallax_slip = smoothstep(0.0005, 0.015, camera_travel)
-                              * smoothstep(0.012, 0.06, abs(previous_distance - expected_distance));
+                              * smoothstep(0.012, 0.06, abs(previous.distance_to_eye - expected_distance));
         unclipped_weight *= 1.0 - parallax_slip;
         history_weight *= 1.0 - 0.45 * parallax_slip;
     }
     float stable_water =
-        neighborhood.only_water && !near_edit && !previous_actor && !previous_sky
+        neighborhood.only_water && !near_edit && !previous.actor && !previous.sky
             ? (1.0 - motion_weight) * motion.optical * (1.0 - smoothstep(0.005, 0.025, distance_error))
             : 0.0;
     unclipped_weight = max(unclipped_weight, stable_water);
@@ -180,11 +203,11 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
             mix(0.70, mix(0.63, 0.24, smoothstep(5.0, 16.0, water_shift_pixels)), motion_weight);
         history_weight *= motion.optical * mix(water_retention, 1.0, stable_water);
     }
-    if (history_tag == FORWARD_HISTORY || coverage > 0.0) {
+    if (previous.tag == FORWARD_HISTORY || coverage > 0.0) {
         // Previous layer depth may belong to the background. Only reuse
         // locally supported colors, never a trail over a newly clear pixel.
         clipped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
-        history_weight *= history_tag == FORWARD_HISTORY && coverage > 0.0 ? 1.0 - coverage : 0.0;
+        history_weight *= previous.tag == FORWARD_HISTORY && coverage > 0.0 ? 1.0 - coverage : 0.0;
     }
     color = mix(color, clipped_history, history_weight * KV_TAA_HISTORY);
     return color;
