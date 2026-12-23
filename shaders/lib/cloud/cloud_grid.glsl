@@ -26,8 +26,8 @@ float cloudHeight(float cell) {
 }
 
 float heightCell(float height) {
-    float dy = max(0.0, height - CLOUD_BASE);
-    return 2.0 * dy / (12.0 + sqrt(144.0 + 0.375 * dy));
+    float height_above_base = max(0.0, height - CLOUD_BASE);
+    return 2.0 * height_above_base / (12.0 + sqrt(144.0 + 0.375 * height_above_base));
 }
 
 int cloudLevel(float horizontal_distance) {

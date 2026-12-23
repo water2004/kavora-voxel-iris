@@ -9,20 +9,20 @@ layout(rgba16f) uniform writeonly image2D swellImage;
 layout(rgba16f) uniform writeonly image2D chopImage;
 #include "/program/water/common_wind.glsl"
 
-void saveWave(int col, int row, int band) {
+void saveWave(int column, int row, int band) {
     if (band == 0)
-        imageStore(swellImage, ivec2(col, row), transformed(row));
+        imageStore(swellImage, ivec2(column, row), transformed(row));
     else
-        imageStore(chopImage, ivec2(col, row), transformed(row));
+        imageStore(chopImage, ivec2(column, row), transformed(row));
 }
 
 void main() {
     int band = int(gl_WorkGroupID.y);
-    int col = int(gl_WorkGroupID.x);
+    int column = int(gl_WorkGroupID.x);
     int lane = indexInLine();
-    int output_row = col + band * 128;
+    int output_row = column + band * 128;
     inverseLine(loadHalf4(coefficients[lane + 128 * output_row]),
                 loadHalf4(coefficients[lane + 64 + 128 * output_row]));
-    saveWave(col, lane, band);
-    saveWave(col, lane + 64, band);
+    saveWave(column, lane, band);
+    saveWave(column, lane + 64, band);
 }

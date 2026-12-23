@@ -52,14 +52,16 @@ vec2 pairSky(vec2 opacity, inout float upper) {
 // independent termination and sample the same material at each height.
 vec2 opticalSun(int level, vec2 horizontal_position, int upper_layer, vec3 light) {
     vec2 pair_heights = vec2(cloudHeight(float(2 * upper_layer + 1)), cloudHeight(float(2 * upper_layer - 1)));
-    vec2 tau = vec2(0.0);
+    vec2 optical_depth = vec2(0.0);
     float interval_start = CLOUD_NEAR_SUN;
     float stepLength = 18.0 + cloudResidual[level].z * 0.38;
     for (int step_index = 0; step_index < 13; step_index++) {
         float sample_distance = interval_start + 0.45 * stepLength;
         vec2 sample_heights = pair_heights + sample_distance * light.y;
-        bool high = sample_heights.x > CLOUD_BASE && sample_heights.x < CLOUD_BASE + CLOUD_EXTENT && tau.x <= 32.0;
-        bool low = sample_heights.y > CLOUD_BASE && sample_heights.y < CLOUD_BASE + CLOUD_EXTENT && tau.y <= 32.0;
+        bool high = sample_heights.x > CLOUD_BASE && sample_heights.x < CLOUD_BASE + CLOUD_EXTENT
+                    && optical_depth.x <= 32.0;
+        bool low = sample_heights.y > CLOUD_BASE && sample_heights.y < CLOUD_BASE + CLOUD_EXTENT
+                   && optical_depth.y <= 32.0;
         if (!high && !low) break;
         vec2 sample_xz = horizontal_position + sample_distance * light.xz;
         float horizontal_distance = length(sample_xz);
@@ -67,24 +69,26 @@ vec2 opticalSun(int level, vec2 horizontal_position, int upper_layer, vec3 light
             int sample_level = cloudLevel(horizontal_distance);
             float weight = stepLength * cloud_extinction();
             if (high)
-                tau.x += bulkWater(
-                             materialAt(sample_level, sample_xz, heightCell(sample_heights.x), horizontal_distance))
-                         * weight;
+                optical_depth.x += bulkWater(materialAt(sample_level, sample_xz, heightCell(sample_heights.x),
+                                                        horizontal_distance))
+                                   * weight;
             if (low)
-                tau.y += bulkWater(
-                             materialAt(sample_level, sample_xz, heightCell(sample_heights.y), horizontal_distance))
-                         * weight;
+                optical_depth.y += bulkWater(materialAt(sample_level, sample_xz, heightCell(sample_heights.y),
+                                                        horizontal_distance))
+                                   * weight;
         }
         interval_start += stepLength;
         stepLength *= 1.46;
     }
-    return tau;
+    return optical_depth;
 }
 
-void storePair(ivec3 dst, int level, vec2 horizontal_position, int upper_layer, vec3 light, vec2 sky, bool lit) {
-    vec2 tau = lit ? opticalSun(level, horizontal_position, upper_layer, light) : vec2(0.0);
-    imageStore(opticalOut, dst, vec4(sqrt(vec2(tau.x, sky.x) / vec2(48.0, 192.0)), 0.0, 0.0));
-    imageStore(opticalOut, dst - ivec3(0, 0, 1), vec4(sqrt(vec2(tau.y, sky.y) / vec2(48.0, 192.0)), 0.0, 0.0));
+void storePair(ivec3 output_cell, int level, vec2 horizontal_position, int upper_layer, vec3 light, vec2 sky,
+               bool lit) {
+    vec2 optical_depth = lit ? opticalSun(level, horizontal_position, upper_layer, light) : vec2(0.0);
+    imageStore(opticalOut, output_cell, vec4(sqrt(vec2(optical_depth.x, sky.x) / vec2(48.0, 192.0)), 0.0, 0.0));
+    imageStore(opticalOut, output_cell - ivec3(0, 0, 1),
+               vec4(sqrt(vec2(optical_depth.y, sky.y) / vec2(48.0, 192.0)), 0.0, 0.0));
 }
 
 // 8x8 workgroup, eight columns, 32 vertical pairs per column. Each
@@ -94,38 +98,40 @@ shared vec2 slabs[32 * 8];
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     int level = id.z;
-    int col = id.x & 7;
+    int slab_column = id.x & 7;
     int row = id.y & 7;
     bool split = cloudRelight == 0 && !cloudDirty(level);
     int batch = split ? 0 : (id.x >> 5) + 4 * (id.y >> 6);
     int slice = (5 * frameCounter + batch) & 7;
     // A compact 2x4 footprint keeps nearby columns in the same wave.
-    ivec2 tile = split ? ivec2((id.x >> 3) * 2 + (col & 1), (id.y >> 3) * 4 + (col >> 1)) : id.xy & ivec2(31, 63);
+    ivec2 tile = split ? ivec2((id.x >> 3) * 2 + (slab_column & 1), (id.y >> 3) * 4 + (slab_column >> 1))
+                       : id.xy & ivec2(31, 63);
     ivec2 local = 2 * (tile * ivec2(4, 2) + ivec2(slice & 3, slice >> 2));
-    bool due = opticalDue(local, level, batch);
+    bool update_due = opticalDue(local, level, batch);
     ivec2 cell = cloudWindow[level].xy + local - 128;
     vec2 horizontal_position = (vec2(local) - 127.0) * cloudResidual[level].z - cloudResidual[level].xy;
     ivec2 brick = (cell >> 2) & 63;
     uint sunMask = 0u;
-    if (split && due) {
+    if (split && update_due) {
         for (int iteration = 0; iteration < 4; iteration++) {
             int top_down_index = row + 8 * iteration;
             int brick_height = 31 - top_down_index;
             float gap = texelFetch(clearanceTex, ivec3(brick, brick_height + level * 32), 0).r;
             if (gap < 1.75 / 255.0) sunMask |= 1u << iteration;
-            slabs[8 * top_down_index + col] = pairOpacity(level, horizontal_position, 2 * brick_height + 1, gap);
+            slabs[8 * top_down_index + slab_column] =
+                pairOpacity(level, horizontal_position, 2 * brick_height + 1, gap);
         }
     }
     barrier();
     // One lane per column replays the exact top-down optical sum.
     // No floating-point reassociation, even for very thin layers.
-    if (split && due && row == 0) {
+    if (split && update_due && row == 0) {
         float above = 0.0;
         for (int top_down_index = 0; top_down_index < 32; top_down_index++)
-            slabs[8 * top_down_index + col] = pairSky(slabs[8 * top_down_index + col], above);
+            slabs[8 * top_down_index + slab_column] = pairSky(slabs[8 * top_down_index + slab_column], above);
     }
     barrier();
-    if (!due) return;
+    if (!update_due) return;
     float upper = 0.0;
     vec3 light = cloudLight();
     for (int iteration = 0; iteration < (split ? 4 : 32); iteration++) {
@@ -135,7 +141,7 @@ void main() {
         vec2 sky;
         bool lit;
         if (split) {
-            sky = slabs[8 * top_down_index + col];
+            sky = slabs[8 * top_down_index + slab_column];
             lit = (sunMask & (1u << iteration)) != 0u;
         } else {
             // Scrolls and cuts need more than one batch. Keep the

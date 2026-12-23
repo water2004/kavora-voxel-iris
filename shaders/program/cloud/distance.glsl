@@ -12,7 +12,7 @@ layout(r8) uniform image3D clearance;
 layout(std430, binding = KV_BIND_DIST_SCRATCH) buffer DistanceScratch {
     float horizontal[];
 };
-const int CAP = 10;
+const int MAX_CLEARANCE_CELLS = 10;
 
 #ifdef VERTICAL
 void main() {
@@ -25,8 +25,9 @@ void main() {
     for (int layer_index = 0; layer_index < 32; layer_index++) {
         int below = findMSB(column << (31 - layer_index));
         int above = findLSB(column >> layer_index);
-        int empty_cells = min(31 - below, above < 0 ? CAP : above);
-        imageStore(clearance, ivec3(id.xy, base + layer_index), vec4(min(CAP, empty_cells) / 255.0));
+        int empty_cells = min(31 - below, above < 0 ? MAX_CLEARANCE_CELLS : above);
+        imageStore(clearance, ivec3(id.xy, base + layer_index),
+                   vec4(min(MAX_CLEARANCE_CELLS, empty_cells) / 255.0));
     }
 }
 #else
@@ -44,7 +45,7 @@ void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     if (!cloudDirty(id.z >> 5) && !cloudRefresh(id.z >> 5)) return;
     float empty_cells = neighbour(id, 0);
-    for (int neighbor_index = 1; neighbor_index < CAP; neighbor_index++) {
+    for (int neighbor_index = 1; neighbor_index < MAX_CLEARANCE_CELLS; neighbor_index++) {
         float offset = float(neighbor_index) / 255.0;
         if (empty_cells <= offset) break;
         empty_cells =

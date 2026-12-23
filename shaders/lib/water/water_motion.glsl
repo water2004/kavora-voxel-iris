@@ -12,13 +12,14 @@ mat3 wavePatch(sampler2D field, vec2 world_xz, float size, float peak, float foo
     vec2 uv = fract(world_xz / size);
     vec2 texel_fraction = fract(uv * 128.0 - 0.5);
     float scale = 128.0 / size;
-    vec2 dx = scale * patchDerivative(textureGather(field, uv, 2), texel_fraction);
-    vec2 dz = scale * patchDerivative(textureGather(field, uv, 3), texel_fraction);
+    vec2 slope_gradient_x = scale * patchDerivative(textureGather(field, uv, 2), texel_fraction);
+    vec2 slope_gradient_z = scale * patchDerivative(textureGather(field, uv, 3), texel_fraction);
     vec2 speed = scale * patchDerivative(textureGather(field, uv, 1), texel_fraction);
     vec2 slope = textureLod(field, uv, 0.0).zw;
     // Row y stores the spatial gradient of vertical speed = time
     // derivative of slope. Only rows xz carry spatial slope derivatives.
-    return mat3(vec3(dx.x, speed.x, dz.x), vec3(dx.y, speed.y, dz.y), vec3(slope.x, 0.0, slope.y))
+    return mat3(vec3(slope_gradient_x.x, speed.x, slope_gradient_z.x),
+                vec3(slope_gradient_x.y, speed.y, slope_gradient_z.y), vec3(slope.x, 0.0, slope.y))
            * exp(-1.3 * footprint * footprint / (peak * peak));
 }
 
@@ -44,8 +45,7 @@ vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
     float view_distance = length(eye_offset);
     vec3 view_direction = eye_offset / view_distance;
     vec2 world_xz = cameraPosition.xz + eye_offset.xz;
-    float footprint = length(gbufferProjectionInverse[1].xyz) * 2.0 * view_distance / renderSize().y
-                      / max(0.012, abs(view_direction.y));
+    float footprint = render_pixel_span(view_distance) / max(0.012, abs(view_direction.y));
     mat3 wave = (KV_SWELL * wavePatch(swellTex, world_xz, 64.0, 9.0, footprint)
                  + KV_CHOP * wavePatch(chopTex, world_xz, 16.0, 2.2, footprint))
                 * waveStrength(world_xz);
@@ -68,10 +68,9 @@ vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
     // At the previous time the slope was grad(h)-dt*grad(dh/dt).
     vec3 wave_motion =
         view_distance * frameTime * inverse_length * orthogonal(vec3(wave[0].y, 0.0, wave[1].y), wave_normal);
-    vec3 angular_error =
-        (1.0 - distance_ratio)
-        * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative,
-                    orthogonal(camera_displacement(), view_direction), wave_motion);
+    vec3 angular_error = (1.0 - distance_ratio)
+                         * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative,
+                                     orthogonal(camera_displacement(), view_direction), wave_motion);
     vec3 jacobian[2];
     for (int axis_index = 0; axis_index < 2; axis_index++) {
         vec3 axis_step = axis_index == 0 ? vec3(1, 0, 0) : vec3(0, 0, 1);

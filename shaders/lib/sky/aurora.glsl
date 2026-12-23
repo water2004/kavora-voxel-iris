@@ -33,10 +33,10 @@ float auroraSignedNoise(vec3 noise_position) {
 
 float auroraSignedFbm(vec3 noise_position) {
     float noise_sum = 0.0, amplitude = 1.0;
-    const mat2 rot = mat2(0.814, 0.581, -0.581, 0.814);
+    const mat2 octave_rotation = mat2(0.814, 0.581, -0.581, 0.814);
     for (int octave = 0; octave < 3; octave++) {
         noise_sum += auroraSignedNoise(noise_position) * amplitude;
-        noise_position = vec3(rot * noise_position.xy * 2.03 + vec2(3.7, 1.9), noise_position.z * 2.0);
+        noise_position = vec3(octave_rotation * noise_position.xy * 2.03 + vec2(3.7, 1.9), noise_position.z * 2.0);
         amplitude *= 0.62;
     }
     return noise_sum;
@@ -85,8 +85,8 @@ vec3 auroraRadiance(vec3 view_direction) {
     vec2 seedShift = vec2(2.3, 4.1) + vec2(fract(daySeed * 7.3), fract(daySeed * 17.9)) * 6.0;
 
     // Temporal IGN jitter rotates cleanly under TAA to eliminate slice banding.
-    vec2 jPos = gl_FragCoord.xy + float(frameCounter & 63) * vec2(5.588238, 11.176476);
-    float jitter = fract(52.9829189 * fract(dot(jPos, vec2(0.06711056, 0.00583715))));
+    vec2 jitter_position = gl_FragCoord.xy + float(frameCounter & 63) * vec2(5.588238, 11.176476);
+    float jitter = fract(52.9829189 * fract(dot(jitter_position, vec2(0.06711056, 0.00583715))));
 
     // Spherical-shell ray intersection (R = 6371 km, aurora band 105..235 km).
     // Gives true horizon curvature and natural magnetic-zenith corona convergence overhead.
@@ -97,13 +97,13 @@ vec3 auroraRadiance(vec3 view_direction) {
     for (int sample_index = 0; sample_index < LAYERS; sample_index++) {
         float sample_fraction = (float(sample_index) + jitter) / float(LAYERS);
         float rise = mix(sample_fraction, sample_fraction * sample_fraction, 0.52);
-        float stepW = mix(1.0, 2.0 * sample_fraction, 0.52);
+        float step_weight = mix(1.0, 2.0 * sample_fraction, 0.52);
 
         float altitude_km = mix(105.0, 235.0, rise);
         float shell_distance_km = sqrt(planet_radius_km * planet_radius_km * view_direction.y * view_direction.y
                                        + 2.0 * planet_radius_km * altitude_km + altitude_km * altitude_km)
                                   - planet_radius_km * view_direction.y;
-        float distFade = exp(-shell_distance_km * 0.0011);
+        float distance_fade = exp(-shell_distance_km * 0.0011);
 
         vec2 curtain_position = rotDay * (view_direction.xz * (shell_distance_km * 0.0052)) + seedShift;
         float fine;
@@ -112,17 +112,17 @@ vec3 auroraRadiance(vec3 view_direction) {
 
         // Bright rays reach higher than dim gaps; sharp bottom edge + soft upper tail.
         float decay = mix(4.2, 2.7, fine);
-        float vert = smoothstep(0.0, 0.035, rise) * exp(-rise * decay);
+        float vertical_profile = smoothstep(0.0, 0.035, rise) * exp(-rise * decay);
 
         vec3 green = mix(vec3(0.025, 0.82, 0.42), vec3(0.12, 0.26, 0.62), smoothstep(0.06, 0.74, rise));
         vec3 blue = mix(vec3(0.05, 0.42, 1.0), vec3(0.68, 0.14, 0.74), smoothstep(0.04, 0.78, rise));
-        vec3 ink = mix(green, blue, tint);
+        vec3 curtain_color = mix(green, blue, tint);
 
         // Subtle nitrogen crimson/magenta rim exclusively along bright active lower edges.
-        float lowerRim = exp(-rise * 26.0) * smoothstep(0.42, 0.92, ridge_intensity);
-        ink += vec3(0.78, 0.10, 0.42) * lowerRim * 0.55;
+        float lower_rim = exp(-rise * 26.0) * smoothstep(0.42, 0.92, ridge_intensity);
+        curtain_color += vec3(0.78, 0.10, 0.42) * lower_rim * 0.55;
 
-        curtain += ink * (ridge_intensity * vert * stepW * distFade);
+        curtain += curtain_color * (ridge_intensity * vertical_profile * step_weight * distance_fade);
     }
 
     // Soft linear HDR compression preserving vibrant color under AgX without clipping white.

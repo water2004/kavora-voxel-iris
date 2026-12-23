@@ -24,7 +24,7 @@ vec4 registeredBed(vec3 hit_position) {
     vec2 pixel = projected_hit.xy / pixelSize() - 0.5;
     ivec2 base_pixel = ivec2(floor(pixel));
     vec2 fraction = fract(pixel);
-    float pixel_span = max(1e-6, pixelSpan(length(hit_position)));
+    float pixel_span = max(1e-6, render_pixel_span(length(hit_position)));
     vec4 radiance_and_weight = vec4(0.0);
     for (int corner = 0; corner < 4; corner++) {
         ivec2 corner_offset = ivec2(corner & 1, corner >> 1);
@@ -67,7 +67,8 @@ float screenRay(vec3 ray_origin, vec3 ray_direction, float reach, bool through_w
             SceneHit candidate = opaque_hit(projected_point.xy);
             if (!candidate.found) break;
             vec3 ray_position = ray_origin + ray_direction * ray_distance;
-            if (length(ray_position) - length(candidate.position) >= max(0.18, 0.028 * length(ray_position) + stride))
+            if (length(ray_position) - length(candidate.position)
+                >= max(0.18, 0.028 * length(ray_position) + stride))
                 break;
             for (int refinement = 0; refinement < 5; refinement++) {
                 float mid_distance = (previous_distance + ray_distance) * 0.5;
@@ -91,7 +92,7 @@ float screenRay(vec3 ray_origin, vec3 ray_direction, float reach, bool through_w
             hit_distance = travel;
             if (through_water) {
                 float error = length(surface_position - (ray_origin + travel * ray_direction));
-                float tolerance = max(0.035, 1.25 * pixelSpan(length(surface_position)));
+                float tolerance = max(0.035, 1.25 * render_pixel_span(length(surface_position)));
                 return bedSupport(hit_uv) * (1.0 - smoothstep(0.65 * tolerance, 1.25 * tolerance, error))
                        * (1.0 - smoothstep(0.8 * reach, reach, travel));
             }

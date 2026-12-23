@@ -25,8 +25,8 @@ void main() {
     vec3 optical_column = vec3(0.0);
     float seg_start = 0.0;
     for (int step_idx = 1; step_idx <= 32; ++step_idx) {
-        float frac = float(step_idx) / 32.0;
-        float seg_end = frac * frac * ray_length_km;
+        float step_fraction = float(step_idx) / 32.0;
+        float seg_end = step_fraction * step_fraction * ray_length_km;
         vec2 gauss_dist = seg_start + (seg_end - seg_start) * vec2(0.211324865, 0.788675135);
         optical_column += 0.5 * (seg_end - seg_start)
                           * (profiles(altitude(altitude_km, cos_zenith, gauss_dist.x))

@@ -1,9 +1,6 @@
 // Materials captured by the shadow stream. All coordinates refer to the
 // current resource pack's atlas, including animated and non-square sprites.
 uniform sampler2D blockAtlas, blockNormals, blockSpecular;
-float pixelSpan(float distanceToEye) {
-    return 2.0 * length(gbufferProjectionInverse[1].xyz) * distanceToEye / renderSize().y;
-}
 
 uint faceReference(ivec3 cell, vec3 face_normal, bool crossed_plane) {
     uint face_reference = directory[faceSlot(cell, face_normal)];
@@ -29,8 +26,13 @@ struct OpticalHit {
     uvec2 cell;
     float maskFill;
 };
+const int BLOCK_FACE = 0;
+const int PARTIAL_FACE = 1;
+const int CROSSED_SPRITE = 2;
+
 bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec3 face_normal, float hit_distance,
-               bool crossed_plane, out OpticalHit surface_hit) {
+               int face_mapping, out OpticalHit surface_hit) {
+    bool crossed_plane = face_mapping == CROSSED_SPRITE;
     vec3 point = ray_origin + ray_direction * hit_distance;
     vec3 local_position = cellSpace(point) - vec3(cell) - 0.5;
     uint face_reference = faceReference(cell, face_normal, crossed_plane);
@@ -51,14 +53,14 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     if (crossed_plane) {
         texture_tangent = vec3(face_normal.z, 0.0, -face_normal.x);
         texture_bitangent = vec3(0.0, -1.0, 0.0);
-    } else if (worldKind(voxel) == KV_PARTIAL) {
+    } else if (face_mapping == PARTIAL_FACE) {
         uvec3 occupied_axes = modelAxes(voxel);
         vec3 bounds_min = vec3(findLSB(occupied_axes)) * 0.125, bounds_max = vec3(findMSB(occupied_axes)) * 0.125;
         local_position = (local_position + 0.5 - bounds_min) / max(bounds_max - bounds_min, vec3(0.125)) - 0.5;
     }
     vec2 sprite_uv = 0.5 + vec2(dot(texture_tangent, local_position), dot(texture_bitangent, local_position));
     if (crossed_plane && any(greaterThan(abs(sprite_uv - 0.5), vec2(0.5)))) return false;
-    float span = pixelSpan(length(ray_origin) + hit_distance)
+    float span = render_pixel_span(length(ray_origin) + hit_distance)
                  * inversesqrt(max(0.001, abs(dot(ray_direction, face_normal))));
     vec2 footprint = (sprite_max - sprite_min) * span;
     float mip =
@@ -88,8 +90,8 @@ bool crossHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, floa
         float hit_distance = dot(center_offset, face_normal) / cosine;
         if (hit_distance < entry_distance || hit_distance >= exit_distance) continue;
         OpticalHit candidate;
-        if (sampleHit(cell, voxel, ray_origin, ray_direction, -sign(cosine) * face_normal, hit_distance, true,
-                      candidate)) {
+        if (sampleHit(cell, voxel, ray_origin, ray_direction, -sign(cosine) * face_normal, hit_distance,
+                      CROSSED_SPRITE, candidate)) {
             found = true;
             surface_hit = candidate;
             exit_distance = hit_distance;
@@ -130,8 +132,8 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
                 hit_distance = max(entry_distance, hit_distance);
             }
             if (hit
-                && sampleHit(cell, voxel, ray_origin, ray_direction, safeUnit(face), hit_distance, false,
-                             surface_hit))
+                && sampleHit(cell, voxel, ray_origin, ray_direction, safeUnit(face), hit_distance,
+                             kind == KV_PARTIAL ? PARTIAL_FACE : BLOCK_FACE, surface_hit))
                 return true;
         }
         ivec3 crossed_axes = ivec3(lessThanEqual(next_crossing, vec3(exit_distance)));

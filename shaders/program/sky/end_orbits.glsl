@@ -24,8 +24,8 @@ vec2 stepOrbit(vec2 orbit_state) {
 }
 
 void main() {
-    int col = int(gl_GlobalInvocationID.y) * 128 + int(gl_GlobalInvocationID.x);
-    float alpha = clamp(orbitAngle(col), 0.0001, ORBIT_PI - 0.0001);
+    int orbit_index = int(gl_GlobalInvocationID.y) * 128 + int(gl_GlobalInvocationID.x);
+    float alpha = clamp(orbitAngle(orbit_index), 0.0001, ORBIT_PI - 0.0001);
     vec2 initial = vec2(OBSERVER_U, ORBIT_FACTOR * cos(alpha) / sin(alpha));
     vec2 orbit_state = initial, halfTurn = orbit_state, escape = vec2(0.0);
     // A plane through the origin intersects a ray once every half turn.
@@ -44,7 +44,7 @@ void main() {
     // Re-evaluation keeps the 129-row working set out of private memory.
     for (int arc_index = 0; arc_index <= ORBIT_ARC; arc_index++) {
         vec2 inverse_radii = clamp(vec2(initial.x, halfTurn.x), 0.0, 1.0);
-        paths[arc_index * ORBIT_WIDTH + col] = uvec2(packHalf2x16(inverse_radii), packHalf2x16(escape));
+        paths[arc_index * ORBIT_WIDTH + orbit_index] = uvec2(packHalf2x16(inverse_radii), packHalf2x16(escape));
         initial = stepOrbit(initial);
         halfTurn = stepOrbit(halfTurn);
     }

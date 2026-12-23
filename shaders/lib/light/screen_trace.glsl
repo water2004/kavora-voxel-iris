@@ -21,8 +21,8 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
     vec2 subpixel_jitter = currentJitter();
 
     for (int step_idx = 0; step_idx < STEP_COUNT; step_idx++) {
-        float frac = (float(step_idx) + 0.25 + 0.75 * step_jitter) / float(STEP_COUNT);
-        float march_dist = mix(frac, frac * frac, 0.45) * max_trace_dist;
+        float step_fraction = (float(step_idx) + 0.25 + 0.75 * step_jitter) / float(STEP_COUNT);
+        float march_dist = mix(step_fraction, step_fraction * step_fraction, 0.45) * max_trace_dist;
         vec3 sample_cam_pos = ray_origin + ray_dir_cam * march_dist;
         if (sample_cam_pos.z >= -0.05) break;
 
@@ -35,7 +35,7 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
         float depth_diff = surface_z - sample_cam_pos.z;
         float hit_thickness = 0.09 + 0.06 * march_dist + 0.01 * dist_to_camera;
         if (depth_diff > 0.006 && depth_diff < hit_thickness) {
-            float edge_fade = 1.0 - smoothstep(0.7, 1.0, frac);
+            float edge_fade = 1.0 - smoothstep(0.7, 1.0, step_fraction);
             return 1.0 - range_fade * edge_fade;
         }
     }

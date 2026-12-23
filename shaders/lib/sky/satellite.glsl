@@ -39,18 +39,19 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
         vec3 surface_normal = normalize(hit_distance * view_direction - centre);
         float limb = saturate(dot(-view_direction, surface_normal));
         float light_cosine = dot(surface_normal, light);
-        float lat = dot(north, surface_normal);
+        float latitude_sine = dot(north, surface_normal);
         float weight = smoothstep(-footprint, footprint, discriminant);
         vec3 ring_position = (hit_distance * view_direction - centre) / RADIUS;
         float warp = cloudBody(ring_position * 0.41).x - 0.5;
-        float band = cloudNoise(vec3(lat * 25.0 + warp, 1.0, 7.0), 256, false);
+        float band = cloudNoise(vec3(latitude_sine * 25.0 + warp, 1.0, 7.0), 256, false);
         vec3 albedo = mix(vec3(0.55, 0.3, 0.24), vec3(0.97, 0.78, 0.61), band);
         float shadow = 1.0;
         float ring_dot_light = dot(north, light);
-        if (ring_dot_light * lat < 0.0 && abs(ring_dot_light) > 0.0001) {
-            float dist = -lat / ring_dot_light;
-            float tau = ringDensity(length(surface_normal + light * dist), dist * 0.054);
-            shadow = exp(-tau / abs(ring_dot_light));
+        if (ring_dot_light * latitude_sine < 0.0 && abs(ring_dot_light) > 0.0001) {
+            float distance_to_ring = -latitude_sine / ring_dot_light;
+            float optical_depth =
+                ringDensity(length(surface_normal + light * distance_to_ring), distance_to_ring * 0.054);
+            shadow = exp(-optical_depth / abs(ring_dot_light));
         }
         vec3 ambient = vec3(0.00032, 0.00021, 0.00083) * (0.7 + band * band);
         float sun = 0.024 * shadow * max(0.0, light_cosine) / (0.27 + limb + abs(light_cosine));
@@ -85,7 +86,7 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
     float span = (hit_distance * footprint / slope + 0.087 * (end - begin)) / RADIUS;
     float fraction = min(1.0, (end - begin) * slope / (2.0 * halfH));
     float depth = ringDensity(ring_radius, span) * fraction;
-    float tau = depth / max(0.031, slope);
+    float optical_depth = depth / max(0.031, slope);
     float light_projection = min(0.0, dot(ring_position, light));
     float shadow = smoothstep(0.85, 1.15, length(ring_position - light_projection * light));
     // Integrate exp(-distance to the light - distance to the eye)
@@ -93,13 +94,13 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
     // has a removable singularity at matching incident and exit angles.
     float ring_dot_light = dot(north, light);
     float incidence_cosine = max(0.02, abs(ring_dot_light)), view_cosine = max(0.031, slope);
-    float view_transmittance = exp(-tau), light_transmittance = exp(-depth / incidence_cosine);
+    float view_transmittance = exp(-optical_depth), light_transmittance = exp(-depth / incidence_cosine);
     float ring_scattering =
         incidence_cosine / (incidence_cosine + view_cosine) * (1.0 - light_transmittance * view_transmittance);
     if (latitude * ring_dot_light > 0.0)
         ring_scattering =
             abs(incidence_cosine - view_cosine) < 0.002
-                ? tau * view_transmittance
+                ? optical_depth * view_transmittance
                 : (light_transmittance - view_transmittance) * incidence_cosine / (incidence_cosine - view_cosine);
     float angular_separation = 1.0 - clamp(dot(view_direction, light), -1.0, 1.0);
     float phase = 0.48 + 0.083 * pow(0.054 + angular_separation, -1.32);

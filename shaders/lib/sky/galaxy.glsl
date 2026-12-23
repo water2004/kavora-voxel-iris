@@ -57,7 +57,7 @@ vec3 foregroundStars(vec3 galactic_direction, float pixelAngle) {
     vec2 xy = clamp((face_direction.yz / abs(face_direction.x) + 1.0) * half_extent, vec2(0.0),
                     vec2(half_extent * 2.0 - 0.0001));
     ivec2 cell = ivec2(xy);
-    vec2 frac = fract(xy);
+    vec2 cell_fraction = fract(xy);
     float scale = abs(face_direction.x) / (pixelAngle * half_extent);
     vec3 sum = vec3(0.0);
     for (int offset_y = -1; offset_y <= 1; offset_y++)
@@ -65,7 +65,7 @@ vec3 foregroundStars(vec3 galactic_direction, float pixelAngle) {
             ivec2 tap = cell + ivec2(1 + offset_x, face * side + 1 + offset_y);
             vec4 hit = texelFetch(stars, tap, 0);
             if (hit.z == 0.0) continue;
-            vec2 delta = (vec2(offset_x, offset_y) + hit.xy - frac) * scale;
+            vec2 delta = (vec2(offset_x, offset_y) + hit.xy - cell_fraction) * scale;
             float radial = dot(face_direction.yz, delta);
             float radial_distance_squared = max(0.0, dot(delta, delta) - radial * radial);
             float flux = hit.z * hit.z;

@@ -31,8 +31,8 @@ vec3 skyIntegral(float altitude_km, float zenith_cosine, float azimuth, float li
         float midpoint_distance = 0.5 * (segment_start + segment_end);
         float sample_altitude = altitude(altitude_km, zenith_cosine, midpoint_distance);
         vec3 density = profiles(sample_altitude);
-        vec3 tau = airExtinction(density, rain) * (segment_end - segment_start);
-        vec3 stepT = exp(-tau);
+        vec3 optical_depth = airExtinction(density, rain) * (segment_end - segment_start);
+        vec3 segment_transmittance = exp(-optical_depth);
         float local = ((PLANET + altitude_km) * light_elevation_sine + midpoint_distance * scatter_cosine)
                       / (PLANET + sample_altitude);
         vec3 scatter = airScattering(density, rain);
@@ -45,8 +45,9 @@ vec3 skyIntegral(float altitude_km, float zenith_cosine, float azimuth, float li
             vec3 direct = airSource(density, phaseM, rain) * pathToLight(sample_altitude, -local, rain, 0.006);
             source += FLUX_M * (direct + scatter * multipleSource(sample_altitude, -local, rain));
         }
-        sum += transmittance * source * stepWeight(tau, stepT, segment_end - segment_start);
-        transmittance *= stepT;
+        sum +=
+            transmittance * source * stepWeight(optical_depth, segment_transmittance, segment_end - segment_start);
+        transmittance *= segment_transmittance;
         segment_start = segment_end;
     }
     if (ground) {
@@ -98,16 +99,17 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     iceBeams(lane_index, light_elevation_sine, rain);
     // Deterministic 16x16 quadrature of E_sky/pi. The elevation measure is
     // mu dmu, and a cosine warp resolves both forward scattering lobes.
-    vec4 acc = vec4(0.0);
+    vec4 weighted_sky = vec4(0.0);
     float azimuth = (float(lane_index % 16u) + 0.5) * (AIR_PI / 16.0);
     float sample_azimuth = 0.5 * AIR_PI * (1.0 - cos(azimuth));
     for (int sample_index = 0; sample_index < 4; ++sample_index) {
         float elevation = (float(lane_index / 16u) + 0.5 + float(sample_index) * 4.0) * (AIR_PI / 32.0);
         float weight = sin(azimuth) * sin(2.0 * elevation);
-        acc += weight
-               * vec4(skyIntegral(altitude_km, sin(elevation), sample_azimuth, light_elevation_sine, rain), 1.0);
+        weighted_sky +=
+            weight
+            * vec4(skyIntegral(altitude_km, sin(elevation), sample_azimuth, light_elevation_sine, rain), 1.0);
     }
-    samplesSky[lane_index] = acc;
+    samplesSky[lane_index] = weighted_sky;
     if (lane_index <= 3u) {
         float sample_altitude = lane_index < 2u ? altitude_km : 1.15;
         bool moon = (lane_index & 1u) != 0u;
@@ -145,19 +147,19 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     }
 
     if (lane_index == 5u) {
-        vec3 iso = FLUX_S * multipleSource(altitude_km, light_elevation_sine, rain)
-                   + FLUX_M * multipleSource(altitude_km, -light_elevation_sine, rain);
-        imageStore(skyViewOut, ivec2(5, 0), vec4(iso * (1.0 - 0.46 * rain), 1.0));
+        vec3 isotropic_radiance = FLUX_S * multipleSource(altitude_km, light_elevation_sine, rain)
+                                  + FLUX_M * multipleSource(altitude_km, -light_elevation_sine, rain);
+        imageStore(skyViewOut, ivec2(5, 0), vec4(isotropic_radiance * (1.0 - 0.46 * rain), 1.0));
     }
 }
 
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
-    ivec2 res = imageSize(skyViewOut);
+    ivec2 lut_size = imageSize(skyViewOut);
     float altitude_km = airHeight();
     float light_elevation_sine = sunDir().y;
     if (all(equal(gl_WorkGroupID.xy, uvec2(0)))) prepareLight(altitude_km, light_elevation_sine, rainStrength);
-    if (any(greaterThanEqual(output_pixel, res))) return;
+    if (any(greaterThanEqual(output_pixel, lut_size))) return;
     if (output_pixel.y == 0) {
         if (output_pixel.x >= 13) imageStore(skyViewOut, output_pixel, vec4(0.0));
         return;
@@ -165,9 +167,9 @@ void main() {
 
     // One half turn suffices under axial symmetry. Reserve a few rows for the
     // ground seen from altitude. The reader blends to the tangent below the skyline.
-    float sample_azimuth = AIR_PI * float(output_pixel.x) / float(res.x - 1);
+    float sample_azimuth = AIR_PI * float(output_pixel.x) / float(lut_size.x - 1);
     float horizon = tangentMu(altitude_km);
-    float horizon_offset = float(output_pixel.y - 17) / float(output_pixel.y < 17 ? 16 : res.y - 18);
+    float horizon_offset = float(output_pixel.y - 17) / float(output_pixel.y < 17 ? 16 : lut_size.y - 18);
     float zenith_cosine = horizon_offset < 0.0 ? horizon - horizon_offset * horizon_offset * (1.0 + horizon)
                                                : skyElevation(horizon_offset, horizon);
     vec3 radiance = skyIntegral(altitude_km, zenith_cosine, sample_azimuth, light_elevation_sine, rainStrength)

@@ -6,8 +6,8 @@ struct SunLighting {
     vec3 transmission;
 };
 
-SunLighting sunlight(Surface surface, int material_id, float scattering, float water_depth,
-                     Highlight highlight, int shadow_samples) {
+SunLighting sunlight(Surface surface, int material_id, float scattering, float water_depth, Highlight highlight,
+                     int shadow_samples) {
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
     vec3 light_direction = keyDir();
@@ -37,16 +37,14 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
                 water_path = mix(water_path, traced_path, detail_weight);
             }
         }
-        float footprint =
-            2.0 * length(gbufferProjectionInverse[1].xyz) * length(camera_relative_position) / renderSize().y;
+        float footprint = render_pixel_span(length(camera_relative_position));
         transmission *= mix(1.0, causticGain(voxel_position, light_direction, underwater_direction, water_path),
                             1.0 - smoothstep(0.08, 0.35, footprint));
         cosine = dot(face_normal, underwater_direction);
     } else if (surface.sky_access > 0.0 && (cosine > 0.0 || leaves)) {
-        transmission = material_id == MAT_HAND
-                           ? vec3(1.0)
-                           : shadowAt(camera_relative_position, shadow_normal, shadow_samples)
-                                 * cloudShadow(camera_relative_position);
+        transmission = material_id == MAT_HAND ? vec3(1.0)
+                                               : shadowAt(camera_relative_position, shadow_normal, shadow_samples)
+                                                     * cloudShadow(camera_relative_position);
         transmission *= surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access);
         float shading = max(0.0, dot(highlight.normal, light_direction));
         // Apply the geometric horizon to specular and diffuse together.
@@ -54,8 +52,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
         if (!leaves) cosine = shading;
         if (highlight.alpha2 > 0.0) {
             float angular_radius_squared = is_end ? 0.096 : SUN_RADIUS * SUN_RADIUS;
-            specular =
-                beam * transmission * shading * ggx(highlight, light_direction, angular_radius_squared);
+            specular = beam * transmission * shading * ggx(highlight, light_direction, angular_radius_squared);
         }
     }
     float response;
@@ -75,13 +72,13 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
         float forward = pow(saturate(dot(light_direction, -highlight.view)), 3.0);
         if (leaves) {
             float transmit = max(0.35, -dot(highlight.normal, light_direction));
-            direct += beam * transmission * subsurface_scattering * KV_LEAF_LIGHT * transmit
-                      * (0.32 + 0.58 * forward);
+            direct +=
+                beam * transmission * subsurface_scattering * KV_LEAF_LIGHT * transmit * (0.32 + 0.58 * forward);
         } else if (dot(highlight.normal, light_direction) < 0.0) {
             vec3 exit_position = camera_relative_position - face_normal * 1.025;
             vec3 visibility = shadowAt(exit_position, -face_normal, 1) * cloudShadow(exit_position);
-            direct += beam * visibility * subsurface_scattering
-                      * max(0.0, -dot(highlight.normal, light_direction)) * (0.36 + 0.52 * forward);
+            direct += beam * visibility * subsurface_scattering * max(0.0, -dot(highlight.normal, light_direction))
+                      * (0.36 + 0.52 * forward);
         }
     }
     return SunLighting(direct, specular, transmission);

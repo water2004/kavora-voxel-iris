@@ -23,12 +23,19 @@ uniform ivec2 eyeBrightnessSmooth;
 uniform ivec3 cameraPositionInt;
 uniform vec3 cameraPositionFract;
 
-vec3 camera_displacement() {
-    return cameraPosition - previousCameraPosition;
-}
 uniform float far;
 uniform float nightVision;
 uniform vec4 lightningBoltPosition;
+
+vec3 camera_displacement() {
+    return cameraPosition - previousCameraPosition;
+}
+
+// Width of one internal render pixel at the supplied distance, in blocks.
+// The output viewport can be larger when an external upscaler is active.
+float render_pixel_span(float distance_to_eye) {
+    return 2.0 * length(gbufferProjectionInverse[1].xyz) * distance_to_eye / renderSize().y;
+}
 
 // Reconstructs a 3D position relative to the camera (world axes, origin at eye)
 // from a logical screen UV in [0, 1] and a hardware depth buffer sample in [0, 1].

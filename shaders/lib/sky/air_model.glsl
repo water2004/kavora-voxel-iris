@@ -39,9 +39,11 @@ float skyRow(float zenith_cosine, float horizon) {
 // Use factored differences of squares for sea-level observers and short segments.
 float altitude(float altitude_km, float zenith_cosine, float distance_km) {
     float radial_distance = PLANET + altitude_km;
-    float dr2 = distance_km * (distance_km + 2.0 * radial_distance * zenith_cosine);
-    return max(0.0,
-               altitude_km + dr2 / (sqrt(max(0.0, radial_distance * radial_distance + dr2)) + radial_distance));
+    float radius_squared_change = distance_km * (distance_km + 2.0 * radial_distance * zenith_cosine);
+    return max(0.0, altitude_km
+                        + radius_squared_change
+                              / (sqrt(max(0.0, radial_distance * radial_distance + radius_squared_change))
+                                 + radial_distance));
 }
 
 float topDistance(float altitude_km, float zenith_cosine) {
@@ -113,10 +115,11 @@ vec3 multipleSource(float altitude_km, float zenith_cosine, float rain) {
 // Phase functions normalized over 4 pi. Both direction vectors point away from the eye.
 vec2 airPhase(float scatter_cosine, float rain) {
     float anisotropy = mix(0.89, 0.78, rain);
-    float inv = inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
+    float inverse_phase_distance =
+        inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
     float rayleigh = (3.0 / (16.0 * AIR_PI)) * (1.0 + scatter_cosine * scatter_cosine);
-    float mie =
-        rayleigh * (2.0 * (1.0 - anisotropy * anisotropy) / (2.0 + anisotropy * anisotropy)) * inv * inv * inv;
+    float mie = rayleigh * (2.0 * (1.0 - anisotropy * anisotropy) / (2.0 + anisotropy * anisotropy))
+                * inverse_phase_distance * inverse_phase_distance * inverse_phase_distance;
     // During rain a diffuse incident field replaces the unresolved fraction
     // of the direct beam. Both kernels retain unit angular integral.
     return mix(vec2(rayleigh, mie), vec2(0.25 / AIR_PI), 0.93 * rain);

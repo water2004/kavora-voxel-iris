@@ -36,9 +36,9 @@ vec3 reflectedFraction(vec4 integral, vec3 f0) {
 // A rough highlight still has a preferred direction. At grazing angles a
 // surface reflects a larger part of the environment into a narrow strip.
 // Keep the VNDF integral as the energy budget and redistribute within it.
-vec3 sharpFraction(vec4 integral, vec3 f0, float dist, float roughness) {
+vec3 sharpFraction(vec4 integral, vec3 f0, float distance_to_eye, float roughness) {
     vec3 specular_energy = f0 * integral.z + integral.w;
-    float footprint = 2.0 * dist * length(gbufferProjectionInverse[1].xyz) / renderSize().y;
+    float footprint = render_pixel_span(distance_to_eye);
     float weight = smoothstep(0.005, 0.023, max(specular_energy.r, max(specular_energy.g, specular_energy.b)))
                    * (1.0 - smoothstep(0.05, 0.125, footprint));
     float shoulder = 1.0 - smoothstep(0.31, 0.56, roughness);

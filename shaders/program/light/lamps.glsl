@@ -5,7 +5,7 @@
 const int halo = int(ceil(LAMP_RADIUS / 4.0));
 const int span = 2 + 2 * halo;
 const int candidates = span * span * span;
-const int perLane = (candidates + 63) / 64;
+const int cells_per_lane = (candidates + 63) / 64;
 shared uint offsets[64];
 shared uint occupied[candidates];
 shared uint count;
@@ -17,8 +17,8 @@ ivec3 sourceBrick(ivec3 base, int brick_index) {
 
 void collect(ivec3 base, uint lane) {
     uint bits = 0u;
-    for (int lane_offset = 0; lane_offset < perLane; lane_offset++) {
-        int brick_index = int(lane) * perLane + lane_offset;
+    for (int lane_offset = 0; lane_offset < cells_per_lane; lane_offset++) {
+        int brick_index = int(lane) * cells_per_lane + lane_offset;
         if (brick_index >= candidates) break;
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (!worldContains(brick_position)) continue;
@@ -39,9 +39,9 @@ void collect(ivec3 base, uint lane) {
         count = sum;
     }
     barrier();
-    uint dst = offsets[lane];
+    uint write_index = offsets[lane];
     while (bits != 0u) {
-        occupied[dst++] = lane * perLane + findLSB(bits);
+        occupied[write_index++] = lane * cells_per_lane + findLSB(bits);
         bits &= bits - 1u;
     }
     barrier();
@@ -84,8 +84,8 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
     uint receiver_kind = worldKind(worldLoad(cell));
     if (receiver_kind == KV_UNKNOWN || receiver_kind == KV_SOLID) return uvec2(0);
     vec3 receiver_position = vec3(cell) + 0.5;
-    vec3 total = vec3(0.0), first = vec3(0.0);
-    vec3 farEnergy = vec3(0.0), farMoment = vec3(0.0);
+    vec3 total = vec3(0.0), first_moment = vec3(0.0);
+    vec3 distant_energy = vec3(0.0), distant_moment = vec3(0.0);
     vec3 unshadowed = vec3(0.0);
     for (int brick_index = 0; brick_index < int(count); brick_index++) {
         ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
@@ -112,16 +112,16 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
             vec3 moment = target == cell ? vec3(0.0) : light_direction * luminance(incoming);
             float farWeight = 1.0 - nearWeight;
             total += incoming;
-            first += moment;
-            farEnergy += incoming * farWeight;
-            farMoment += moment * farWeight;
+            first_moment += moment;
+            distant_energy += incoming * farWeight;
+            distant_moment += moment * farWeight;
         }
     }
     // The otherwise unused RGB slot carries the incident-weighted local
     // transmission for secondary hits without a per-emitter visibility bit.
-    vec3 visibility = (total - farEnergy) / max(vec3(1e-7), unshadowed);
-    distant = packDirect(visibility, farEnergy, farMoment);
-    return packDirect(vec3(0.0), total, first);
+    vec3 visibility = (total - distant_energy) / max(vec3(1e-7), unshadowed);
+    distant = packDirect(visibility, distant_energy, distant_moment);
+    return packDirect(vec3(0.0), total, first_moment);
 }
 
 void main() {

@@ -63,15 +63,16 @@ vec2 columnAt(vec3 sample_position, int level, float horizontal_distance, float 
     return depth;
 }
 
-struct Incident {
-    vec3 beamLow, beamHigh, sky, ground;
-    float single, forward, alignment, multiple;
+struct CloudLighting {
+    vec3 sun_direction;
+    vec3 lower_beam, upper_beam, sky, ground;
+    float single_scattering_phase, forward_peak, alignment, multiple_scattering_gain;
 };
 
 // The broad sun lobe, forward peak and weak return lobe form a
 // normalized angular mixture. The weights and gains below are calibrated
 // for the sky irradiance units of this renderer.
-Incident incident(vec3 ray_direction) {
+CloudLighting cloud_lighting(vec3 ray_direction) {
     vec3 sun = cloudLight();
     float light_cosine = clamp(dot(ray_direction, sun), -1.0, 1.0);
     float wide = 0.96 * pow(1.04 - 0.4 * light_cosine, -1.5);
@@ -85,8 +86,8 @@ Incident incident(vec3 ray_direction) {
     // the calibrated secondary scattering gain.
     float secondary = 1.76 + 0.46 * (wide - 0.55555556) * 0.75789474;
     vec3 bounce = ALBEDO * (0.80 * airDiffuse() + directLight() * max(0.0, keyDir().y));
-    return Incident(airLight(7), airLight(8), upper, 0.4 * bounce, phase, exp2(-4.8 * (1.0 - light_cosine)),
-                    saturate(light_cosine / 0.9), secondary);
+    return CloudLighting(sun, airLight(7), airLight(8), upper, 0.4 * bounce, phase,
+                         exp2(-4.8 * (1.0 - light_cosine)), saturate(light_cosine / 0.9), secondary);
 }
 
 vec2 sunDensity(vec3 sample_position, float sample_distance) {
@@ -97,8 +98,8 @@ vec2 sunDensity(vec3 sample_position, float sample_distance) {
     return vec2(detailDensity(mass, sample_position, max(sample_distance, 150.0)).y, mass.g);
 }
 
-vec3 sourceFunction(Incident light, vec3 sample_position, int level, float radius, float height_cell, float density,
-                    float profile, float inward, float sample_distance, bool reflection) {
+vec3 cloud_source_radiance(CloudLighting light, vec3 sample_position, int level, float radius, float height_cell,
+                           float density, float profile, float inward, float sample_distance, bool reflection) {
     vec2 column = columnAt(sample_position, level, radius, height_cell);
     float optical_depth = column.x;
     if (reflection) {
@@ -107,7 +108,7 @@ vec3 sourceFunction(Incident light, vec3 sample_position, int level, float radiu
         // Nubis Cubed notes p. 129. The exact short-path quadrature is
         // our fit to high resolution paths through independent plumes.
         // Both estimates integrate a constant field over exactly 48 m.
-        vec3 sun = cloudLight();
+        vec3 sun = light.sun_direction;
         vec2 local = vec2(density, profile);
         vec2 segment;
         if (cloudQuality == 0) {
@@ -126,16 +127,16 @@ vec3 sourceFunction(Incident light, vec3 sample_position, int level, float radiu
         column.y = max(0.0, column.y + cloud_extinction() * delta);
     }
     float height = saturate((sample_position.y - CLOUD_BASE) / CLOUD_EXTENT);
-    vec3 beam = mix(light.beamLow, light.beamHigh, height);
+    vec3 beam = mix(light.lower_beam, light.upper_beam, height);
     // Our correction for the difference between the low frequency P*W
     // integral and the nonlinear, eroded density near the interface.
     optical_depth *= 1.54;
-    vec3 power = beam * (1.34 * light.single * exp(-optical_depth));
+    vec3 power = beam * (1.34 * light.single_scattering_phase * exp(-optical_depth));
     // Page 142. Scattering is progressively more probable inside
     // the profile. Deep, sunward paths attenuate as slowly as exp(-.05 t).
     float decay = mix(0.25, 0.05, light.alignment * inward);
     float multiple_scattering = profile * exp(-decay * optical_depth);
-    float gain = KV_CLOUD_SCATTERING * 1.25 * light.multiple * mix(0.74, 1.0, light.alignment);
+    float gain = KV_CLOUD_SCATTERING * 1.25 * light.multiple_scattering_gain * mix(0.74, 1.0, light.alignment);
     power += beam * (gain * multiple_scattering);
     // Page 150. The sky integral already includes the spectrum of the
     // atmosphere. Apply the overhead column before adding ground return.
@@ -146,7 +147,7 @@ vec3 sourceFunction(Incident light, vec3 sample_position, int level, float radiu
     float deck = deckFraction();
     float path = column.y;
     float diffuse = (1.0 - exp(-0.22 * path)) / (1.0 + 0.1125 * path);
-    power += light.beamHigh * (KV_CLOUD_SCATTERING * deck * max(0.0, cloudLight().y) * 0.19 * diffuse);
+    power += light.upper_beam * (KV_CLOUD_SCATTERING * deck * max(0.0, light.sun_direction.y) * 0.19 * diffuse);
     power += light.sky * (sqrt(max(0.0, 1.0 - profile)) * sky);
     return power + KV_CLOUD_BOUNCE * light.ground * (1.0 - 0.63 * profile);
 }
@@ -166,9 +167,67 @@ bool clip_to_cloud_layer(float camera_height, float vertical_speed, inout float 
     return entry_distance < exit_distance;
 }
 
+// Empty-space skipping must land on the same jittered samples as a full march.
+// The integration and the skip calculation therefore share one step law.
+struct CloudSteps {
+    float minimum_step;
+    float slope;
+    bool can_skip_steps;
+    float max_phase;
+    vec2 phase_ratios;
+    float log_step_growth;
+    float inverse_log_growth;
+};
+
+CloudSteps cloud_steps(float camera_height, float vertical_direction, vec2 jitter, bool reflection) {
+    float minimum_step = cloudQuality == 2 ? 1.75 : cloudQuality == 1 ? 3.85 : 4.60;
+    float step_scale = (cloudQuality == 2 ? 0.00435 : cloudQuality == 1 ? 0.0095 : 0.0108) / viewMagnification();
+    // From high altitude a projected step can span a complete thin
+    // voxel and its interpolation footprint. Bound the vertical fall
+    // per interval by two of the shortest Y cells. Keep the same ray
+    // sequence whether the background is open sky or a mountain.
+    float fall = min(CLOUD_RANGE * max(0.0, -vertical_direction), max(0.0, camera_height - CLOUD_BASE));
+    step_scale = min(step_scale, (24.0 - minimum_step * abs(vertical_direction)) / max(1.0, fall));
+    float slope = reflection ? 0.017 : step_scale;
+    // At smaller slopes the sqrt law can dominate. There we can still
+    // avoid sampling empty space, but retain the exact reference steps.
+    bool can_skip_steps = reflection || (slope >= 0.00128);
+    // Nubis Cubed notes pp. 172, 174. Jitter only the sample.
+    // Use the larger phase to bound all skipped samples in the blend.
+    float max_phase = max(jitter.x, jitter.y);
+    vec2 phase_ratios = slope / (1.0 + slope * vec2(max_phase, jitter.y));
+    // log2(1+b), expanded before adding 1 to avoid losing significant
+    // bits of the small slope over hundreds of consecutive steps.
+    float log_step_growth = 1.44269504089 * slope * (1.0 - slope * (0.5 - slope * (1.0 / 3.0 - 0.25 * slope)));
+    float inverse_log_growth = 1.0 / max(log_step_growth, 0.00001);
+    return CloudSteps(reflection ? 4.0 : minimum_step, slope, can_skip_steps, max_phase, phase_ratios,
+                      log_step_growth, inverse_log_growth);
+}
+
+float empty_interval_advance(CloudSteps steps, float ray_distance, float step_length, float width, float phase,
+                             float empty_distance) {
+    // Preserve the original jittered sequence in empty space.
+    // With ds=a+b*t the displacement of sample n relative to
+    // sample 0 is ds*(1+b*phase)*((1+b)^n-1)/b. Leave the last
+    // five centimetres uncertified to cover rounding over long rays.
+    if (empty_distance > 2.0 * width && steps.can_skip_steps) {
+        // At a phase change the last discarded sample can be
+        // later by up to (bound-phase) widths at the origin,
+        // in addition to the geometric growth already counted.
+        float safe_distance = empty_distance - 0.05;
+        if (ray_distance < 250.0) safe_distance -= (steps.max_phase - phase) * width;
+        float ratio = ray_distance < 250.0 ? steps.phase_ratios.x : steps.phase_ratios.y;
+        float skipped_steps = ceil(log2(1.0 + safe_distance * ratio / width) * steps.inverse_log_growth);
+        float skip_distance = (exp2(skipped_steps * steps.log_step_growth) - 1.0) * (width / steps.slope);
+        return max(step_length, skip_distance);
+    }
+    return step_length;
+}
+
 // Return premultiplied radiance and opacity. Reprojection uses the opacity-weighted
 // distance to the cloud along the ray, or zero when the ray missed the layer.
-vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
+vec4 trace_detailed_clouds(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection,
+                           CloudLighting light, out float mean_distance) {
     mean_distance = 0.0;
     float camera_height = cameraPosition.y;
     if (max_distance <= 0.0) return vec4(0.0);
@@ -180,39 +239,15 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
     if (!clip_to_cloud_layer(camera_height, ray_direction.y, ray_distance, exit_distance)) return vec4(0.0);
     float horizontal_speed = length(ray_direction.xz);
     float inverse_horizontal_speed = 1.0 / max(0.000001, horizontal_speed);
-    Incident light = incident(ray_direction);
     vec3 energy = vec3(0.0);
     float transmittance = 1.0, distance_moment = 0.0;
-    float minimum_step = cloudQuality == 2 ? 1.75 : cloudQuality == 1 ? 3.85 : 4.60;
-    float step_scale = (cloudQuality == 2 ? 0.00435 : cloudQuality == 1 ? 0.0095 : 0.0108) / viewMagnification();
-    // From high altitude a projected step can span a complete thin
-    // voxel and its interpolation footprint. Bound the vertical fall
-    // per interval by two of the shortest Y cells. Keep the same ray
-    // sequence whether the background is open sky or a mountain.
-    float fall = min(CLOUD_RANGE * max(0.0, -ray_direction.y), max(0.0, camera_height - CLOUD_BASE));
-    step_scale = min(step_scale, (24.0 - minimum_step * abs(ray_direction.y)) / max(1.0, fall));
-    float transmittance_cutoff = light.forward > 0.87 ? 0.00045 : 0.004;
-    float slope = reflection ? 0.017 : step_scale;
-    // At smaller slopes the sqrt law can dominate. There we can still
-    // avoid sampling empty space, but retain the exact reference steps.
-    bool geometric = reflection || (slope >= 0.00128);
-    // Nubis Cubed notes pp. 172, 174. Jitter only the sample.
-    // Use the larger phase to bound all skipped samples in the blend.
-    float bound = max(jitter.x, jitter.y);
-    vec2 ratios = slope / (1.0 + slope * vec2(bound, jitter.y));
-    // log2(1+b), expanded before adding 1 to avoid losing significant
-    // bits of the small slope over hundreds of consecutive steps.
-    float growth = 1.44269504089 * slope * (1.0 - slope * (0.5 - slope * (1.0 / 3.0 - 0.25 * slope)));
-    float inverse_growth = 1.0 / max(growth, 0.00001);
+    CloudSteps steps = cloud_steps(camera_height, ray_direction.y, jitter, reflection);
+    float transmittance_cutoff = light.forward_peak > 0.87 ? 0.00045 : 0.004;
     for (int step_index = 0; step_index < 4096 && ray_distance < exit_distance; step_index++) {
-        // Reference (2023 notes p. 174) remains available for measurement.
         // Increase the interval when a step falls below the projected
         // sample footprint. Limit the last one at a foreground occluder.
-        float width = max(1.0, 0.08 * sqrt(ray_distance));
-        if (reflection)
-            width = 4.0 + ray_distance * 0.017;
-        else
-            width = max(width, minimum_step + step_scale * ray_distance);
+        float width = steps.minimum_step + steps.slope * ray_distance;
+        if (!reflection) width = max(max(1.0, 0.08 * sqrt(ray_distance)), width);
         float step_length = min(exit_distance - ray_distance, width);
         float phase = mix(jitter.x, jitter.y, smoothstep(200.0, 250.0, ray_distance));
         float sample_distance = ray_distance + step_length * phase;
@@ -237,22 +272,7 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
             empty_distance = min(empty_distance, (CLOUD_END[cascade] - radius) * inverse_horizontal_speed);
         }
         if (empty_distance > 0.0) {
-            // Preserve the original jittered sequence in empty space.
-            // With ds=a+b*t the displacement of sample n relative to
-            // sample 0 is ds*(1+b*phase)*((1+b)^n-1)/b. Leave the last
-            // five centimetres uncertified to cover rounding over long rays.
-            if (empty_distance > 2.0 * width && geometric) {
-                // At a phase change the last discarded sample can be
-                // later by up to (bound-phase) widths at the origin,
-                // in addition to the geometric growth already counted.
-                float safe_distance = empty_distance - 0.05;
-                if (ray_distance < 250.0) safe_distance -= (bound - phase) * width;
-                float ratio = ray_distance < 250.0 ? ratios.x : ratios.y;
-                float skipped_steps = ceil(log2(1.0 + safe_distance * ratio / width) * inverse_growth);
-                float skip_distance = (exp2(skipped_steps * growth) - 1.0) * (width / slope);
-                ray_distance += max(step_length, skip_distance);
-            } else
-                ray_distance += step_length;
+            ray_distance += empty_interval_advance(steps, ray_distance, step_length, width, phase, empty_distance);
             continue;
         }
         ray_distance += step_length;
@@ -262,8 +282,8 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
         float visible_density = density.x;
         if (visible_density < 0.0005) continue;
         float absorbed = transmittance * (1.0 - exp(-cloud_extinction() * step_length * visible_density));
-        vec3 source = sourceFunction(light, sample_position, cascade, radius, height_cell, density.y, mass.g,
-                                     mass.a, sample_distance, reflection);
+        vec3 source = cloud_source_radiance(light, sample_position, cascade, radius, height_cell, density.y, mass.g,
+                                            mass.a, sample_distance, reflection);
         energy += absorbed * source;
         distance_moment += absorbed * sample_distance;
         transmittance -= absorbed;
@@ -286,14 +306,14 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     float inverse_horizontal_speed = 1.0 / max(0.00001, horizontal_speed);
     float camera_height = cameraPosition.y;
     float near_limit = min(max_distance, CLOUD_END.w * inverse_horizontal_speed);
-    vec4 near_layer = traceInterior(ray_direction, near_limit, jitter, reflection, mean_distance);
+    CloudLighting light = cloud_lighting(ray_direction);
+    vec4 near_layer = trace_detailed_clouds(ray_direction, near_limit, jitter, reflection, light, mean_distance);
     if (near_layer.a > 0.992) return near_layer;
     float ray_distance = CLOUD_JOIN.w * inverse_horizontal_speed;
     float exit_distance =
         min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
     if (!clip_to_cloud_layer(camera_height, ray_direction.y, ray_distance, exit_distance)) return near_layer;
-    Incident light = incident(ray_direction);
-    vec3 beam = mix(light.beamLow, light.beamHigh, 0.34);
+    vec3 beam = mix(light.lower_beam, light.upper_beam, 0.34);
     vec2 shift = cloudResidual[3].xy;
     vec2 origin = vec2((cloudWindow[3].xy >> 1) & 511);
     float pitch = cloudResidual[3].w * 0.5;
@@ -322,8 +342,8 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     if (opacity < 0.0001) return near_layer;
     float sun = irradiance / opacity;
     float range = distance_moment / opacity;
-    vec3 color =
-        light.sky * (0.46 + 0.54 * sun) + light.ground * 0.6 + beam * (0.033 + (0.095 + 0.81 * light.single) * sun);
+    vec3 color = light.sky * (0.46 + 0.54 * sun) + light.ground * 0.6
+                 + beam * (0.033 + (0.095 + 0.81 * light.single_scattering_phase) * sun);
     float amount = (1.0 - near_layer.a) * opacity * (1.0 - smoothstep(68000.0, 108000.0, range * horizontal_speed));
     float alpha = near_layer.a + amount;
     mean_distance = min(CLOUD_SKY, (near_layer.a * mean_distance + amount * range) / max(0.00001, alpha));

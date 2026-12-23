@@ -7,11 +7,11 @@ layout(rgba16f) uniform writeonly image2D multiOut;
 // source and the response to unit isotropic illumination on the same directions.
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
-    ivec2 res = imageSize(multiOut);
-    if (any(greaterThanEqual(output_pixel, res))) return;
-    int width = res.x / 2;
+    ivec2 lut_size = imageSize(multiOut);
+    if (any(greaterThanEqual(output_pixel, lut_size))) return;
+    int width = lut_size.x / 2;
     float rain = float(output_pixel.x / width);
-    vec2 uv = vec2(output_pixel.x % width, output_pixel.y) / vec2(width - 1, res.y - 1);
+    vec2 uv = vec2(output_pixel.x % width, output_pixel.y) / vec2(width - 1, lut_size.y - 1);
     float altitude_km = TOP * uv.y * uv.y;
     float encoded_light_angle = (uv.x * 31.0 - 12.0) / 19.0;
     float lightMu = encoded_light_angle * abs(encoded_light_angle);
@@ -39,10 +39,10 @@ void main() {
             float midpoint_distance = 0.5 * (segment_start + segment_end);
             float sample_altitude = altitude(altitude_km, zenith_cosine, midpoint_distance);
             vec3 density = profiles(sample_altitude);
-            vec3 tau = airExtinction(density, rain) * (segment_end - segment_start);
-            vec3 stepT = exp(-tau);
-            vec3 kappa =
-                transmittance * airScattering(density, rain) * stepWeight(tau, stepT, segment_end - segment_start);
+            vec3 optical_depth = airExtinction(density, rain) * (segment_end - segment_start);
+            vec3 segment_transmittance = exp(-optical_depth);
+            vec3 kappa = transmittance * airScattering(density, rain)
+                         * stepWeight(optical_depth, segment_transmittance, segment_end - segment_start);
             vec4 local = ((PLANET + altitude_km) * lightMu + midpoint_distance * scatter_cosine)
                          / (PLANET + sample_altitude);
             vec3 incident = vec3(0.0);
@@ -50,7 +50,7 @@ void main() {
                 incident += pathToLight(sample_altitude, local[azimuth_index], rain, 0.00465);
             source += weight * kappa * incident * (0.25 / AIR_PI);
             feedback += weight * 4.0 * kappa;
-            transmittance *= stepT;
+            transmittance *= segment_transmittance;
             segment_start = segment_end;
         }
         if (ground) {

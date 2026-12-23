@@ -42,9 +42,9 @@ float billows(vec3 noise_position, int count, uint salt) {
 
 void main() {
     ivec3 output_cell = ivec3(gl_GlobalInvocationID);
-    ivec3 res = ivec3(96);
-    if (any(greaterThanEqual(output_cell, res))) return;
-    vec3 volume_uv = (vec3(output_cell) + 0.5) / vec3(res);
+    ivec3 volume_size = ivec3(96);
+    if (any(greaterThanEqual(output_cell, volume_size))) return;
+    vec3 volume_uv = (vec3(output_cell) + 0.5) / vec3(volume_size);
     vec3 warp = vec3(swirl(volume_uv, 4, 371u), swirl(volume_uv, 5, 504u), swirl(volume_uv, 4, 791u));
     vec3 warped_uv = volume_uv + 0.089 * warp;
     vec4 field = vec4(billows(warped_uv, 4, 521u), billows(warped_uv, 8, 1932u), billows(warped_uv, 16, 827u),

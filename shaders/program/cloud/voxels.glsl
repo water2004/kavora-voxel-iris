@@ -103,9 +103,11 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[8
                 // the profile a second time here would remove fine shoulders.
                 float height_threshold = threshold + (family > 1 ? 0.13 : 0.08) * (normalized_height - 0.44);
                 vec4 cloud = vec4(voxel.rgb, hull * height_threshold);
-                vec4 old = field[slice_index];
-                float joined = max(old.r, hull) + 0.19 * min(old.r, hull) * (1.0 - max(old.r, hull));
-                field[slice_index] = (old * old.r + cloud * hull) * (joined / (old.r * old.r + hull * hull));
+                vec4 previous_cloud = field[slice_index];
+                float combined_density = max(previous_cloud.r, hull)
+                                         + 0.19 * min(previous_cloud.r, hull) * (1.0 - max(previous_cloud.r, hull));
+                field[slice_index] = (previous_cloud * previous_cloud.r + cloud * hull)
+                                     * (combined_density / (previous_cloud.r * previous_cloud.r + hull * hull));
             }
         }
 }

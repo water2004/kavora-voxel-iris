@@ -17,10 +17,10 @@ void main() {
     vec4 air = columnClimate(farBlock(cell));
     float front = deckFraction();
     float water = layerWater(front, air.w);
-    float tau = 0.0;
+    float optical_depth = 0.0;
     for (int layer_index = 15; layer_index >= 0; layer_index--) {
-        ivec3 dst = ivec3(cell & 511, layer_index);
-        vec4 mass = unpackUnorm4x8(remoteData[flatten(dst, ivec2(512))]);
+        ivec3 output_cell = ivec3(cell & 511, layer_index);
+        vec4 mass = unpackUnorm4x8(remoteData[flatten(output_cell, ivec2(512))]);
         float height_cell = 8.0 * (float(layer_index) + 0.5);
         vec4 field = mass * convectiveGrowth(height_cell, air.xy, mass);
         if (water > 0.0) addDeck(field, air, height_cell, front, water);
@@ -33,8 +33,8 @@ void main() {
         float halfP = 0.108 + 0.118 * kind;
         float chance = exp2(-pow(halfP / profile, 2.25 + 4.0 * kind * kind));
         float alpha = chance * (1.0 - exp(-1.55 * optical));
-        float illumination = exp(-0.33 * tau - 0.094 * optical);
-        imageStore(outerOut, dst, vec4(alpha, alpha * illumination, 0.0, 0.0));
-        tau += chance * optical;
+        float illumination = exp(-0.33 * optical_depth - 0.094 * optical);
+        imageStore(outerOut, output_cell, vec4(alpha, alpha * illumination, 0.0, 0.0));
+        optical_depth += chance * optical;
     }
 }

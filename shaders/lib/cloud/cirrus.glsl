@@ -128,8 +128,8 @@ float iceColumn(vec3 morphology, vec3 family, vec2 response) {
 // r^4*(35-84*r+70*r^2-20*r^3). Its own first moment gives the location
 // of the beam sample. The lower bank can therefore receive shade from
 // the actual feeder above it even when that feeder is outside the view.
-float iceOcclusion(vec2 uv, vec2 axis, vec3 family, vec2 response, float lod, float invY, float height, vec2 deck,
-                   float shift) {
+float iceOcclusion(vec2 uv, vec2 axis, vec3 family, vec2 response, float lod, float inverse_vertical_speed,
+                   float height, vec2 deck, float shift) {
     float height_fraction = clamp((height - deck.x) / deck.y, 0.0, 1.0);
     float remaining_fraction = 1.0 - height_fraction;
     float profile_integral =
@@ -138,10 +138,11 @@ float iceOcclusion(vec2 uv, vec2 axis, vec3 family, vec2 response, float lod, fl
     float height_squared = height_fraction * height_fraction;
     float mean_height_fraction = 0.5 + 17.5 * height_squared * height_squared / profile_integral;
     float delta = max(0.0, deck.x - height + deck.y * mean_height_fraction);
-    vec2 horizontal_offset = axis * (delta * invY);
-    float mip = max(lod, log2(max(1.0, delta * invY / 176.0)));
+    vec2 horizontal_offset = axis * (delta * inverse_vertical_speed);
+    float mip = max(lod, log2(max(1.0, delta * inverse_vertical_speed / 176.0)));
     vec3 field = iceField(vec3(uv + (horizontal_offset + vec2(shift, 0.0)) / 16384.0, 0.0), mip).rgb;
-    return remaining_squared * remaining_squared * profile_integral * invY * iceColumn(field, family, response);
+    return remaining_squared * remaining_squared * profile_integral * inverse_vertical_speed
+           * iceColumn(field, family, response);
 }
 
 IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, vec2 salt, IceLight sun) {

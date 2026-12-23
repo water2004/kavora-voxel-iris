@@ -54,9 +54,9 @@ vec4 stream(float inverse_radius, vec3 radial, float moment, float footprint) {
     float lanes = cloudNoise(vec3(band + arms, 0.0, 6.0 * arms), 256, false);
     float grain = cloudNoise(radial * 7.0 + radius * 14.0, 256, true);
     float signal = mix(0.065 + 1.78 * lanes, 0.98, smoothstep(0.003, 0.015, footprint));
-    float temp = shift * sqrt(sqrt(max(0.0, flux)));
-    vec3 metal = mix(vec3(1.0, 0.123, 0.022), vec3(1.0, 0.73, 0.52), smoothstep(0.31, 0.86, temp));
-    metal = mix(metal, vec3(0.69, 0.78, 1.0), smoothstep(0.81, 1.17, temp));
+    float temperature = shift * sqrt(sqrt(max(0.0, flux)));
+    vec3 metal = mix(vec3(1.0, 0.123, 0.022), vec3(1.0, 0.73, 0.52), smoothstep(0.31, 0.86, temperature));
+    metal = mix(metal, vec3(0.69, 0.78, 1.0), smoothstep(0.81, 1.17, temperature));
     float weight = flux * signal * pow(shift, 2.6);
     float opacity = fade * smoothstep(0.045, 0.74, grain * 0.65 + 0.72 * flux);
     return vec4(metal * (1.46 * weight + 0.005) * opacity, opacity);
