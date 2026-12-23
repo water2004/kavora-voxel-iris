@@ -8,10 +8,6 @@ uvec2 worldLoad(ivec3 cell) {
     return uvec2(texelFetch(voxelScene, cell, 0).r, texelFetch(voxelBounds, cell, 0).r);
 }
 
-uvec3 modelAxes(uvec2 voxel) {
-    return (uvec3(voxel.y) >> uvec3(0, 9, 18)) & 511u;
-}
-
 uint worldKind(uvec2 voxel) {
     if (voxel.x == 0u) return voxel.y == 0xffffffffu ? KV_UNKNOWN : KV_AIR;
     int id = cellId(voxel.x);
@@ -46,7 +42,7 @@ float skyAccess(uvec2 voxel) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
     if (voxel.x == 0u) return 1.0;
-    return float(max(0, findMSB(voxel.y >> 27u))) * 0.25;
+    return captured_sky_light(voxel);
 }
 
 bool shapeHit(uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave, out vec3 hit_normal,

@@ -16,9 +16,10 @@ void main() {
     // can occur only on an axis. The centre column has no tangent.
     if (any(isnan(column_offset))) column_offset = vec2(0.0);
     ivec2 weather_cell =
-        ivec2(mix(round(column_offset), vec2(0.0), lessThanEqual(abs(column_offset), vec2(0.50001)))) + 16;
-    if (any(greaterThanEqual(uvec2(weather_cell), uvec2(32)))) return;
-    uint type = vaUV0.x == 0.0 ? 1u : 2u; // Only snow scrolls horizontally.
+        ivec2(mix(round(column_offset), vec2(0.0), lessThanEqual(abs(column_offset), vec2(0.50001))))
+        + WEATHER_WIDTH / 2;
+    if (any(greaterThanEqual(uvec2(weather_cell), uvec2(WEATHER_WIDTH)))) return;
+    uint type = vaUV0.x == 0.0 ? RAIN_COLUMN : SNOW_COLUMN; // Only snow scrolls horizontally.
     uint roof_height = uint(round(vaPosition.y + eyePoint().y));
-    atomicMax(columns[weather_cell.y * 32 + weather_cell.x], (roof_height << 2u) | type);
+    atomicMax(columns[weather_column_index(weather_cell)], encode_weather_column(roof_height, type));
 }

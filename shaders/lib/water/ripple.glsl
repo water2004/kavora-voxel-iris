@@ -27,9 +27,9 @@ mat3 rainPatch(vec3 sample_position, float footprint, bool motion) {
     vec2 horizontal_offset = sample_position.xz - floor(eyePoint().xz);
     float horizontal_distance = length(horizontal_offset);
     if (horizontal_distance >= 7.8) return mat3(0.0);
-    ivec2 column = precipitationAt(ivec2(floor(sample_position.xz)));
-    int top = column.x;
-    if (column.y != 1 || abs(sample_position.y - float(top)) > 0.75) return mat3(0.0);
+    WeatherColumn column = precipitationAt(ivec2(floor(sample_position.xz)));
+    int top = column.roof_height;
+    if (column.kind != RAIN_COLUMN || abs(sample_position.y - float(top)) > 0.75) return mat3(0.0);
     float weight = (1.0 - smoothstep(6.0, 7.8, horizontal_distance)) * (1.0 - smoothstep(0.025, 0.12, footprint));
     vec2 ripple_texel = horizontal_offset * 32.0 + 255.5;
     ivec2 base_texel = ivec2(floor(ripple_texel));

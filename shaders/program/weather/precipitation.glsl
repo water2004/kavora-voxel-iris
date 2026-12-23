@@ -135,7 +135,7 @@ bool intercepted(vec3 impact_position, ivec2 column, int height, float speed) {
         int axis = edge.x < edge.y ? 0 : 1;
         float rise = speed * edge[axis];
         column[axis]--;
-        int roof_height = precipitationAt(column).x;
+        int roof_height = precipitationAt(column).roof_height;
         if (roof_height > height && float(roof_height) > impact_position.y + rise) return true;
         edge[axis] += 1.0 / RAIN_WIND[axis];
     }
@@ -148,19 +148,20 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lan
     // less than one metre. Invert each candidate's height independently.
     for (int candidate = 0; candidate < 4; candidate++) {
         ivec2 column = cell - ivec2(candidate & 1, candidate >> 1);
-        ivec2 hit = precipitationAt(column);
-        float elapsed_time = clock - (base.y - float(hit.x)) / speed;
-        if (hit.y != 1 || elapsed_time < 0.0 || elapsed_time > 0.67) continue;
-        ivec3 ground = ivec3(column.x, hit.x - 1, column.y);
+        WeatherColumn hit = precipitationAt(column);
+        float elapsed_time = clock - (base.y - float(hit.roof_height)) / speed;
+        if (hit.kind != RAIN_COLUMN || elapsed_time < 0.0 || elapsed_time > 0.67) continue;
+        ivec3 ground = ivec3(column.x, hit.roof_height - 1, column.y);
         uvec2 block = worldLoad(ground);
         bool water = worldKind(block) == KV_WATER;
         if (!water && (worldKind(block) != KV_SOLID || worldEmission(block) > 0.0)) continue;
-        float impact_time = (base.y - float(hit.x) + (water ? 1.0 / 9.0 : 0.0)) / speed;
+        float impact_time = (base.y - float(hit.roof_height) + (water ? 1.0 / 9.0 : 0.0)) / speed;
         float age = clock - impact_time;
         if (age < 0.0 || age >= 0.65) continue;
         vec3 impact_position = base + impact_time * vec3(RAIN_WIND.x, -speed, RAIN_WIND.y);
         if (any(notEqual(ivec2(floor(impact_position.xz)), column))) continue;
-        if (!intercepted(impact_position, column, hit.x, speed)) splash(impact_position, age, ground, seed);
+        if (!intercepted(impact_position, column, hit.roof_height, speed))
+            splash(impact_position, age, ground, seed);
     }
 }
 
@@ -182,16 +183,15 @@ void main() {
     vec2 launch = vec2(patch_origin) + seed.xy;
     vec2 horizontal_offset = launch + wind * clock - eyePoint().xz;
     ivec2 cell = ivec2(floor(eyePoint().xz + horizontal_offset));
-    ivec2 column = precipitationAt(cell);
-    uint kind = uint(column.y);
-    if (kind == 0u) return;
-    bool snow = kind == 2u;
+    WeatherColumn column = precipitationAt(cell);
+    if (column.kind == NO_PRECIPITATION) return;
+    bool snow = column.kind == SNOW_COLUMN;
     if (snow && lane >= 32u) return;
     float speed = (snow ? 1.0 + floor(seed.w * 3.0) : 19.0 + floor(seed.w * 11.0)) * 0.5;
     float first = 32.0 * seed.z - float(cellOrigin().y & 31);
     float base = first - 32.0 * floor((first - speed * clock - eyePoint().y + 16.0) / 32.0);
     float height_offset = base - speed * clock - eyePoint().y;
-    float top = float(column.x);
+    float top = float(column.roof_height);
     vec3 start = vec3(horizontal_offset.x, height_offset, horizontal_offset.y);
     if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0))
         impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);

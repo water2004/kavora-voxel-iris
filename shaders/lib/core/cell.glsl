@@ -44,6 +44,22 @@ bool windowMoved() {
     return cell_origin_at(previousCameraPositionInt) != cellOrigin();
 }
 
+// Each axis uses nine bits for the eight subdivisions plus the far edge.
+// Atomic OR merges all captured vertices and keeps every observed sky level.
+uint encode_shape_vertex(vec3 offset_to_center, float sky_light_uv) {
+    ivec3 vertex = ivec3(clamp(round(4.0 - offset_to_center * 0.125), 0.0, 8.0));
+    uint sky_level = uint(clamp(round((sky_light_uv + 8.0) / 64.0), 0.0, 4.0));
+    return (1u << vertex.x) | (1u << (9 + vertex.y)) | (1u << (18 + vertex.z)) | (1u << (27u + sky_level));
+}
+
+uvec3 modelAxes(uvec2 voxel) {
+    return (uvec3(voxel.y) >> uvec3(0, 9, 18)) & 511u;
+}
+
+float captured_sky_light(uvec2 voxel) {
+    return float(max(0, findMSB(voxel.y >> 27u))) * 0.25;
+}
+
 // Packs one voxel's material, glow level, and 6-bit RGB color into a 32-bit uint for atomicMax capture:
 //   bits 28..31: glow level (0..15, highest priority so lights beat non-glowing overlays)
 //   bit  27:     presence flag (distinguishes occupied cell from empty air)

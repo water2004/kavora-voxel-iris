@@ -7,6 +7,6 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int slope_index = slopeIndex(pixel);
     if (KV_RIPPLES > 0.0) slopes[slope_index] = slopes[slope_index + (512 * 512)] = 0u;
-    if (slope_index < 1024) columns[slope_index] = 0u;
+    if (slope_index < WEATHER_COLUMNS) columns[slope_index] = 0u;
     if (slope_index == 0) columnRadius = 0u;
 }
