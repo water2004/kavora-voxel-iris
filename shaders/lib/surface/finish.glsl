@@ -21,7 +21,6 @@ DryMaterial dryMaterial(int id, vec3 linearAlbedo) {
     else if (id == MAT_ICE) m = vec3(0.20, 0.018, 0.0); // ice
     else if (id == MAT_SNOW) m = vec3(0.78, 0.024, 0.65);
     else if (id == MAT_SAND) m = vec3(0.94, 0.041, 1.0);
-    else if (id == MAT_UNUSED) m = vec3(0.49, 0.040, 0.13);
     else if (id == MAT_FOLIAGE) m = vec3(0.70, 0.030, 0.32);
     else if (id == MAT_POLISHED_STONE) m = vec3(0.375, 0.042, 0.10); // polished stone
     else if (id == MAT_WOOD) m = vec3(0.65, 0.036, 0.43); // milled timber
