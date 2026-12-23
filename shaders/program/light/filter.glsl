@@ -1,7 +1,7 @@
 #include "/lib/light/field.glsl"
 // Bound a beam from every point in the receiving voxel to the whole
 // source. A proof can skip detailed visibility rays per pixel.
-// 1 = clear, 2 = opaque at one common depth, 3 = cubes only,
+// 1 = clear, 2 = opaque at one common depth, 3 = cubes only.
 // Unknown regions and all other cases (0) retain full material queries.
 uint classifyBeam(ivec3 receiver, ivec3 target) {
     ivec3 delta = target - receiver;
@@ -15,9 +15,8 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
     // Inset of the source in its cell, including its offset along Y.
     float source_inset = 0.499 - emitterRadius(type) - emitterRise(type);
     float slab_count = float(count);
-    // Reflect all axes towards positive indices. At path fraction t,
-    // each component falls between (delta+a)*t and 1+(delta-a)*t.
-    // Clip this swept box to one slab along its longest axis.
+    // Sweep from the full receiver cell to the smaller emitter. At each
+    // slab along the longest axis, these slopes bound the other two axes.
     vec2 lower_slope = (span + source_inset) / (slab_count - source_inset);
     vec2 upper_slope = max(vec2(0.0), span - source_inset) / (slab_count + source_inset);
     bool open = true, cubes = true;

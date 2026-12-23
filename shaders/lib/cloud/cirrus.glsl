@@ -30,15 +30,14 @@ vec2 iceAxes(vec2 horizontal_vector) {
 }
 
 float iceAngular(float light_cosine, float anisotropy) {
-    float inverse_distance = inversesqrt(1.0 + anisotropy * (anisotropy - 2.0 * light_cosine));
-    return (1.0 - anisotropy * anisotropy) * (0.07957747155 * inverse_distance) * inverse_distance
-           * inverse_distance;
+    float inverse_phase_root = inversesqrt(1.0 + anisotropy * (anisotropy - 2.0 * light_cosine));
+    return (1.0 - anisotropy * anisotropy) * (0.07957747155 * inverse_phase_root) * inverse_phase_root
+           * inverse_phase_root;
 }
 
-// Parabolic correction for the horizon relative to the tangent at the
-// viewer, using the same planet as the atmosphere. Solve mu*t+k*t*t=dy.
-// q avoids cancellation at a height boundary. If the lower surface is
-// missed, its two roots coalesce at closest approach.
+// Approximate the curved layer by a parabola in the viewer's tangent plane.
+// Choose the root whose numerator adds like signs, then recover the other
+// from their product. A missed layer collapses to the closest approach.
 vec2 iceRoots(float vertical_speed, float curvature, float height_delta) {
     float discriminant = vertical_speed * vertical_speed + 4.0 * curvature * height_delta;
     if (discriminant <= 0.0) return vec2(-0.5 * vertical_speed / curvature);
