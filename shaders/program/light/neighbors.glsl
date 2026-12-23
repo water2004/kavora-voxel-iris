@@ -2,12 +2,12 @@
 // Mark neighbors of crowded tiles for a continuous transition from
 // per-pixel visibility to cached incident energy.
 void main() {
-    ivec3 base = 8*ivec3(gl_GlobalInvocationID.xzy);
+    ivec3 base = 8 * ivec3(gl_GlobalInvocationID.xzy);
     uint mask = 0u;
-    for (int i = 0; i<27; i++) {
-        ivec3 p = base+8*(ivec3(i%3, i/9, (i/3)%3)-1);
-        if (!worldContains(p)) continue;
-        if (lights[TILE_WORDS*receiverTile(p)]>DETAIL_LIMIT/2) mask |= 1u<<i;
+    for (int neighbor_index = 0; neighbor_index < 27; neighbor_index++) {
+        ivec3 neighbor_cell = base + 8 * (ivec3(neighbor_index%3, neighbor_index / 9, (neighbor_index / 3)%3) - 1);
+        if (!worldContains(neighbor_cell)) continue;
+        if (lights[TILE_WORDS * receiverTile(neighbor_cell)] > DETAIL_LIMIT / 2) mask |= 1u<<neighbor_index;
     }
-    lights[TILE_WORDS*receiverTile(base)+1] = mask;
+    lights[TILE_WORDS * receiverTile(base) + 1] = mask;
 }

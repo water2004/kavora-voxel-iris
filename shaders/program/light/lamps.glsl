@@ -11,19 +11,19 @@ shared uint occupied[candidates];
 shared uint count;
 shared uint dirty;
 
-ivec3 sourceBrick(ivec3 base, int i) {
-    return base+4*(ivec3(i%span, i/(span*span), (i/span)%span)-halo);
+ivec3 sourceBrick(ivec3 base, int brick_index) {
+    return base + 4 * (ivec3(brick_index%span, brick_index / (span * span), (brick_index / span)%span) - halo);
 }
 
 void collect(ivec3 base, uint lane) {
     uint bits = 0u;
-    for (int j = 0; j<perLane; j++) {
-        int i = int(lane)*perLane+j;
-        if (i >= candidates) break;
-        ivec3 p = sourceBrick(base, i);
-        if (!worldContains(p)) continue;
-        uvec2 mask = worldPointMask(p);
-        if ((mask.x|mask.y) != 0u) bits |= 1u<<j;
+    for (int lane_offset = 0; lane_offset < perLane; lane_offset++) {
+        int brick_index = int(lane) * perLane + lane_offset;
+        if (brick_index >= candidates) break;
+        ivec3 brick_position = sourceBrick(base, brick_index);
+        if (!worldContains(brick_position)) continue;
+        uvec2 mask = worldPointMask(brick_position);
+        if ((mask.x|mask.y) != 0u) bits |= 1u<<lane_offset;
     }
     offsets[lane] = bitCount(bits);
     barrier();
@@ -31,18 +31,18 @@ void collect(ivec3 base, uint lane) {
     // order must agree on every replay, including after a window scroll.
     if (lane == 0u) {
         uint sum = 0u;
-        for (int i = 0; i<64; i++) {
-            uint n = offsets[i];
-            offsets[i] = sum;
-            sum += n;
+        for (int brick_index = 0; brick_index < 64; brick_index++) {
+            uint write_offset = offsets[brick_index];
+            offsets[brick_index] = sum;
+            sum += write_offset;
         }
         count = sum;
     }
     barrier();
     uint dst = offsets[lane];
     while (bits != 0u) {
-        occupied[dst++] = lane*perLane+findLSB(bits);
-        bits &= bits-1u;
+        occupied[dst++] = lane * perLane + findLSB(bits);
+        bits &= bits - 1u;
     }
     barrier();
 }
@@ -51,100 +51,100 @@ void collect(ivec3 base, uint lane) {
 // retain the complete 4^3 brick neighbourhood around this 8^3 receiver.
 // The one-brick apron covers the support of nearLampWeight.
 void detailList(ivec3 base, int tile) {
-    uint n = 0u;
+    uint light_count = 0u;
     uvec2 nearby = uvec2(0);
-    for (int b = 0; b<int(count); b++) {
-        ivec3 brick = sourceBrick(base, int(occupied[b]));
-        ivec3 q = (brick-base+4)/4;
-        if (all(lessThan(uvec3(q), uvec3(4)))) {
-            int bit = q.x+4*q.z+16*q.y;
+    for (int brick_index = 0; brick_index < int(count); brick_index++) {
+        ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
+        ivec3 brick_offset = (brick - base + 4) / 4;
+        if (all(lessThan(uvec3(brick_offset), uvec3(4)))) {
+            int bit = brick_offset.x + 4 * brick_offset.z + 16 * brick_offset.y;
             nearby[bit>>5] |= 1u<<(bit&31);
         }
-        if (n>DETAIL_LIMIT) continue;
+        if (light_count > DETAIL_LIMIT) continue;
         uvec2 mask = worldPointMask(brick);
-        while ((mask.x|mask.y) != 0u && n <= DETAIL_LIMIT) {
+        while ((mask.x|mask.y) != 0u && light_count <= DETAIL_LIMIT) {
             ivec3 cell = worldTakePoint(mask, brick);
-            uvec2 v = worldLoad(cell);
-            vec3 d = max(abs(lampCenter(cell-base, worldKind(v))-4.0)-4.0, vec3(0.0));
-            if (lampIntensity(worldEmission(v), dot(d, d)) <= 0.0) continue;
-            if (n<DETAIL_LIMIT) lights[tile+2+n] = uint(lampIndex(cell));
-            n++;
+            uvec2 voxel = worldLoad(cell);
+            vec3 distance_to_tile = max(abs(lampCenter(cell - base, worldKind(voxel)) - 4.0) - 4.0, vec3(0.0));
+            if (lampIntensity(worldEmission(voxel), dot(distance_to_tile, distance_to_tile)) <= 0.0) continue;
+            if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(lampIndex(cell));
+            light_count++;
         }
     }
-    if (n>DETAIL_LIMIT) {
-        lights[tile+2] = nearby.x;
-        lights[tile+3] = nearby.y;
+    if (light_count > DETAIL_LIMIT) {
+        lights[tile + 2] = nearby.x;
+        lights[tile + 3] = nearby.y;
     }
-    lights[tile] = n;
+    lights[tile] = light_count;
 }
 
 uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
     distant = uvec2(0);
     if (count == 0u) return uvec2(0);
-    uint k = worldKind(worldLoad(cell));
-    if (k == 0u || k == 2u) return uvec2(0);
-    vec3 p = vec3(cell)+0.5;
+    uint receiver_kind = worldKind(worldLoad(cell));
+    if (receiver_kind == 0u || receiver_kind == 2u) return uvec2(0);
+    vec3 receiver_position = vec3(cell) + 0.5;
     vec3 total = vec3(0.0), first = vec3(0.0);
     vec3 farEnergy = vec3(0.0), farMoment = vec3(0.0);
     vec3 unshadowed = vec3(0.0);
-    for (int b = 0; b<int(count); b++) {
-        ivec3 brick = sourceBrick(base, int(occupied[b]));
-        vec3 near = max(abs(vec3(brick)+2.0-p)-2.0, vec3(0.0));
-        if (dot(near, near) >= LAMP_RADIUS*LAMP_RADIUS) continue;
+    for (int brick_index = 0; brick_index < int(count); brick_index++) {
+        ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
+        vec3 near = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
+        if (dot(near, near) >= LAMP_RADIUS * LAMP_RADIUS) continue;
         uvec2 mask = worldPointMask(brick);
         while ((mask.x|mask.y) != 0u) {
             ivec3 target = worldTakePoint(mask, brick);
-            uvec2 v = worldLoad(target);
-            vec3 delta = lampCenter(target, worldKind(v))-p;
+            uvec2 emitter_voxel = worldLoad(target);
+            vec3 delta = lampCenter(target, worldKind(emitter_voxel)) - receiver_position;
             float r2 = dot(delta, delta);
-            float strength = lampIntensity(worldEmission(v), r2, worldKind(v) == KV_SOLID);
+            float strength = lampIntensity(worldEmission(emitter_voxel), r2, worldKind(emitter_voxel) == KV_SOLID);
             if (strength <= 0.0) continue;
-            vec3 d = delta*inversesqrt(max(1e-6, r2));
-            vec3 incoming = worldTint(v)*(0.25*strength);
+            vec3 light_direction = delta * inversesqrt(max(1e-6, r2));
+            vec3 incoming = worldTint(emitter_voxel) * (0.25 * strength);
             float nearWeight = nearLampWeight(r2);
-            unshadowed += incoming*nearWeight;
+            unshadowed += incoming * nearWeight;
             if (target != cell) {
-                incoming *= lampSegment(p, delta, target);
+                incoming *= lampSegment(receiver_position, delta, target);
             }
             // A probe within its own emitter has no preferred direction.
             // Its isotropic energy belongs to the volume, never the surface.
-            vec3 moment = target == cell ? vec3(0.0) : d*luminance(incoming);
-            float farWeight = 1.0-nearWeight;
+            vec3 moment = target == cell ? vec3(0.0) : light_direction * luminance(incoming);
+            float farWeight = 1.0 - nearWeight;
             total += incoming;
             first += moment;
-            farEnergy += incoming*farWeight;
-            farMoment += moment*farWeight;
+            farEnergy += incoming * farWeight;
+            farMoment += moment * farWeight;
         }
     }
     // The otherwise unused RGB slot carries the incident-weighted local
     // transmission for secondary hits without a per-emitter visibility bit.
-    vec3 visibility = (total-farEnergy)/max(vec3(1e-7), unshadowed);
+    vec3 visibility = (total - farEnergy) / max(vec3(1e-7), unshadowed);
     distant = packDirect(visibility, farEnergy, farMoment);
     return packDirect(vec3(0.0), total, first);
 }
 
 void main() {
-    ivec3 base = 8*ivec3(gl_WorkGroupID.xzy);
+    ivec3 base = 8 * ivec3(gl_WorkGroupID.xzy);
     int tile = receiverTile(base);
     uint lane = gl_LocalInvocationIndex;
     // The shadow stream has no section revisions. Compare the two
     // optical words per cell and invalidate the entire source halo.
     if (lane == 0u) dirty = uint(frameCounter <= 1 || windowMoved());
     barrier();
-    for (int i = int(lane); i<candidates; i += 64) {
-        ivec3 p = sourceBrick(base, i);
-        if (worldContains(p) && changes[brickIndex(p)] != 0u) atomicOr(dirty, 1u);
+    for (int brick_index = int(lane); brick_index < candidates; brick_index += 64) {
+        ivec3 brick_position = sourceBrick(base, brick_index);
+        if (worldContains(brick_position) && changes[brickIndex(brick_position)] != 0u) atomicOr(dirty, 1u);
     }
     barrier();
     if (lane == 0u) lampDirty[tile] = dirty;
     if (dirty == 0u) return;
     collect(base, lane);
-    if (lane == 0u) detailList(base, TILE_WORDS*tile);
-    for (int y = 0; y<8; y++) {
-        ivec3 cell = base+ivec3(gl_LocalInvocationID.x, y, gl_LocalInvocationID.y);
+    if (lane == 0u) detailList(base, TILE_WORDS * tile);
+    for (int cell_y = 0; cell_y < 8; cell_y++) {
+        ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
         int slot = lampIndex(cell);
         uvec2 distant;
         lampData[slot] = directAt(cell, base, distant);
-        lampData[distantBase+slot] = distant;
+        lampData[distantBase + slot] = distant;
     }
 }
