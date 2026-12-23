@@ -8,7 +8,9 @@ float lampGain(float normalized_level) {
 }
 
 // Vertical center offset for raised emitters (e.g. type 7 = torches).
-float emitterRise(uint emitter_type) { return emitter_type == 7u ? 0.15 : 0.0; }
+float emitterRise(uint emitter_type) {
+    return emitter_type == 7u ? 0.15 : 0.0;
+}
 
 // Returns the 3D light emission center inside a voxel cell.
 vec3 lampCenter(ivec3 voxel_cell, uint emitter_type) {
@@ -29,16 +31,19 @@ float lampIntensity(float normalized_level, float dist_squared, bool full_block)
     float reach_radius = min(LAMP_RADIUS, 4.0 + normalized_level * 15.0);
     float edge_fade = max(0.0, 1.0 - dist_squared / (reach_radius * reach_radius));
     float area_spread = full_block ? 1.82 : 0.38;
-    return 5.8 * normalized_level * normalized_level * sqrt(normalized_level)
-         * lampGain(normalized_level) * edge_fade * edge_fade / (dist_squared + area_spread);
+    return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lampGain(normalized_level)
+           * edge_fade * edge_fade / (dist_squared + area_spread);
 }
+
 float lampIntensity(float normalized_level, float dist_squared) {
     return lampIntensity(normalized_level, dist_squared, false);
 }
 
 // Compensates self-luminous surface brightness by the glowing area fraction of the texture:
 // small glowing filaments (low area ratio) appear brighter per pixel than full glowing blocks.
-float maskGain(float glowing_area_ratio) { return 5.0 / (1.0 + 4.0 * glowing_area_ratio); }
+float maskGain(float glowing_area_ratio) {
+    return 5.0 / (1.0 + 4.0 * glowing_area_ratio);
+}
 
 // Computes visible self-emission color from a block's base color while keeping dark frames/outlines unlit.
 vec3 luminousPaint(vec3 base_color, float normalized_level, bool full_block) {
@@ -51,10 +56,8 @@ vec3 luminousPaint(vec3 base_color, float normalized_level, bool full_block) {
 vec3 molten(vec3 base_color) {
     float green = base_color.g;
     float hot_crust = saturate((green - 0.082) * 4.1);
-    return KV_EMISSION * vec3(
-        1.38 + 4.95 * green,
-        0.052 + 1.94 * green + 0.88 * hot_crust,
-        0.016 + 0.165 * green + 0.48 * hot_crust * hot_crust
-    );
+    return KV_EMISSION
+           * vec3(1.38 + 4.95 * green, 0.052 + 1.94 * green + 0.88 * hot_crust,
+                  0.016 + 0.165 * green + 0.48 * hot_crust * hot_crust);
 }
 #endif

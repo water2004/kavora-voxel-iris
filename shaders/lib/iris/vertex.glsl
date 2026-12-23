@@ -2,7 +2,7 @@
 // For terrain, add chunkOffset before the view transform. Other draw types
 // supply a position in the coordinate system selected by modelViewMatrix.
 in vec3 vaPosition;
-in vec2 vaUV0;  // Primary texture coordinates, normalized to the atlas.
+in vec2 vaUV0;   // Primary texture coordinates, normalized to the atlas.
 in vec4 vaColor; // Biome or model tint. The meaning of alpha depends on the draw.
 
 uniform mat4 modelViewMatrix;  // Local coordinates to camera or shadow view.

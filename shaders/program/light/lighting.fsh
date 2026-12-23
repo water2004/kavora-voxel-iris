@@ -56,7 +56,8 @@ void main() {
             water_depth = max(0.05, -pos_relative_to_camera.y);
         } else if (isEyeInWater != 1 && is_under_water) {
             vec3 water_surface_pos;
-            if (surfaceAt(uv, true, water_surface_pos)) water_depth = max(0.0, water_surface_pos.y - pos_relative_to_camera.y);
+            if (surfaceAt(uv, true, water_surface_pos))
+                water_depth = max(0.0, water_surface_pos.y - pos_relative_to_camera.y);
         }
     }
 
@@ -65,10 +66,10 @@ void main() {
         ssgi_sample = upsample_ssgi(uv, length(pos_relative_to_camera), flat_face_normal, isFoliage(material_id));
     }
 
-    Surface surface = Surface(pos_relative_to_camera, flat_face_normal, detailed_normal,
-                              color_and_shadow.a, parallax_self_shadow, sky_light, normal_and_light.z);
-    MaterialSample source = MaterialSample(material_id, color_and_shadow.rgb, pbr_sample,
-                                           glow_strength, glowing_area_ratio);
+    Surface surface = Surface(pos_relative_to_camera, flat_face_normal, detailed_normal, color_and_shadow.a,
+                              parallax_self_shadow, sky_light, normal_and_light.z);
+    MaterialSample source =
+        MaterialSample(material_id, color_and_shadow.rgb, pbr_sample, glow_strength, glowing_area_ratio);
     Shading shaded = shade_surface(surface, source, dir_to_camera, false, is_under_water, water_depth, ssgi_sample);
     vec3 final_radiance = display_lighting(shaded, surface, source, uv);
     lit_scene_out = vec4(final_radiance, shaded.roughness);

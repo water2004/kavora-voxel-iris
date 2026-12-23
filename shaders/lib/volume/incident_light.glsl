@@ -1,7 +1,9 @@
 float coverage(vec3 sample_position) {
     vec3 eye_offset = sample_position - eyePoint();
-    return (1.0 - smoothstep(37.0, 53.0, length(eye_offset.xz))) * (1.0 - smoothstep(12.0, 21.0, abs(eye_offset.y)));
+    return (1.0 - smoothstep(37.0, 53.0, length(eye_offset.xz)))
+           * (1.0 - smoothstep(12.0, 21.0, abs(eye_offset.y)));
 }
+
 vec3 probeScatter(int probe_index, vec3 ray, float anisotropy) {
     int first_axis = 3 * probe_index;
     vec3 lobe_sum = vec3(0.0), directional_moment = vec3(0.0);
@@ -15,7 +17,8 @@ vec3 probeScatter(int probe_index, vec3 ray, float anisotropy) {
 }
 
 float henyey_greenstein(float scatter_cosine, float anisotropy) {
-    float inverse_phase_root = inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
+    float inverse_phase_root =
+        inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
     // E/pi in the directional beam. Fold pi into the normalized phase.
     return 0.25 * (1.0 - anisotropy * anisotropy) * inverse_phase_root * inverse_phase_root * inverse_phase_root;
 }
@@ -33,7 +36,7 @@ struct MediumLight {
 };
 
 vec3 probeLamp(uvec2 entry, vec3 ray, float anisotropy) {
-    if ((entry.y&0xffffffu) == 0u) return vec3(0.0);
+    if ((entry.y & 0xffffffu) == 0u) return vec3(0.0);
     vec3 lamp_energy = energy(entry.y);
     vec3 direction_moment = lampMoment(entry);
     float directionality = length(direction_moment);
@@ -53,7 +56,7 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
     // Mask the other medium before normalization. Its share of the path
     // contributes no extinction to this slice.
     for (int corner = 0; corner < 8; corner++) {
-        ivec3 offset = (ivec3(corner)>>ivec3(0, 1, 2))&1;
+        ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
         ivec3 cell = base + offset;
         uvec2 voxel = worldLoad(cell);
         uint type = worldKind(voxel);
@@ -79,7 +82,8 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
         }
         if (probe_coverage < 1.0) {
             // Integrate the incoming field with the phase function, not the surface cosine.
-            lighting.indirect += corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outerIrradiance(cell, 3.0 * anisotropy * ray);
+            lighting.indirect +=
+                corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outerIrradiance(cell, 3.0 * anisotropy * ray);
             lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * probeLamp(lampAt(cell), ray, anisotropy);
             sky_weight += corner_weight * (1.0 - probe_coverage) * (is_end ? 1.0 : open);
         }

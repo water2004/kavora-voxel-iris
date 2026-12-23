@@ -12,9 +12,13 @@ uniform sampler2D colortex3, colortex10, colortex19, colortex20, shadowRanks;
 // External upscalers own all four channels of colortex10.
 #ifdef KV_UPSCALE
 uniform sampler2D colortex18;
-float previous_surface_range(vec2 screen_uv) { return nearest_history(colortex18, screen_uv).r; }
+float previous_surface_range(vec2 screen_uv) {
+    return nearest_history(colortex18, screen_uv).r;
+}
 #else
-float previous_surface_range(vec2 screen_uv) { return nearest_history(colortex10, screen_uv).a; }
+float previous_surface_range(vec2 screen_uv) {
+    return nearest_history(colortex10, screen_uv).a;
+}
 #endif
 
 // Half-resolution SSGI outputs:
@@ -30,7 +34,7 @@ float camera_z_at(vec2 screen_uv) {
     if (depth_val >= 1.0 || depth_val < 0.56) return -1e5;
     float ndc_z = depth_val * 2.0 - 1.0;
     return (gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
-         / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
+           / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
 }
 
 void main() {
@@ -54,7 +58,8 @@ void main() {
     // Trace in the flat geometric face hemisphere so normal-map bumps don't break spatial filtering.
     // Bias thin foliage upward so crossed grass blades gather smooth omnidirectional bounce.
     vec3 flat_face_normal = octDecode(face_meta.xy);
-    vec3 trace_normal_world = is_plant ? safeUnit(mix(flat_face_normal, vec3(0.0, 1.0, 0.0), 0.65)) : flat_face_normal;
+    vec3 trace_normal_world =
+        is_plant ? safeUnit(mix(flat_face_normal, vec3(0.0, 1.0, 0.0), 0.65)) : flat_face_normal;
     vec3 camera_space_pos = (gbufferModelView * vec4(pos_relative_to_camera, 1.0)).xyz;
     vec3 trace_normal_cam = safeUnit(mat3(gbufferModelView) * trace_normal_world);
 
@@ -74,7 +79,8 @@ void main() {
 
     ivec2 half_px = ivec2(gl_FragCoord.xy);
     vec2 blue_rank = texelFetch(shadowRanks, half_px % textureSize(shadowRanks, 0), 0).rg;
-    vec2 blue_noise = fract((blue_rank * 255.0 + 0.5) / 256.0 + float(frameCounter & 63) * vec2(0.75487767, 0.56984029));
+    vec2 blue_noise =
+        fract((blue_rank * 255.0 + 0.5) / 256.0 + float(frameCounter & 63) * vec2(0.75487767, 0.56984029));
 
     vec3 bounce_radiance = vec3(0.0);
     float occlusion_sum = 0.0;
@@ -85,7 +91,8 @@ void main() {
         float azimuth = u1 * 6.2831853;
         float sin_theta = sqrt(u2);
         float cos_theta = sqrt(max(0.0, 1.0 - u2));
-        vec3 ray_dir_cam = basis_x * (cos(azimuth) * sin_theta) + basis_y * (sin(azimuth) * sin_theta) + trace_normal_cam * cos_theta;
+        vec3 ray_dir_cam = basis_x * (cos(azimuth) * sin_theta) + basis_y * (sin(azimuth) * sin_theta)
+                           + trace_normal_cam * cos_theta;
 
         float step_jitter = fract(blue_noise.x + blue_noise.y + float(ray_idx) * 0.381966);
         for (int step_idx = 0; step_idx < STEP_COUNT; step_idx++) {
@@ -112,11 +119,13 @@ void main() {
                     vec3 hit_prev_pos = hit_world_pos + camera_move;
                     vec4 prev_clip = gbufferPreviousProjection * gbufferPreviousModelView * vec4(hit_prev_pos, 1.0);
                     vec2 prev_uv = prev_clip.xy / max(prev_clip.w, 1e-4) * 0.5 + 0.5;
-                    if (prev_clip.w > 0.0 && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)))) {
+                    if (prev_clip.w > 0.0 && all(greaterThan(prev_uv, vec2(0.0)))
+                        && all(lessThan(prev_uv, vec2(1.0)))) {
                         vec4 prev_color = textureLod(colortex10, prev_uv, 0.0);
                         float prev_range = previous_surface_range(prev_uv);
                         float expected_range = length(hit_prev_pos);
-                        if (prev_range > 0.0 && abs(prev_range - expected_range) < max(0.25, 0.18 * expected_range)) {
+                        if (prev_range > 0.0
+                            && abs(prev_range - expected_range) < max(0.25, 0.18 * expected_range)) {
                             vec3 hit_radiance = max(prev_color.rgb, vec3(0.0));
                             float hit_lum = luminance(hit_radiance);
                             if (hit_lum > 1.8) hit_radiance *= 1.8 / hit_lum;
@@ -156,14 +165,15 @@ void main() {
             for (int oy = 0; oy <= 1; oy++) {
                 for (int ox = 0; ox <= 1; ox++) {
                     ivec2 tap_px = base_px + ivec2(ox, oy);
-                    if (tap_px.x < 0 || tap_px.y < 0 || tap_px.x >= hist_size.x || tap_px.y >= hist_size.y) continue;
+                    if (tap_px.x < 0 || tap_px.y < 0 || tap_px.x >= hist_size.x || tap_px.y >= hist_size.y)
+                        continue;
                     vec4 prev_meta = texelFetch(colortex20, tap_px, 0);
                     if (prev_meta.x <= 0.0 || prev_meta.w <= 0.0) continue;
                     float range_diff = abs(prev_meta.x - expected_range);
                     if (range_diff >= max_range_diff) continue;
                     if (dot(octDecode(prev_meta.yz), flat_face_normal) < min_normal_dot) continue;
                     float bilinear_w = (ox == 0 ? 1.0 - bilinear_frac.x : bilinear_frac.x)
-                                     * (oy == 0 ? 1.0 - bilinear_frac.y : bilinear_frac.y);
+                                       * (oy == 0 ? 1.0 - bilinear_frac.y : bilinear_frac.y);
                     float tap_weight = bilinear_w * (1.0 - range_diff / max_range_diff);
                     hist_sum += texelFetch(colortex19, tap_px, 0) * tap_weight;
                     count_sum += prev_meta.w * tap_weight;

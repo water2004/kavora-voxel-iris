@@ -6,12 +6,15 @@
 uniform sampler2D skyView;
 
 // Reads one of the precomputed atmospheric light probes stored in row 0 of skyView.
-vec3 airLight(int probe_index) { return texelFetch(skyView, ivec2(probe_index, 0), 0).rgb; }
+vec3 airLight(int probe_index) {
+    return texelFetch(skyView, ivec2(probe_index, 0), 0).rgb;
+}
 
 // Samples atmospheric sky radiance along world-space unit direction ray_dir,
 // including humid lower-atmosphere haze when looking below the horizon.
 vec3 skyAir(vec3 ray_dir, vec3 sun_dir, float rain_amount) {
-    float cos_azimuth = dot(ray_dir.xz, sun_dir.xz) * inversesqrt(max(1e-14, dot(ray_dir.xz, ray_dir.xz) * dot(sun_dir.xz, sun_dir.xz)));
+    float cos_azimuth = dot(ray_dir.xz, sun_dir.xz)
+                        * inversesqrt(max(1e-14, dot(ray_dir.xz, ray_dir.xz) * dot(sun_dir.xz, sun_dir.xz)));
     float azimuth_frac = acos(clamp(cos_azimuth, -1.0, 1.0)) / AIR_PI;
     float altitude_km = airHeight();
     float horizon_cos = tangentMu(altitude_km);

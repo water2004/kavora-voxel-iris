@@ -10,7 +10,9 @@ float localExposure(vec4 log_luma_pyramid, float ev_stops, float strength) {
     vec4 highlight_compression = -2.5 * smoothstep(1.25, 6.75, stops_above_midgrey);
     vec3 level_diff_ev = abs(stops_above_midgrey.yzw - stops_above_midgrey.xxx);
     vec3 edge_gate = vec3(0.35, 0.26, 0.19) * (1.0 - smoothstep(0.45, 2.0, level_diff_ev));
-    return exp2(strength * (highlight_compression.x + dot(edge_gate, highlight_compression.yzw - highlight_compression.xxx)));
+    return exp2(
+        strength
+        * (highlight_compression.x + dot(edge_gate, highlight_compression.yzw - highlight_compression.xxx)));
 }
 
 // Softly extracts high-intensity light energy for the bloom pass.

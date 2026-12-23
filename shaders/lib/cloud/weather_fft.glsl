@@ -16,7 +16,7 @@ vec2 gaussianMode(ivec2 index, uint salt) {
 
 vec4 spectrum(ivec2 index) {
     const int halfN = FFT_SIZE / 2;
-    vec2 wave_vector = vec2(((index + halfN)&(FFT_SIZE - 1)) - halfN);
+    vec2 wave_vector = vec2(((index + halfN) & (FFT_SIZE - 1)) - halfN);
     if (dot(wave_vector, wave_vector) == 0.0) return vec4(0.0);
     // A 32.768 km torus. Broad humid fronts and convection on a 5.6 km
     // scale, torn into smaller patches by two ~1 km wind-aligned fields.
@@ -47,7 +47,8 @@ void main() {
 #ifdef WEATHER_SPECTRUM
         imageStore(weatherMap, ivec2(lane_index, line), frequency_sample);
 #else
-        vec2 state = vec2(0.44, 0.47) + vec2(0.161, 0.191) * frequency_sample.xy + vec2(0.094, 0.076) * frequency_sample.zw;
+        vec2 state =
+            vec2(0.44, 0.47) + vec2(0.161, 0.191) * frequency_sample.xy + vec2(0.094, 0.076) * frequency_sample.zw;
         imageStore(weatherMap, ivec2(line, lane_index), vec4(state, 0.32 * frequency_sample.zw));
 #endif
     }

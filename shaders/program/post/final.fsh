@@ -11,7 +11,9 @@ const bool colortex12MipmapEnabled = true;
 in vec2 uv;
 // colortex10 = temporally resolved linear HDR image; colortex12 = blurred bloom + log-luminance mip pyramid.
 uniform sampler2D colortex10, colortex12;
-layout(std430, binding = KV_BIND_METER) readonly buffer Meter { vec4 exposure; };
+layout(std430, binding = KV_BIND_METER) readonly buffer Meter {
+    vec4 exposure;
+};
 
 // Final display-referred sRGB output written to the screen framebuffer.
 layout(location = 0) out vec4 final_display_out;
@@ -23,11 +25,8 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
     if (enable_auto_exposure) ev_stops += exposure.x;
     float exposure_gain = exp2(ev_stops);
     if (KV_LOCAL_EXPOSURE > 0.0) {
-        vec3 log_luma_mips = vec3(
-            textureLod(colortex12, uv, 1.0).a,
-            textureLod(colortex12, uv, 2.0).a,
-            textureLod(colortex12, uv, 3.0).a
-        );
+        vec3 log_luma_mips = vec3(textureLod(colortex12, uv, 1.0).a, textureLod(colortex12, uv, 2.0).a,
+                                  textureLod(colortex12, uv, 3.0).a);
         exposure_gain *= localExposure(vec4(logLight(linear_hdr), log_luma_mips), ev_stops, KV_LOCAL_EXPOSURE);
     }
 
@@ -35,24 +34,28 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
 
     // Golden-hour / twilight warmth window around sunrise and sunset in clear Overworld weather.
     float sun_height = sunDir().y;
-    float twilight_weight = KV_TWILIGHT * float(is_overworld)
-                          * smoothstep(-0.086, 0.016, sun_height)
-                          * (1.0 - smoothstep(0.080, 0.30, sun_height))
-                          * (1.0 - rainStrength);
+    float twilight_weight = KV_TWILIGHT * float(is_overworld) * smoothstep(-0.086, 0.016, sun_height)
+                            * (1.0 - smoothstep(0.080, 0.30, sun_height)) * (1.0 - rainStrength);
 
     vec3 exposed_rgb = linear_hdr * exposure_gain * exp2(vec3(0.4, 0.0, -0.4) * KV_WARMTH);
     float exposed_luma = luminance(exposed_rgb);
-    float warmth_mask = smoothstep(-0.14, 0.25, (exposed_rgb.r - exposed_rgb.b) / max(0.01, exposed_rgb.r + exposed_rgb.b));
-    vec3 direct_tint = mix(vec3(-0.32, 0.035, 0.25), vec3(1.30, -0.045, -1.82), exposed_luma / (exposed_luma + 0.049));
-    vec3 ambient_tint = mix(vec3(-0.32, 0.18, 0.13), vec3(0.45, 0.51, -0.52), exposed_luma / (exposed_luma + 0.055));
+    float warmth_mask =
+        smoothstep(-0.14, 0.25, (exposed_rgb.r - exposed_rgb.b) / max(0.01, exposed_rgb.r + exposed_rgb.b));
+    vec3 direct_tint =
+        mix(vec3(-0.32, 0.035, 0.25), vec3(1.30, -0.045, -1.82), exposed_luma / (exposed_luma + 0.049));
+    vec3 ambient_tint =
+        mix(vec3(-0.32, 0.18, 0.13), vec3(0.45, 0.51, -0.52), exposed_luma / (exposed_luma + 0.055));
     vec3 twilight_tint = mix(ambient_tint, direct_tint, warmth_mask);
-    vec3 white_balance = exp2((twilight_tint - warmth_mask * smoothstep(-1.7, 1.2, log2(max(exposed_luma, 1e-6))) * vec3(1.27, 1.10, 0.29)) * twilight_weight);
+    vec3 white_balance =
+        exp2((twilight_tint
+              - warmth_mask * smoothstep(-1.7, 1.2, log2(max(exposed_luma, 1e-6))) * vec3(1.27, 1.10, 0.29))
+             * twilight_weight);
 
     // Cool overcast grade during rain (fades out at high altitude above storms, preserves warm fire/lantern hues).
-    float overcast_weight = is_overworld && !is_underwater
-        ? rainStrength * (1.0 - smoothstep(720.0, 1580.0, cameraPosition.y))
-        : 0.0;
-    float amber_mask = smoothstep(0.18, 0.77, (exposed_rgb.r - exposed_rgb.b) / max(0.008, exposed_rgb.r + exposed_rgb.b));
+    float overcast_weight =
+        is_overworld && !is_underwater ? rainStrength * (1.0 - smoothstep(720.0, 1580.0, cameraPosition.y)) : 0.0;
+    float amber_mask =
+        smoothstep(0.18, 0.77, (exposed_rgb.r - exposed_rgb.b) / max(0.008, exposed_rgb.r + exposed_rgb.b));
     vec3 rain_tint = mix(vec3(0.744, 1.048, 1.31), vec3(1.04, 0.981, 0.914), amber_mask);
     vec4 climate = viewerClimate();
     overcast_weight *= (1.0 - 0.88 * climate.y);
@@ -60,24 +63,20 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
 
     // Subtle biome shadow tint while keeping overall luminance and warm torch highlights unchanged.
     if (!is_underwater && !is_end) {
-        vec3 shadow_lift = climate.x * vec3(-0.03, 0.018, 0.006)
-                         + climate.y * vec3(0.17, -0.012, -0.16)
-                         + climate.z * vec3(-0.11, 0.015, 0.19)
-                         + climate.w * vec3(-0.09, 0.02, 0.09);
+        vec3 shadow_lift = climate.x * vec3(-0.03, 0.018, 0.006) + climate.y * vec3(0.17, -0.012, -0.16)
+                           + climate.z * vec3(-0.11, 0.015, 0.19) + climate.w * vec3(-0.09, 0.02, 0.09);
         if (is_nether) {
             shadow_lift = KV_BIOMES * vec3(-0.12, 0.08, 0.15) * smoothstep(0.0, 0.22, fogColor.b - fogColor.r);
         }
-        float lift_amount = (1.0 - 0.85 * amber_mask)
-                          * (0.28 + 0.72 / (1.0 + 6.0 * exposed_luma))
-                          * (1.0 - smoothstep(0.7, 2.2, exposed_luma));
+        float lift_amount = (1.0 - 0.85 * amber_mask) * (0.28 + 0.72 / (1.0 + 6.0 * exposed_luma))
+                            * (1.0 - smoothstep(0.7, 2.2, exposed_luma));
         vec3 tinted = graded_rgb * (1.0 + lift_amount * shadow_lift);
         graded_rgb = tinted * ((luminance(graded_rgb) + 1e-5) / (luminance(tinted) + 1e-5));
     }
 
     // Split-tone cool shadow fill vs warm highlights near sunrise/sunset.
-    float sunset_weight = is_overworld && !is_underwater
-        ? KV_TWILIGHT * (1.0 - smoothstep(0.018, 0.31, abs(sun_height)))
-        : 0.0;
+    float sunset_weight =
+        is_overworld && !is_underwater ? KV_TWILIGHT * (1.0 - smoothstep(0.018, 0.31, abs(sun_height))) : 0.0;
     vec3 cool_shadow_tone = mix(vec3(0.992, 1.004, 1.012), vec3(0.974, 1.003, 1.242), sunset_weight);
     vec3 warm_high_tone = mix(vec3(1.022, 1.002, 0.976), vec3(1.04, 0.956, 1.03), sunset_weight);
     float split_balance = smoothstep(0.012, 0.225, luminance(graded_rgb));

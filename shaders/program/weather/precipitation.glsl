@@ -6,18 +6,20 @@ layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(37, 37, 1);
 
 vec4 weatherNoise(ivec2 column_position, uint drop_index) {
-    uint key = uint(column_position.x) * 0x9e3779b9u ^ uint(column_position.y) * 0x52c155d9u ^ drop_index * 0x85ebca6bu;
+    uint key =
+        uint(column_position.x) * 0x9e3779b9u ^ uint(column_position.y) * 0x52c155d9u ^ drop_index * 0x85ebca6bu;
     uvec4 random_bits = key ^ uvec4(0x1b873593u, 0xc2b2ae35u, 0x299f31d0u, 0x24a19947u);
-    random_bits = (random_bits^(random_bits>>16u)) * 0x7feb352du;
-    random_bits = (random_bits^(random_bits>>15u)) * 0x846ca68bu;
-    return vec4(random_bits^(random_bits>>16u)) * exp2(-32.0);
+    random_bits = (random_bits ^ (random_bits >> 16u)) * 0x7feb352du;
+    random_bits = (random_bits ^ (random_bits >> 15u)) * 0x846ca68bu;
+    return vec4(random_bits ^ (random_bits >> 16u)) * exp2(-32.0);
 }
 
 void cover(ivec2 pixel, float projected_depth, uint rgb, float alpha) {
     if (alpha < 0.002 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
     ivec2 scene_pixel = ivec2((vec2(pixel) + 0.5) * sceneScale());
-    if (texelFetch(depthtex0, scene_pixel, 0).r<=projected_depth * 0.5 + 0.5) return;
-    atomicMax(weatherPixels[pixel.y * int(viewWidth) + pixel.x], rgb | (uint(round(saturate(alpha) * 255.0))<<24u));
+    if (texelFetch(depthtex0, scene_pixel, 0).r <= projected_depth * 0.5 + 0.5) return;
+    atomicMax(weatherPixels[pixel.y * int(viewWidth) + pixel.x],
+              rgb | (uint(round(saturate(alpha) * 255.0)) << 24u));
 }
 
 void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint rgb, float opacity) {
@@ -25,10 +27,14 @@ void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint rgb, f
     bool swap_axes = abs(direction.x) > abs(direction.y);
     vec2 line_start = swap_axes ? start_pixel.yx : start_pixel;
     vec2 line_end = swap_axes ? end_pixel.yx : end_pixel;
-    if (line_end.y < line_start.y) { vec2 previous_start = line_start; line_start = line_end; line_end = previous_start; }
+    if (line_end.y < line_start.y) {
+        vec2 previous_start = line_start;
+        line_start = line_end;
+        line_end = previous_start;
+    }
     float slope = (line_end.x - line_start.x) / max(0.001, line_end.y - line_start.y);
     int first_row = int(floor(line_start.y)), last_row = min(first_row + 92, int(ceil(line_end.y)));
-    for (int row = first_row;row < last_row;row++) {
+    for (int row = first_row; row < last_row; row++) {
         float column = line_start.x + slope * (float(row) + 0.5 - line_start.y) - 0.5;
         float edge_weight = saturate(min(line_end.y - float(row), float(row + 1) - line_start.y));
         ivec2 pixel = ivec2(floor(column), row);
@@ -40,13 +46,13 @@ void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint rgb, f
 
 void flake(vec2 center, float radius_pixels, float projected_depth, uint rgb, float opacity) {
     int extent = int(ceil(radius_pixels));
-    for (int offset_y = -extent;offset_y<=extent;offset_y++) for (int offset_x = -extent;offset_x<=extent;offset_x++) {
-        ivec2 pixel = ivec2(floor(center)) + ivec2(offset_x, offset_y);
-        float falloff = saturate(radius_pixels + 0.5 - length(vec2(pixel) + 0.5 - center));
-        cover(pixel, projected_depth, rgb, opacity * falloff);
-    }
+    for (int offset_y = -extent; offset_y <= extent; offset_y++)
+        for (int offset_x = -extent; offset_x <= extent; offset_x++) {
+            ivec2 pixel = ivec2(floor(center)) + ivec2(offset_x, offset_y);
+            float falloff = saturate(radius_pixels + 0.5 - length(vec2(pixel) + 0.5 - center));
+            cover(pixel, projected_depth, rgb, opacity * falloff);
+        }
 }
-
 
 // A 16 m square scrolls in whole metres. Rebuild from the current time
 // rather than advecting an image. An impact keeps its original world point.
@@ -57,7 +63,7 @@ const vec2 RAIN_WIND = vec2(1.25, 0.5);
 // to uint, and subtract the recovered low digit before unpacking y.
 uint slopePair(vec2 slope, float scale) {
     ivec2 quantized_slope = ivec2(round(slope * scale));
-    return (uint(quantized_slope.y)<<16u) + uint(quantized_slope.x);
+    return (uint(quantized_slope.y) << 16u) + uint(quantized_slope.x);
 }
 
 void ripple(vec2 point, float age, float energy) {
@@ -68,25 +74,30 @@ void ripple(vec2 point, float age, float energy) {
     float attack = attack_fraction * attack_fraction * (3.0 - 2.0 * attack_fraction);
     float tail = (1.0 - life_fraction) * (1.0 - life_fraction);
     float amplitude = energy * attack * tail;
-    float amplitude_rate = energy * (6.0 * attack_fraction * (1.0 - attack_fraction) * tail / 0.072 - 2.0 * attack * (1.0 - life_fraction) / 0.65);
+    float amplitude_rate = energy
+                           * (6.0 * attack_fraction * (1.0 - attack_fraction) * tail / 0.072
+                              - 2.0 * attack * (1.0 - life_fraction) / 0.65);
     float front = 0.027 + age * 0.23;
     vec2 center = (point - floor(eyePoint().xz)) * 32.0 + 256.0;
     ivec2 low = max(ivec2(0), ivec2(floor(center - 32.0 * (front + 0.095))));
     ivec2 high = min(ivec2(511), ivec2(ceil(center + 32.0 * (front + 0.095))));
-    for (int row = low.y;row<=high.y;row++) for (int column = low.x;column<=high.x;column++) {
-        vec2 delta = (vec2(column, row) + 0.5 - center) / 32.0;
-        float radial_distance = length(delta);
-        float distance_from_crest = radial_distance - front;
-        if (abs(distance_from_crest) > 0.095) continue;
-        float envelope = exp(-600.0 * distance_from_crest * distance_from_crest);
-        float phase = radial_distance * 54.0 - age * 23.3;
-        float wave_sine = sin(phase);
-        vec2 radial = envelope * delta / max(0.018, radial_distance);
-        vec2 slope = radial * (amplitude * wave_sine);
-        vec2 velocity = radial * ((amplitude_rate + 276.0 * distance_from_crest * amplitude) * wave_sine - 23.3 * amplitude * cos(phase));
-        atomicAdd(slopes[slopeIndex(ivec2(column, row))], slopePair(slope, 16384.0));
-        atomicAdd(slopes[slopeIndex(ivec2(column, row + 512))], slopePair(velocity, 1024.0));
-    }
+    for (int row = low.y; row <= high.y; row++)
+        for (int column = low.x; column <= high.x; column++) {
+            vec2 delta = (vec2(column, row) + 0.5 - center) / 32.0;
+            float radial_distance = length(delta);
+            float distance_from_crest = radial_distance - front;
+            if (abs(distance_from_crest) > 0.095) continue;
+            float envelope = exp(-600.0 * distance_from_crest * distance_from_crest);
+            float phase = radial_distance * 54.0 - age * 23.3;
+            float wave_sine = sin(phase);
+            vec2 radial = envelope * delta / max(0.018, radial_distance);
+            vec2 slope = radial * (amplitude * wave_sine);
+            vec2 velocity = radial
+                            * ((amplitude_rate + 276.0 * distance_from_crest * amplitude) * wave_sine
+                               - 23.3 * amplitude * cos(phase));
+            atomicAdd(slopes[slopeIndex(ivec2(column, row))], slopePair(slope, 16384.0));
+            atomicAdd(slopes[slopeIndex(ivec2(column, row + 512))], slopePair(velocity, 1024.0));
+        }
 }
 
 vec3 dropLight(ivec3 cell, bool snow) {
@@ -99,7 +110,7 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     float radius = float(columnRadius);
     float distance_to_camera = length(impact_position - eyePoint());
     float fade = (1.0 - smoothstep(0.67 * radius, radius, distance_to_camera)) * rainStrength;
-    if (fade<=0.001) return;
+    if (fade <= 0.001) return;
     if (KV_RIPPLES > 0.0 && seed.w > 0.25 && distance_to_camera < 8.0)
         ripple(impact_position.xz, age, fade * mix(0.04, 0.083, seed.w));
     if (KV_SPLASHES == 0.0 || age > 0.234 || distance_to_camera > 7.0) return;
@@ -120,7 +131,7 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
 // on the event, not on how far the wind has advanced since it happened.
 bool intercepted(vec3 impact_position, ivec2 column, int height, float speed) {
     vec2 edge = fract(impact_position.xz) / RAIN_WIND;
-    for (int crossing = 0;crossing < 2;crossing++) {
+    for (int crossing = 0; crossing < 2; crossing++) {
         int axis = edge.x < edge.y ? 0 : 1;
         float rise = speed * edge[axis];
         column[axis]--;
@@ -132,29 +143,29 @@ bool intercepted(vec3 impact_position, ivec2 column, int height, float speed) {
 }
 
 void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lane) {
-    if (lane>=36u) return;
+    if (lane >= 36u) return;
     // During the .65 s shown after impact, both wind components move
     // less than one metre. Invert each candidate's height independently.
-    for (int candidate = 0;candidate < 4;candidate++) {
-        ivec2 column = cell - ivec2(candidate&1, candidate>>1);
+    for (int candidate = 0; candidate < 4; candidate++) {
+        ivec2 column = cell - ivec2(candidate & 1, candidate >> 1);
         ivec2 hit = precipitationAt(column);
         float elapsed_time = clock - (base.y - float(hit.x)) / speed;
-        if (hit.y!=1 || elapsed_time < 0.0 || elapsed_time > 0.67) continue;
+        if (hit.y != 1 || elapsed_time < 0.0 || elapsed_time > 0.67) continue;
         ivec3 ground = ivec3(column.x, hit.x - 1, column.y);
         uvec2 block = worldLoad(ground);
         bool water = worldKind(block) == KV_WATER;
         if (!water && (worldKind(block) != KV_SOLID || worldEmission(block) > 0.0)) continue;
         float impact_time = (base.y - float(hit.x) + (water ? 1.0 / 9.0 : 0.0)) / speed;
         float age = clock - impact_time;
-        if (age < 0.0 || age>=0.65) continue;
-        vec3 impact_position = base + impact_time * vec3(RAIN_WIND.x,-speed, RAIN_WIND.y);
+        if (age < 0.0 || age >= 0.65) continue;
+        vec3 impact_position = base + impact_time * vec3(RAIN_WIND.x, -speed, RAIN_WIND.y);
         if (any(notEqual(ivec2(floor(impact_position.xz)), column))) continue;
         if (!intercepted(impact_position, column, hit.x, speed)) splash(impact_position, age, ground, seed);
     }
 }
 
 void main() {
-    if (rainStrength<=0.0) return;
+    if (rainStrength <= 0.0) return;
     int rain_radius = int(columnRadius);
     if (rain_radius == 0 || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
     const vec2 wind = RAIN_WIND;
@@ -165,7 +176,7 @@ void main() {
     vec2 frame = eyePoint().xz - wind * clock;
     ivec2 offset = ivec2(gl_WorkGroupID.xy) - rain_radius - 2;
     ivec2 patch_origin = ivec2(floor(frame)) + offset;
-    ivec2 site = (cellOrigin().xz + patch_origin - cycle * ivec2(80, 32))&65535;
+    ivec2 site = (cellOrigin().xz + patch_origin - cycle * ivec2(80, 32)) & 65535;
     uint lane = gl_LocalInvocationIndex;
     vec4 seed = weatherNoise(site, lane);
     vec2 launch = vec2(patch_origin) + seed.xy;
@@ -175,31 +186,36 @@ void main() {
     uint kind = uint(column.y);
     if (kind == 0u) return;
     bool snow = kind == 2u;
-    if (snow && lane>=32u) return;
+    if (snow && lane >= 32u) return;
     float speed = (snow ? 1.0 + floor(seed.w * 3.0) : 19.0 + floor(seed.w * 11.0)) * 0.5;
-    float first = 32.0 * seed.z - float(cellOrigin().y&31);
+    float first = 32.0 * seed.z - float(cellOrigin().y & 31);
     float base = first - 32.0 * floor((first - speed * clock - eyePoint().y + 16.0) / 32.0);
     float height_offset = base - speed * clock - eyePoint().y;
     float top = float(column.x);
     vec3 start = vec3(horizontal_offset.x, height_offset, horizontal_offset.y);
-    if (!snow && (KV_SPLASHES!=0.0 || KV_RIPPLES > 0.0)) impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);
+    if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0))
+        impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);
     if (eyePoint().y + height_offset < top) return;
     float distance_to_camera = length(start);
     float radius = float(columnRadius);
-    if (distance_to_camera>=radius || distance_to_camera < 0.42) return;
+    if (distance_to_camera >= radius || distance_to_camera < 0.42) return;
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(start, 1.0);
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
     vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
-    vec3 end = start + vec3(wind.x,-speed, wind.y) * min(0.012,(eyePoint().y + height_offset - top) / speed);
+    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.012, (eyePoint().y + height_offset - top) / speed);
     vec4 last = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
-    if (last.w<=0.12) return;
+    if (last.w <= 0.12) return;
     vec2 end_pixel = (last.xy / last.w * 0.5 + 0.5) * displaySize();
-    float fade = smoothstep(0.42, 1.5, distance_to_camera) * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
+    float fade =
+        smoothstep(0.42, 1.5, distance_to_camera) * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
     float pixel = 0.5 * viewHeight / (clip.w * length(gbufferProjectionInverse[1].xyz));
     ivec3 light_cell = ivec3(floor(eyePoint() + start));
     vec3 source = dropLight(light_cell, snow);
     uint rgb = packUnorm4x8(vec4(sqrt(max(vec3(0.0), source * 0.25)), 0.0));
     float weight = rainStrength * fade * (snow ? KV_SNOW_OPACITY : KV_RAIN_OPACITY);
-    if (snow) flake(start_pixel, clamp(pixel * 0.012, 0.55, 4.0), clip.z / clip.w, rgb, 0.7 * weight);
-    else streak(start_pixel, end_pixel, clip.z / clip.w, rgb, weight * min(0.54, pixel * (0.00056 + 0.00065 * seed.w)));
+    if (snow)
+        flake(start_pixel, clamp(pixel * 0.012, 0.55, 4.0), clip.z / clip.w, rgb, 0.7 * weight);
+    else
+        streak(start_pixel, end_pixel, clip.z / clip.w, rgb,
+               weight * min(0.54, pixel * (0.00056 + 0.00065 * seed.w)));
 }

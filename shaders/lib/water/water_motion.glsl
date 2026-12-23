@@ -18,16 +18,21 @@ mat3 wavePatch(sampler2D field, vec2 world_xz, float size, float peak, float foo
     vec2 slope = textureLod(field, uv, 0.0).zw;
     // Row y stores the spatial gradient of vertical speed = time
     // derivative of slope. Only rows xz carry spatial slope derivatives.
-    return mat3(vec3(dx.x, speed.x, dz.x), vec3(dx.y, speed.y, dz.y), vec3(slope.x, 0.0, slope.y))*
-        exp(-1.3 * footprint * footprint / (peak * peak));
+    return mat3(vec3(dx.x, speed.x, dz.x), vec3(dx.y, speed.y, dz.y), vec3(slope.x, 0.0, slope.y))
+           * exp(-1.3 * footprint * footprint / (peak * peak));
 }
 
-vec3 orthogonal(vec3 direction, vec3 axis) { return direction - axis * dot(direction, axis); }
+vec3 orthogonal(vec3 direction, vec3 axis) {
+    return direction - axis * dot(direction, axis);
+}
 
 // The derivative of either Snell branch, eta=1 and a negative outgoing
 // cosine for reflection. du and dn are changes of unit-length directions.
-vec3 lobeSlope(vec3 view_direction, vec3 wave_normal, float eta, float normal_scale, float scale_derivative, vec3 view_change, vec3 normal_change) {
-    return eta * view_change + normal_scale * normal_change - wave_normal * (scale_derivative * (dot(view_change, wave_normal) + dot(normal_change, view_direction)));
+vec3 lobeSlope(vec3 view_direction, vec3 wave_normal, float eta, float normal_scale, float scale_derivative,
+               vec3 view_change, vec3 normal_change) {
+    return eta * view_change + normal_scale * normal_change
+           - wave_normal
+                 * (scale_derivative * (dot(view_change, wave_normal) + dot(normal_change, view_direction)));
 }
 
 // Find the horizontal displacement of the water point whose outgoing ray
@@ -39,28 +44,44 @@ vec2 opticalOffset(vec3 eye_offset, float code, out float confidence) {
     float view_distance = length(eye_offset);
     vec3 view_direction = eye_offset / view_distance;
     vec2 world_xz = cameraPosition.xz + eye_offset.xz;
-    float footprint = length(gbufferProjectionInverse[1].xyz) * 2.0 * view_distance / renderSize().y / max(0.012, abs(view_direction.y));
+    float footprint = length(gbufferProjectionInverse[1].xyz) * 2.0 * view_distance / renderSize().y
+                      / max(0.012, abs(view_direction.y));
     mat3 wave = (KV_SWELL * wavePatch(swellTex, world_xz, 64.0, 9.0, footprint)
-               +KV_CHOP * wavePatch(chopTex, world_xz, 16.0, 2.2, footprint)) * waveStrength(world_xz);
+                 + KV_CHOP * wavePatch(chopTex, world_xz, 16.0, 2.2, footprint))
+                * waveStrength(world_xz);
     wave += rainPatch(eyePoint() + eye_offset, footprint, true);
     vec3 axis = vec3(0, 1, 0) - wave[2];
     float inverse_length = inversesqrt(dot(axis, axis));
     vec3 wave_normal = axis * inverse_length;
-    if ((isEyeInWater == 1)) { wave_normal = -wave_normal; inverse_length = -inverse_length; }
+    if ((isEyeInWater == 1)) {
+        wave_normal = -wave_normal;
+        inverse_length = -inverse_length;
+    }
     float incident_cosine = max(0.005, -dot(view_direction, wave_normal));
     float eta = transmitted ? ((isEyeInWater == 1) ? 1.333 : 1.0 / 1.333) : 1.0;
-    float outgoing_cosine = transmitted ? sqrt(max(0.0004, 1.0 - eta * eta * (1.0 - incident_cosine * incident_cosine))) : -incident_cosine;
-    float normal_scale = eta * incident_cosine - outgoing_cosine, scale_derivative = eta - eta * eta * incident_cosine / outgoing_cosine;
+    float outgoing_cosine = transmitted
+                                ? sqrt(max(0.0004, 1.0 - eta * eta * (1.0 - incident_cosine * incident_cosine)))
+                                : -incident_cosine;
+    float normal_scale = eta * incident_cosine - outgoing_cosine,
+          scale_derivative = eta - eta * eta * incident_cosine / outgoing_cosine;
     vec3 outgoing_direction = eta * view_direction + normal_scale * wave_normal;
     // At the previous time the slope was grad(h)-dt*grad(dh/dt).
-    vec3 wave_motion = view_distance * frameTime * inverse_length * orthogonal(vec3(wave[0].y, 0.0, wave[1].y), wave_normal);
-    vec3 angular_error = (1.0 - distance_ratio) * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative, orthogonal(cameraPosition - previousCameraPosition, view_direction), wave_motion);
+    vec3 wave_motion =
+        view_distance * frameTime * inverse_length * orthogonal(vec3(wave[0].y, 0.0, wave[1].y), wave_normal);
+    vec3 angular_error =
+        (1.0 - distance_ratio)
+        * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative,
+                    orthogonal(cameraPosition - previousCameraPosition, view_direction), wave_motion);
     vec3 jacobian[2];
     for (int axis_index = 0; axis_index < 2; axis_index++) {
         vec3 axis_step = axis_index == 0 ? vec3(1, 0, 0) : vec3(0, 0, 1);
         vec3 view_change = orthogonal(axis_step, view_direction);
-        vec3 normal_change = -view_distance * inverse_length * orthogonal(wave[axis_index] * vec3(1, 0, 1), wave_normal);
-        jacobian[axis_index] = (1.0 - distance_ratio) * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative, view_change, normal_change) + distance_ratio * orthogonal(axis_step, outgoing_direction);
+        vec3 normal_change =
+            -view_distance * inverse_length * orthogonal(wave[axis_index] * vec3(1, 0, 1), wave_normal);
+        jacobian[axis_index] = (1.0 - distance_ratio)
+                                   * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative,
+                                               view_change, normal_change)
+                               + distance_ratio * orthogonal(axis_step, outgoing_direction);
     }
     // Solve the two normal equations for horizontal motion. The diagonal
     // damping limits the correction when the wave folds toward the viewer.
@@ -70,10 +91,9 @@ vec2 opticalOffset(vec3 eye_offset, float code, out float confidence) {
     float gram_zz = dot(jacobian[1], jacobian[1]) + damping;
     float determinant_floor = max(0.0001, gram_xx * gram_zz - gram_xz * gram_xz);
     vec2 projected_error = vec2(dot(jacobian[0], angular_error), dot(jacobian[1], angular_error));
-    vec2 displacement = vec2(
-        projected_error.y * gram_xz - projected_error.x * gram_zz,
-        projected_error.x * gram_xz - projected_error.y * gram_xx
-    ) / determinant_floor;
+    vec2 displacement = vec2(projected_error.y * gram_xz - projected_error.x * gram_zz,
+                             projected_error.x * gram_xz - projected_error.y * gram_xx)
+                        / determinant_floor;
     float displacement_length = length(displacement);
     vec3 residual = angular_error + jacobian[0] * displacement.x + jacobian[1] * displacement.y;
     float error = length(residual) * renderSize().y / view_distance;

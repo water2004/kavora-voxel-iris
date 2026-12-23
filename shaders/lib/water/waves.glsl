@@ -2,7 +2,8 @@
 #include "/lib/water/ripple.glsl"
 // Project the pixel onto the horizontal wave field. Filter more strongly
 // along the long direction, retaining cross-wave detail at grazing angles.
-vec4 filteredBand(sampler2D field, vec2 coord, vec2 axis, vec2 footprint, float period, float peak, out float retained) {
+vec4 filteredBand(sampler2D field, vec2 coord, vec2 axis, vec2 footprint, float period, float peak,
+                  out float retained) {
     vec2 uv = coord / period;
     vec4 center = textureLod(field, fract(uv), 0.0);
     float filterWidth = footprint.x / peak;
@@ -28,7 +29,9 @@ vec3 waveNormal(vec3 pos, vec3 ray, float dist, float open, vec3 geometry, out f
     vec2 slope = wave.zw;
     if (geometry.y > 0.92) slope += rainPatch(eyePoint() + pos, footprint.x, false)[2].xz * open;
     vec3 wave_normal = normalize(geometry - vec3(slope.x, 0.0, slope.y));
-    sigma = 0.004 + wind * 0.031 * sqrt(max(0.0, KV_SWELL * KV_SWELL * (1.0 - longBand * longBand)
-            +KV_CHOP * KV_CHOP * (1.0 - shortBand * shortBand)));
+    sigma = 0.004
+            + wind * 0.031
+                  * sqrt(max(0.0, KV_SWELL * KV_SWELL * (1.0 - longBand * longBand)
+                                      + KV_CHOP * KV_CHOP * (1.0 - shortBand * shortBand)));
     return wave_normal;
 }

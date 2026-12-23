@@ -39,16 +39,18 @@ void main() {
         vec3 block_center_grid_pos = pos_relative_to_camera + at_midBlock.xyz / 64.0 + cameraPositionFract;
         glowing_area_ratio_of_texture = requestMask(mc_midTexCoord, texture_uv);
         vec3 light_color_from_texture = useSpriteColour(material_id)
-            ? lampPaint(gtexture, mc_midTexCoord, texture_uv, vertex_color.rgb)
-            : vec3(0.0);
-        recordLamp(cameraPositionInt + ivec3(floor(block_center_grid_pos)), material_id, uint(round(light_level)), light_color_from_texture);
+                                            ? lampPaint(gtexture, mc_midTexCoord, texture_uv, vertex_color.rgb)
+                                            : vec3(0.0);
+        recordLamp(cameraPositionInt + ivec3(floor(block_center_grid_pos)), material_id, uint(round(light_level)),
+                   light_color_from_texture);
     }
 
     block_texture_center_uv = mc_midTexCoord;
     block_texture_half_size_uv = abs(texture_uv - block_texture_center_uv);
 
     if (isFoliage(material_id)) {
-        pos_relative_to_camera.xz += windOffset(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
+        pos_relative_to_camera.xz +=
+            windOffset(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
         vec4 camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
         gl_Position = sceneClip(projectionMatrix * camera_space_pos);
     }

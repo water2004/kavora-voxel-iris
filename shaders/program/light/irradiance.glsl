@@ -4,26 +4,26 @@
 bool refreshProbe(ivec3 cell) {
     ivec3 old = cell - ivec3(floor(eyePoint() - viewDeltaCells())) + gridSize / 2;
     int mask = KV_GI_INTERVAL - 1;
-    int phase = (cell.y + ((cell.z + cellOrigin().z)>>4))&mask;
-    return frameCounter <= 1 || !inGrid(old) || windowMoved() || phase == (frameCounter&mask)
-        || changes[brickIndex(cell)] != 0u;
+    int phase = (cell.y + ((cell.z + cellOrigin().z) >> 4)) & mask;
+    return frameCounter <= 1 || !inGrid(old) || windowMoved() || phase == (frameCounter & mask)
+           || changes[brickIndex(cell)] != 0u;
 }
+
 float probeSky(ivec3 cell) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
     uvec2 self = worldLoad(cell);
     if (self.x != 0u) return skyAccess(self);
     float best = -1.0;
-    const ivec3 dirs[6] = ivec3[6](
-        ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 1, 0),
-        ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1)
-    );
+    const ivec3 dirs[6] =
+        ivec3[6](ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 1, 0), ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1));
     for (int direction_index = 0; direction_index < 6; direction_index++) {
         uvec2 neighbor_voxel = worldLoad(cell + dirs[direction_index]);
         if (neighbor_voxel.x != 0u) best = max(best, skyAccess(neighbor_voxel));
     }
     return best >= 0.0 ? best : float(eyeBrightnessSmooth.y) / 240.0;
 }
+
 // A continuous sky boundary plus diffuse transport from the first visible
 // face. This is radiance sampled over solid angle, with no inverse-square
 // attenuation on a ray. Sun and direct lamps remain separate terms.
@@ -42,11 +42,20 @@ vec3 gatherRay(ivec3 cell, vec3 ray_direction, vec3 sky, vec3 direct, vec3 light
         next += vec3(axis) * stride;
         uvec2 voxel = worldLoad(ray_cell);
         uint kind = worldKind(voxel);
-        if (kind == KV_UNKNOWN) { ray_cell -= stepDir; break; }
+        if (kind == KV_UNKNOWN) {
+            ray_cell -= stepDir;
+            break;
+        }
         if (kind == KV_AIR || kind == KV_THIN) continue;
         if (cellId(voxel.x) == MAT_LAVA) return throughput * molten(worldAlbedo(voxel));
-        if (kind == KV_GLASS) { throughput *= glassTransmission(voxel); continue; }
-        if (kind == KV_WATER) { wet += min(next.x, min(next.y, next.z)) - end; continue; }
+        if (kind == KV_GLASS) {
+            throughput *= glassTransmission(voxel);
+            continue;
+        }
+        if (kind == KV_WATER) {
+            wet += min(next.x, min(next.y, next.z)) - end;
+            continue;
+        }
         vec3 face_normal = -vec3(stepDir);
         if (kind == KV_PARTIAL) {
             float exitT = min(next.x, min(next.y, next.z));
@@ -64,27 +73,29 @@ vec3 gatherRay(ivec3 cell, vec3 ray_direction, vec3 sky, vec3 direct, vec3 light
         ivec3 old = adjacent - ivec3(floor(eyePoint() - viewDeltaCells())) + gridSize / 2;
         if (KV_GI_FEEDBACK > 0.0 && frameCounter > 1 && inGrid(old)) {
             vec3 previous = energy(filteredLobe(3 * gridIndex(old) + face)[side]);
-            ambient = mix(ambient, previous, KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - (eyePoint() - viewDeltaCells())));
+            ambient = mix(ambient, previous,
+                          KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - (eyePoint() - viewDeltaCells())));
         }
         vec3 flux = ambient + KV_LAMPS * lampIrradiance(adjacent, face_normal);
         bool submerged = worldKind(outside) == KV_WATER;
         float cosine = max(0.0, dot(face_normal, submerged ? refractedSun(lightDir) : lightDir));
         if (cosine > 0.0 && (open > 0.0 || submerged)) {
             ivec3 probe_cell = adjacent - gridBase();
-            vec3 trans = inGrid(probe_cell) ? unpackUnorm4x8(directProbe(gridIndex(probe_cell)).x).rgb :
-                vec3(smoothstep(0.68, 1.0, open));
+            vec3 trans = inGrid(probe_cell) ? unpackUnorm4x8(directProbe(gridIndex(probe_cell)).x).rgb
+                                            : vec3(smoothstep(0.68, 1.0, open));
             flux += direct * cosine * trans;
         }
         vec3 albedo = worldAlbedo(voxel);
-        vec3 outgoing = min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * worldTint(voxel) * worldEmission(voxel) * 0.06;
+        vec3 outgoing =
+            min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * worldTint(voxel) * worldEmission(voxel) * 0.06;
         if (kind == 4u) outgoing += vec3(0.15, 0.28, 0.1) * sky * open;
         if (wet > 0.0) throughput *= exp(-waterAttenuation(viewerClimate()) * wet);
         return throughput * min(vec3(3.0), outgoing);
     }
     uvec2 tail = worldLoad(ray_cell);
     float open = tail.x != 0u ? skyAccess(tail) : cellSky;
-    // Opposite rays use opposite signs of the same cached sky gradient.
-    #ifdef KV_END
+// Opposite rays use opposite signs of the same cached sky gradient.
+#ifdef KV_END
     vec3 horizon = sky + (sampleDir < 0 ? -1.0 : 1.0) * airLight(abs(sampleDir)) * KV_SKY;
 #else
     vec3 horizon = ray_direction.y > 0.0 ? sky : sky * 0.23 + direct * min(0.16, lightDir.y * 0.16);
@@ -114,7 +125,7 @@ void main() {
     // Complementary latitudes and azimuths at adjacent probes. Anchor to the
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
     ivec3 world = cell + cellOrigin().xyz;
-    int layer = (world.x + 3 * world.y + 5 * world.z)&7;
+    int layer = (world.x + 3 * world.y + 5 * world.z) & 7;
     float cellSky = probeSky(cell);
     for (int direction_index = 0; direction_index < probePairs(); direction_index++) {
         vec3 probe_direction = probeDirection(layer, direction_index);
@@ -131,5 +142,7 @@ void main() {
         plus[direction_index] /= weight[direction_index];
         minus[direction_index] /= weight[direction_index];
     }
-    for (int direction_index = 0; direction_index < 3; direction_index++) probeData[base + direction_index] = uvec2(packEnergy(plus[direction_index]), packEnergy(minus[direction_index]));
+    for (int direction_index = 0; direction_index < 3; direction_index++)
+        probeData[base + direction_index] =
+            uvec2(packEnergy(plus[direction_index]), packEnergy(minus[direction_index]));
 }

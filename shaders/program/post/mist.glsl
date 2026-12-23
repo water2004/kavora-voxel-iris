@@ -14,9 +14,11 @@ vec3 cameraMedium(vec3 hdr_color, vec3 ray_dir, float ray_distance, bool hit_sur
     }
 #ifdef KV_OVERWORLD
     // Suppress outdoor aerial perspective and solar Mie halo inside enclosed caves.
-    float outdoor_openness = smoothstep(0.02, 0.5, 0.5 * (float(eyeBrightnessSmooth.y) / 240.0 + surface_sky_light));
+    float outdoor_openness =
+        smoothstep(0.02, 0.5, 0.5 * (float(eyeBrightnessSmooth.y) / 240.0 + surface_sky_light));
     if (hit_surface && outdoor_openness > 0.0) {
-        vec3 distant_haze = beyondFroxels(airPerspective(hdr_color, ray_dir, ray_distance), ray_dir, ray_distance, cameraPosition.y, false);
+        vec3 distant_haze = beyondFroxels(airPerspective(hdr_color, ray_dir, ray_distance), ray_dir, ray_distance,
+                                          cameraPosition.y, false);
         hdr_color = mix(hdr_color, distant_haze, outdoor_openness);
     }
 #endif

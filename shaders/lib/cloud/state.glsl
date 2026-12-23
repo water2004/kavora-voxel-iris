@@ -33,9 +33,18 @@ const vec2 CLOUD_WIND = vec2(9.3969262, 3.4202014);
 const uint cloudSeed = uint(KV_CLOUD_SEED);
 const int cloudQuality = KV_CLOUD_QUALITY;
 vec2 cloudAdvection(float altitude) {
-    return KV_WIND*mix(CLOUD_WIND, vec2(26.0, 17.0), smoothstep(3300.0, 5100.0, altitude));
+    return KV_WIND * mix(CLOUD_WIND, vec2(26.0, 17.0), smoothstep(3300.0, 5100.0, altitude));
 }
-float cloudCover() {return KV_COVER*mix(1.0, KV_RAIN_COVER, rainStrength); }
-float cloudDensity() {return KV_DENSITY*mix(1.0, KV_RAIN_DENSITY, rainStrength); }
-float viewMagnification() {return max(1.0, 0.70020754/max(0.01, length(gbufferProjectionInverse[1].xyz))); }
+
+float cloudCover() {
+    return KV_COVER * mix(1.0, KV_RAIN_COVER, rainStrength);
+}
+
+float cloudDensity() {
+    return KV_DENSITY * mix(1.0, KV_RAIN_DENSITY, rainStrength);
+}
+
+float viewMagnification() {
+    return max(1.0, 0.70020754 / max(0.01, length(gbufferProjectionInverse[1].xyz)));
+}
 #endif

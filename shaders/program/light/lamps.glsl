@@ -2,17 +2,17 @@
 // A group owns one world-aligned 8³ receiver tile. A 14 m lamp can
 // overlap four 4³ bricks beyond either side of the tile. Compact those
 // bricks, not individual lamps: even an entirely emissive tile fits.
-const int halo = int(ceil(LAMP_RADIUS/4.0));
-const int span = 2+2*halo;
-const int candidates = span*span*span;
-const int perLane = (candidates+63)/64;
+const int halo = int(ceil(LAMP_RADIUS / 4.0));
+const int span = 2 + 2 * halo;
+const int candidates = span * span * span;
+const int perLane = (candidates + 63) / 64;
 shared uint offsets[64];
 shared uint occupied[candidates];
 shared uint count;
 shared uint dirty;
 
 ivec3 sourceBrick(ivec3 base, int brick_index) {
-    return base + 4 * (ivec3(brick_index%span, brick_index / (span * span), (brick_index / span)%span) - halo);
+    return base + 4 * (ivec3(brick_index % span, brick_index / (span * span), (brick_index / span) % span) - halo);
 }
 
 void collect(ivec3 base, uint lane) {
@@ -23,7 +23,7 @@ void collect(ivec3 base, uint lane) {
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (!worldContains(brick_position)) continue;
         uvec2 mask = worldPointMask(brick_position);
-        if ((mask.x|mask.y) != 0u) bits |= 1u<<lane_offset;
+        if ((mask.x | mask.y) != 0u) bits |= 1u << lane_offset;
     }
     offsets[lane] = bitCount(bits);
     barrier();
@@ -58,11 +58,11 @@ void detailList(ivec3 base, int tile) {
         ivec3 brick_offset = (brick - base + 4) / 4;
         if (all(lessThan(uvec3(brick_offset), uvec3(4)))) {
             int bit = brick_offset.x + 4 * brick_offset.z + 16 * brick_offset.y;
-            nearby[bit>>5] |= 1u<<(bit&31);
+            nearby[bit >> 5] |= 1u << (bit & 31);
         }
         if (light_count > DETAIL_LIMIT) continue;
         uvec2 mask = worldPointMask(brick);
-        while ((mask.x|mask.y) != 0u && light_count <= DETAIL_LIMIT) {
+        while ((mask.x | mask.y) != 0u && light_count <= DETAIL_LIMIT) {
             ivec3 cell = worldTakePoint(mask, brick);
             uvec2 voxel = worldLoad(cell);
             vec3 distance_to_tile = max(abs(lampCenter(cell - base, worldKind(voxel)) - 4.0) - 4.0, vec3(0.0));
@@ -92,12 +92,13 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
         vec3 near = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
         if (dot(near, near) >= LAMP_RADIUS * LAMP_RADIUS) continue;
         uvec2 mask = worldPointMask(brick);
-        while ((mask.x|mask.y) != 0u) {
+        while ((mask.x | mask.y) != 0u) {
             ivec3 target = worldTakePoint(mask, brick);
             uvec2 emitter_voxel = worldLoad(target);
             vec3 delta = lampCenter(target, worldKind(emitter_voxel)) - receiver_position;
             float distance_squared = dot(delta, delta);
-            float strength = lampIntensity(worldEmission(emitter_voxel), distance_squared, worldKind(emitter_voxel) == KV_SOLID);
+            float strength =
+                lampIntensity(worldEmission(emitter_voxel), distance_squared, worldKind(emitter_voxel) == KV_SOLID);
             if (strength <= 0.0) continue;
             vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
             vec3 incoming = worldTint(emitter_voxel) * (0.25 * strength);

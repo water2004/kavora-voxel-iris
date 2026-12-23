@@ -6,7 +6,9 @@
 uniform sampler3D opticalTex;
 
 vec2 opticalDepth(int level, vec2 horizontal_position, float height_cell) {
-    vec3 grid_uv = vec3(cloudGridXZ(level, horizontal_position), clamp(height_cell, 1.0, 127.0) + float(level * 128)) / vec3(256.0, 256.0, 512.0);
+    vec3 grid_uv =
+        vec3(cloudGridXZ(level, horizontal_position), clamp(height_cell, 1.0, 127.0) + float(level * 128))
+        / vec3(256.0, 256.0, 512.0);
     vec2 depth = periodic3D(opticalTex, grid_uv).rg;
     return vec2(48.0, 192.0) * depth * depth;
 }
@@ -56,7 +58,8 @@ vec2 detailDensity(vec4 cloud_material, vec3 sample_position, float sample_dista
 vec2 columnAt(vec3 sample_position, int level, float horizontal_distance, float height_cell) {
     vec2 depth = opticalDepth(level, sample_position.xz, height_cell);
     float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], horizontal_distance);
-    if (level < 3 && blend > 0.0) depth = mix(depth, opticalDepth(level + 1, sample_position.xz, height_cell), blend);
+    if (level < 3 && blend > 0.0)
+        depth = mix(depth, opticalDepth(level + 1, sample_position.xz, height_cell), blend);
     return depth;
 }
 
@@ -82,14 +85,15 @@ Incident incident(vec3 ray_direction) {
     // the calibrated secondary scattering gain.
     float secondary = 1.76 + 0.46 * (wide - 0.55555556) * 0.75789474;
     vec3 bounce = ALBEDO * (0.80 * airDiffuse() + directLight() * max(0.0, keyDir().y));
-    return Incident(airLight(7), airLight(8),
-                    upper, 0.4 * bounce, phase, exp2(-4.8 * (1.0 - light_cosine)), saturate(light_cosine / 0.9), secondary);
+    return Incident(airLight(7), airLight(8), upper, 0.4 * bounce, phase, exp2(-4.8 * (1.0 - light_cosine)),
+                    saturate(light_cosine / 0.9), secondary);
 }
 
 vec2 sunDensity(vec3 sample_position, float sample_distance) {
     if (sample_position.y <= CLOUD_BASE || sample_position.y >= CLOUD_BASE + CLOUD_EXTENT) return vec2(0.0);
     float horizontal_distance = length(sample_position.xz);
-    vec4 mass = materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y), horizontal_distance);
+    vec4 mass = materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y),
+                           horizontal_distance);
     return vec2(detailDensity(mass, sample_position, max(sample_distance, 150.0)).y, mass.g);
 }
 
@@ -165,7 +169,8 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
         float top_crossing = (CLOUD_BASE + CLOUD_EXTENT - camera_height) / ray_direction.y;
         ray_distance = max(0.0, min(base_crossing, top_crossing));
         exit_distance = min(max_distance, max(base_crossing, top_crossing));
-    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT) return vec4(0.0);
+    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT)
+        return vec4(0.0);
     if (ray_distance >= exit_distance) return vec4(0.0);
     float horizontal_speed = length(ray_direction.xz);
     float inverse_horizontal_speed = 1.0 / max(0.000001, horizontal_speed);
@@ -180,7 +185,7 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
     // sequence whether the background is open sky or a mountain.
     float fall = min(CLOUD_RANGE * max(0.0, -ray_direction.y), max(0.0, camera_height - CLOUD_BASE));
     step_scale = min(step_scale, (24.0 - minimum_step * abs(ray_direction.y)) / max(1.0, fall));
-    float transmittance_cutoff = light.forward > 0.87?0.00045:0.004;
+    float transmittance_cutoff = light.forward > 0.87 ? 0.00045 : 0.004;
     float slope = reflection ? 0.017 : step_scale;
     // At smaller slopes the sqrt law can dominate. There we can still
     // avoid sampling empty space, but retain the exact reference steps.
@@ -198,12 +203,16 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
         // Increase the interval when a step falls below the projected
         // sample footprint. Limit the last one at a foreground occluder.
         float width = max(1.0, 0.08 * sqrt(ray_distance));
-        if (reflection) width = 4.0 + ray_distance * 0.017;
-        else width = max(width, minimum_step + step_scale * ray_distance);
+        if (reflection)
+            width = 4.0 + ray_distance * 0.017;
+        else
+            width = max(width, minimum_step + step_scale * ray_distance);
         float step_length = min(exit_distance - ray_distance, width);
         float phase = mix(jitter.x, jitter.y, smoothstep(200.0, 250.0, ray_distance));
         float sample_distance = ray_distance + step_length * phase;
-        vec3 sample_position = vec3(ray_direction.x * sample_distance, camera_height + ray_direction.y * sample_distance, ray_direction.z * sample_distance);
+        vec3 sample_position =
+            vec3(ray_direction.x * sample_distance, camera_height + ray_direction.y * sample_distance,
+                 ray_direction.z * sample_distance);
         float radius = sample_distance * horizontal_speed;
         int cascade = cloudLevel(radius);
         float height_cell = heightCell(sample_position.y);
@@ -215,8 +224,10 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
             // join to cover float roundoff at kilometre distances.
             float join = CLOUD_JOIN[cascade] - 0.004;
             if (radius >= join)
-                empty_distance = min(empty_distance, emptyStep(cascade + 1, sample_position.xz, height_cell, inverse_speed, axis_sign));
-            else empty_distance = min(empty_distance, (join - radius) * inverse_horizontal_speed);
+                empty_distance = min(empty_distance, emptyStep(cascade + 1, sample_position.xz, height_cell,
+                                                               inverse_speed, axis_sign));
+            else
+                empty_distance = min(empty_distance, (join - radius) * inverse_horizontal_speed);
             empty_distance = min(empty_distance, (CLOUD_END[cascade] - radius) * inverse_horizontal_speed);
         }
         if (empty_distance > 0.0) {
@@ -234,7 +245,8 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
                 float skipped_steps = ceil(log2(1.0 + safe_distance * ratio / width) * inverse_growth);
                 float skip_distance = (exp2(skipped_steps * growth) - 1.0) * (width / slope);
                 ray_distance += max(step_length, skip_distance);
-            } else ray_distance += step_length;
+            } else
+                ray_distance += step_length;
             continue;
         }
         ray_distance += step_length;
@@ -244,7 +256,8 @@ vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool ref
         float visible_density = density.x;
         if (visible_density < 0.0005) continue;
         float absorbed = transmittance * (1.0 - exp(-cloud_extinction() * step_length * visible_density));
-        vec3 source = sourceFunction(light, sample_position, cascade, radius, height_cell, density.y, mass.g, mass.a, sample_distance, reflection);
+        vec3 source = sourceFunction(light, sample_position, cascade, radius, height_cell, density.y, mass.g,
+                                     mass.a, sample_distance, reflection);
         energy += absorbed * source;
         distance_moment += absorbed * sample_distance;
         transmittance -= absorbed;
@@ -270,30 +283,34 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     vec4 near_layer = traceInterior(ray_direction, near_limit, jitter, reflection, mean_distance);
     if (near_layer.a > 0.992) return near_layer;
     float ray_distance = CLOUD_JOIN.w * inverse_horizontal_speed;
-    float exit_distance = min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
+    float exit_distance =
+        min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
     if (ray_direction.y != 0.0) {
         float base_crossing = (CLOUD_BASE - camera_height) / ray_direction.y;
         float top_crossing = (CLOUD_BASE + CLOUD_EXTENT - camera_height) / ray_direction.y;
         ray_distance = max(ray_distance, min(base_crossing, top_crossing));
         exit_distance = min(exit_distance, max(base_crossing, top_crossing));
-    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT) return near_layer;
+    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT)
+        return near_layer;
     if (exit_distance <= ray_distance) return near_layer;
     Incident light = incident(ray_direction);
     vec3 beam = mix(light.beamLow, light.beamHigh, 0.34);
     vec2 shift = cloudResidual[3].xy;
-    vec2 origin = vec2((cloudWindow[3].xy>>1)&511);
+    vec2 origin = vec2((cloudWindow[3].xy >> 1) & 511);
     float pitch = cloudResidual[3].w * 0.5;
     float transmittance = 1.0, distance_moment = 0.0, irradiance = 0.0;
     float phase = jitter.y;
     for (int step_index = 0; step_index < 180 && ray_distance < exit_distance; step_index++) {
-        float step_length = min(exit_distance - ray_distance, min(335.0 + 0.012 * ray_distance, 148.0 / max(0.001, abs(ray_direction.y))));
+        float step_length = min(exit_distance - ray_distance,
+                                min(335.0 + 0.012 * ray_distance, 148.0 / max(0.001, abs(ray_direction.y))));
         float sample_distance = ray_distance + step_length * phase;
         float sample_height = camera_height + sample_distance * ray_direction.y;
         float height_cell = heightCell(sample_height);
         vec2 grid = origin + (shift + ray_direction.xz * sample_distance) * pitch;
         vec3 outer_uv = vec3(grid, clamp(height_cell * 0.125, 0.5, 15.5)) / vec3(512.0, 512.0, 16.0);
         vec2 outer_sample = periodic3D(outerTex, outer_uv).rg;
-        float outer_opacity = smoothstep(CLOUD_JOIN.w, CLOUD_END.w, sample_distance * horizontal_speed) * outer_sample.r;
+        float outer_opacity =
+            smoothstep(CLOUD_JOIN.w, CLOUD_END.w, sample_distance * horizontal_speed) * outer_sample.r;
         float height = 8.0 * (12.0 + 0.1875 * height_cell);
         float absorb = transmittance * (1.0 - pow(1.0 - min(0.9999, outer_opacity), step_length / height));
         distance_moment += absorb * sample_distance;
@@ -306,8 +323,8 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     if (opacity < 0.0001) return near_layer;
     float sun = irradiance / opacity;
     float range = distance_moment / opacity;
-    vec3 color = light.sky * (0.46 + 0.54 * sun) + light.ground * 0.6+
-               beam * (0.033 + (0.095 + 0.81 * light.single) * sun);
+    vec3 color =
+        light.sky * (0.46 + 0.54 * sun) + light.ground * 0.6 + beam * (0.033 + (0.095 + 0.81 * light.single) * sun);
     float amount = (1.0 - near_layer.a) * opacity * (1.0 - smoothstep(68000.0, 108000.0, range * horizontal_speed));
     float alpha = near_layer.a + amount;
     mean_distance = min(CLOUD_SKY, (near_layer.a * mean_distance + amount * range) / max(0.00001, alpha));
@@ -321,8 +338,9 @@ vec4 traceDecks(vec3 ray_direction, float max_distance, vec2 jitter, bool reflec
     vec4 ice_clouds = iceVeil(ray_direction, max_distance, ice_distance);
     if (ice_clouds.a <= 0.0) return liquid_clouds;
     bool behind = mean_distance > 0.0 && ice_distance > mean_distance;
-    vec4 combined = behind ? liquid_clouds + (1.0 - liquid_clouds.a) * ice_clouds : ice_clouds + (1.0 - ice_clouds.a) * liquid_clouds;
-    float ice_weight = ice_clouds.a * (behind?1.0 - liquid_clouds.a:1.0);
+    vec4 combined = behind ? liquid_clouds + (1.0 - liquid_clouds.a) * ice_clouds
+                           : ice_clouds + (1.0 - ice_clouds.a) * liquid_clouds;
+    float ice_weight = ice_clouds.a * (behind ? 1.0 - liquid_clouds.a : 1.0);
     mean_distance = min(CLOUD_SKY, mix(mean_distance, ice_distance, ice_weight / max(0.0001, combined.a)));
     return combined;
 }
@@ -332,6 +350,7 @@ vec4 traceDecks(vec3 ray_direction, float max_distance, vec2 jitter, bool reflec
 vec4 traceClouds(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
     vec4 layer = traceDecks(ray_direction, max_distance, jitter, reflection, mean_distance);
     if (layer.a < 0.0001) return layer;
-    layer.rgb = layer.a * beyondFroxels(layer.rgb / layer.a, ray_direction, mean_distance, cameraPosition.y, reflection);
+    layer.rgb =
+        layer.a * beyondFroxels(layer.rgb / layer.a, ray_direction, mean_distance, cameraPosition.y, reflection);
     return layer;
 }

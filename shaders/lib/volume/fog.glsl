@@ -6,14 +6,25 @@ layout(rgba16f) uniform image2D colorimg7;
 uniform sampler2D colortex7;
 #endif
 const int fogSteps = 48;
-ivec2 fogCells() { return max(ivec2(1), ivec2(renderSize()) / KV_FOG_PIXEL); }
-ivec2 fogTile(int slice_index) { return ivec2(slice_index&7, slice_index>>3); }
+ivec2 fogCells() {
+    return max(ivec2(1), ivec2(renderSize()) / KV_FOG_PIXEL);
+}
+
+ivec2 fogTile(int slice_index) {
+    return ivec2(slice_index & 7, slice_index >> 3);
+}
 
 float fogOctaves() {
     return is_end && isEyeInWater != 1 ? 7.0 : 5.0;
 }
-float fogRange(float bin) { return 4.0 * (exp2((fogOctaves() / float(fogSteps)) * bin) - 1.0); }
-float fogLayer(float range) { return (float(fogSteps) / fogOctaves()) * log2(1.0 + range * 0.25); }
+
+float fogRange(float bin) {
+    return 4.0 * (exp2((fogOctaves() / float(fogSteps)) * bin) - 1.0);
+}
+
+float fogLayer(float range) {
+    return (float(fogSteps) / fogOctaves()) * log2(1.0 + range * 0.25);
+}
 
 #ifndef KV_FOG_COMPUTE
 vec4 fogSlice(vec2 xy, int slice_index) {

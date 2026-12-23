@@ -12,8 +12,8 @@ flat in float glowing_area_ratio_of_texture;
 
 vec3 compute_flat_face_normal() {
     vec3 face_direction = length(face_normal) > 0.1
-        ? normalize(face_normal)
-        : safeUnit(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
+                              ? normalize(face_normal)
+                              : safeUnit(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
     if (dot(face_direction, pos_relative_to_camera) > 0.0) face_direction = -face_direction;
     return face_direction;
 }

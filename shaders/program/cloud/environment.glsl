@@ -6,7 +6,7 @@ layout(rgba16f) uniform writeonly image2D environmentImage;
 // rows like the environment pass in the standalone renderer.
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (cloudRelight == 0 && (output_pixel.y&3) != (frameCounter&3)) return;
+    if (cloudRelight == 0 && (output_pixel.y & 3) != (frameCounter & 3)) return;
     vec3 view_direction = environmentRay(output_pixel, imageSize(environmentImage));
     float distance;
     vec4 layer = traceClouds(view_direction, CLOUD_SKY, vec2(0.5), true, distance);

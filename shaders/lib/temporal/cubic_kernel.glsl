@@ -30,12 +30,8 @@ CubicKernel cubic_kernel(vec2 previous_uv, vec2 texture_size) {
     // The centre uses four texels. Each outer row or column needs
     // one bilinear read aligned with the centre along the other axis.
     vec2 outer_weight = weight_minus_one + weight_plus_two;
-    return CubicKernel(
-        (first_inner_center + inner_fraction) / texture_size,
-        (first_inner_center - 1.0) / texture_size,
-        (first_inner_center + 2.0) / texture_size,
-        inner_weight, weight_minus_one, weight_plus_two,
-        inner_fraction, (first_inner_center + 0.5) / texture_size,
-        1.0 - outer_weight.x * outer_weight.y
-    );
+    return CubicKernel((first_inner_center + inner_fraction) / texture_size,
+                       (first_inner_center - 1.0) / texture_size, (first_inner_center + 2.0) / texture_size,
+                       inner_weight, weight_minus_one, weight_plus_two, inner_fraction,
+                       (first_inner_center + 0.5) / texture_size, 1.0 - outer_weight.x * outer_weight.y);
 }

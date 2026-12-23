@@ -15,7 +15,8 @@ vec4 upsample_ssgi(vec2 screen_uv, float dist_to_camera, vec3 flat_face_normal, 
     float total_weight = 0.0;
     for (int offset_y = 0; offset_y <= 1; offset_y++) {
         for (int offset_x = 0; offset_x <= 1; offset_x++) {
-            vec2 sample_uv = clamp(base_uv + vec2(float(offset_x), float(offset_y)) * uv_step, uv_step * 0.5, 1.0 - uv_step * 0.5);
+            vec2 sample_uv = clamp(base_uv + vec2(float(offset_x), float(offset_y)) * uv_step, uv_step * 0.5,
+                                   1.0 - uv_step * 0.5);
             float depth_val = textureLod(depthtex1, sceneUV(sample_uv), 0.0).r;
             if (depth_val >= 1.0) continue;
             float ndc_z = depth_val * 2.0 - 1.0;

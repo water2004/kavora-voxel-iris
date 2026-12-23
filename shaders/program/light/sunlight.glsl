@@ -28,7 +28,7 @@ void main() {
         vec3 local = energy(entry.y);
         entry = packDirect(trans, local + mobile, first + lampMoment(entry) * luminance(local));
     } else {
-        entry.x = (entry.x&0xff000000u)|packUnorm4x8(vec4(trans, 0.0));
+        entry.x = (entry.x & 0xff000000u) | packUnorm4x8(vec4(trans, 0.0));
     }
     probeData[directBase + gridIndex(probe_cell)] = entry;
 }

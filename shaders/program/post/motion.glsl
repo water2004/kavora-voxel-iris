@@ -25,9 +25,8 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
 
     vec3 ray_dir = worldRay(screen_uv);
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
-    float parallax_depth = !is_sky && !is_actor && !is_liquid && surface_tag != GLASS_TAG
-        ? unpackPomDist(face_meta)
-        : 0.0;
+    float parallax_depth =
+        !is_sky && !is_actor && !is_liquid && surface_tag != GLASS_TAG ? unpackPomDist(face_meta) : 0.0;
     if (parallax_depth > 0.0) current_pos += ray_dir * parallax_depth;
 
     // Position relative to the previous frame's camera.
@@ -50,7 +49,8 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
         prev_pos.xz += opticalOffset(current_pos, surface_tag - WATER_TAG, optical_trust);
     }
 
-    vec4 prev_clip = gbufferPreviousProjection * gbufferPreviousModelView * vec4(prev_pos, is_directional ? 0.0 : 1.0);
+    vec4 prev_clip =
+        gbufferPreviousProjection * gbufferPreviousModelView * vec4(prev_pos, is_directional ? 0.0 : 1.0);
     vec2 history_uv = prev_clip.xy / max(0.0001, prev_clip.w) * 0.5 + 0.5;
 
     // First-person hand stays glued to the camera rather than moving with the world.
@@ -59,8 +59,6 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
         history_uv = screen_uv;
         prev_pos = current_pos;
     }
-    return Reprojection(
-        current_pos, prev_pos, history_uv, (history_uv - screen_uv) * renderSize(),
-        optical_trust, parallax_depth, prev_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid
-    );
+    return Reprojection(current_pos, prev_pos, history_uv, (history_uv - screen_uv) * renderSize(), optical_trust,
+                        parallax_depth, prev_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid);
 }

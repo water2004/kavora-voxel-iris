@@ -2,7 +2,9 @@
 #include "/lib/cloud/cloud_forecast.glsl"
 #include "/lib/core/storage.glsl"
 #include "/lib/core/bindings.glsl"
-layout(std430, binding = KV_BIND_CONVECTION) readonly buffer RemoteConvection { uint remoteData[]; };
+layout(std430, binding = KV_BIND_CONVECTION) readonly buffer RemoteConvection {
+    uint remoteData[];
+};
 layout(rg8) uniform writeonly image3D outerOut;
 
 // Compress a coarse column to the probability of a visible interface and
@@ -11,13 +13,13 @@ layout(rg8) uniform writeonly image3D outerOut;
 void main() {
     ivec2 local = ivec2(gl_GlobalInvocationID.xy);
     ivec2 cell = farCell(local);
-    if (cloudRelight == 0 && !farNew(local) && (cell.y&7) != ((frameCounter * 5)&7)) return;
+    if (cloudRelight == 0 && !farNew(local) && (cell.y & 7) != ((frameCounter * 5) & 7)) return;
     vec4 air = columnClimate(farBlock(cell));
     float front = deckFraction();
     float water = layerWater(front, air.w);
     float tau = 0.0;
     for (int layer_index = 15; layer_index >= 0; layer_index--) {
-        ivec3 dst = ivec3(cell&511, layer_index);
+        ivec3 dst = ivec3(cell & 511, layer_index);
         vec4 mass = unpackUnorm4x8(remoteData[flatten(dst, ivec2(512))]);
         float height_cell = 8.0 * (float(layer_index) + 0.5);
         vec4 field = mass * convectiveGrowth(height_cell, air.xy, mass);

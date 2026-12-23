@@ -5,8 +5,8 @@ ivec2 reliefCell(ivec2 cell, ivec2 size) {
     return cell - ivec2(floor(vec2(cell) / vec2(size))) * size;
 }
 
-bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool shadow,
-                 out vec3 hit, out vec2 wall, out ivec2 cell) {
+bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool shadow, out vec3 hit, out vec2 wall,
+                 out ivec2 cell) {
     ivec2 stepDir = ivec2(sign(delta));
     vec2 stride = 1.0 / max(abs(delta), vec2(1e-20));
     vec2 edge = mix(fract(start.xy), 1.0 - fract(start.xy), greaterThanEqual(delta, vec2(0.0))) * stride;
@@ -19,7 +19,10 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
         float leave = min(edge.x, edge.y);
         if (shadow) {
             float cover = start.z - enter - depth;
-            if (cover > 1e-6) { hit = vec3(0.0, 0.0, cover); return true; }
+            if (cover > 1e-6) {
+                hit = vec3(0.0, 0.0, cover);
+                return true;
+            }
         } else if (depth <= leave) {
             if (depth >= enter) wall = vec2(0.0);
             float hit_depth = max(enter, depth);
@@ -45,7 +48,8 @@ vec2 relief(vec2 surface_uv, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out floa
     if (tangent_view.z >= 0.0) return surface_uv;
     vec2 size = vec2(textureSize(normals, 0));
     ivec2 first_texel = max(ivec2(0), ivec2(round((block_texture_center_uv - block_texture_half_size_uv) * size)));
-    ivec2 texel_limit = min(ivec2(size), ivec2(round((block_texture_center_uv + block_texture_half_size_uv) * size)));
+    ivec2 texel_limit =
+        min(ivec2(size), ivec2(round((block_texture_center_uv + block_texture_half_size_uv) * size)));
     ivec2 extent = texel_limit - first_texel;
     if (any(lessThanEqual(extent, ivec2(0)))) return surface_uv;
 
@@ -53,9 +57,9 @@ vec2 relief(vec2 surface_uv, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out floa
     // clearly resolved. Change the sampling grid, never the height scale.
     vec2 texel_gradient_x = dx * size, texel_gradient_y = dy * size;
     float area = abs(texel_gradient_x.x * texel_gradient_y.y - texel_gradient_x.y * texel_gradient_y.x);
-    int aligned = findLSB(first_texel.x|first_texel.y|extent.x|extent.y);
+    int aligned = findLSB(first_texel.x | first_texel.y | extent.x | extent.y);
     int mip = min(int(0.5 * log2(max(1.0, area))), min(aligned, textureQueryLevels(normals) - 1));
-    ivec4 tile = ivec4(first_texel, extent)>>mip;
+    ivec4 tile = ivec4(first_texel, extent) >> mip;
     vec2 mip_position = (surface_uv * size - vec2(first_texel)) * exp2(-float(mip));
     vec2 slope = KV_HEIGHT * tangent_view.xy;
     // The visible face spans one sprite, even at grazing incidence.
@@ -64,7 +68,8 @@ vec2 relief(vec2 surface_uv, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out floa
     vec3 hit;
     vec2 wall;
     ivec2 cell;
-    if (!traceRelief(tile, mip, vec3(mip_position, 0.0), slope * vec2(tile.zw), 1.000001, false, hit, wall, cell)) return surface_uv;
+    if (!traceRelief(tile, mip, vec3(mip_position, 0.0), slope * vec2(tile.zw), 1.000001, false, hit, wall, cell))
+        return surface_uv;
     pomDist = hit.z * KV_HEIGHT * length(tangent_view) / denom;
 
     vec2 coord = vec2(reliefCell(cell, tile.zw)) + 0.5;
@@ -74,7 +79,8 @@ vec2 relief(vec2 surface_uv, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out floa
         vec2 sun = KV_HEIGHT * light.xy / light.z;
         if (KV_PARALLAX_SHADOW > 0.0) {
             float floorVis = clamp(1.0 - 0.68 * KV_PARALLAX_SHADOW, 0.0, 1.0);
-            if (dot(wall, sun) < 0.0) visibility = floorVis;
+            if (dot(wall, sun) < 0.0)
+                visibility = floorVis;
             else {
                 hit.xy += wall * 1e-4;
                 float reach = min(hit.z, 1.0 / max(1e-7, max(abs(sun.x), abs(sun.y))));

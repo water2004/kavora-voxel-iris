@@ -6,7 +6,7 @@ float focusAt(vec3 uv) {
     vec3 cell_fraction = fract(texel_position);
     float sum = 0.0;
     for (int corner_index = 0; corner_index < 8; corner_index++) {
-        ivec3 offset = (ivec3(corner_index)>>ivec3(0, 1, 2))&1;
+        ivec3 offset = (ivec3(corner_index) >> ivec3(0, 1, 2)) & 1;
         vec3 axis_weights = mix(1.0 - cell_fraction, cell_fraction, vec3(offset));
         ivec3 cell = base_cell + offset;
         cell.z = clamp(cell.z, 0, 7);
@@ -14,6 +14,7 @@ float focusAt(vec3 uv) {
     }
     return sum;
 }
+
 float causticGain(vec3 sample_position, vec3 light, vec3 bent, float path) {
     if (path <= 0.0) return 1.0;
     float depth = path * bent.y;

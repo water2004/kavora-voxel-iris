@@ -6,13 +6,19 @@
 #include "/lib/core/bindings.glsl"
 
 // Clamps a float into [0.0, 1.0].
-float saturate(float value) { return clamp(value, 0.0, 1.0); }
+float saturate(float value) {
+    return clamp(value, 0.0, 1.0);
+}
 
 // Rec.709 perceived brightness (luminance) of a linear RGB color.
-float luminance(vec3 linear_rgb) { return dot(linear_rgb, vec3(0.2126, 0.7152, 0.0722)); }
+float luminance(vec3 linear_rgb) {
+    return dot(linear_rgb, vec3(0.2126, 0.7152, 0.0722));
+}
 
 // Largest RGB channel value.
-float peak(vec3 rgb) { return max(rgb.x, max(rgb.y, rgb.z)); }
+float peak(vec3 rgb) {
+    return max(rgb.x, max(rgb.y, rgb.z));
+}
 
 // Fast deterministic 2D -> [0, 1) hash for procedural noise and jitter.
 float hash12(vec2 uv) {
@@ -22,7 +28,9 @@ float hash12(vec2 uv) {
 }
 
 // Normalizes a 3D vector to unit length without producing NaN when the input is near zero.
-vec3 safeUnit(vec3 vec_in) { return vec_in * inversesqrt(max(dot(vec_in, vec_in), 1e-14)); }
+vec3 safeUnit(vec3 vec_in) {
+    return vec_in * inversesqrt(max(dot(vec_in, vec_in), 1e-14));
+}
 
 // Compresses a 3D unit normal into 2 floats in [0.0, 1.0] using octahedral projection,
 // so normals fit cleanly in two G-buffer channels instead of three.

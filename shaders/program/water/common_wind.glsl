@@ -10,4 +10,6 @@ void inverseLine(vec4 first, vec4 second) {
     windResult = inverseFFT();
 }
 
-vec4 transformed(int sample_index) { return stages[windResult + sample_index]; }
+vec4 transformed(int sample_index) {
+    return stages[windResult + sample_index];
+}

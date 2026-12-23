@@ -32,7 +32,9 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
         bool blocked = slab < count;
         for (int row = first_cell.y; row <= last_cell.y; row++) {
             for (int column = first_cell.x; column <= last_cell.x; column++) {
-                ivec3 cell_offset = axis == 0 ? ivec3(slab, column, row) : axis == 1 ? ivec3(column, slab, row) : ivec3(column, row, slab);
+                ivec3 cell_offset = axis == 0   ? ivec3(slab, column, row)
+                                    : axis == 1 ? ivec3(column, slab, row)
+                                                : ivec3(column, row, slab);
                 if (cell_offset == absolute_delta) continue;
                 uvec2 sampleCell = worldLoad(receiver + cell_offset * stepDir);
                 uint kind = worldKind(sampleCell);
@@ -41,7 +43,9 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
                     open = false;
                     if (kind != KV_SOLID) cubes = false;
                 }
-                if (kind != KV_SOLID && column >= fullLo.x && column <= fullHi.x && row >= fullLo.y && row <= fullHi.y) blocked = false;
+                if (kind != KV_SOLID && column >= fullLo.x && column <= fullHi.x && row >= fullLo.y
+                    && row <= fullHi.y)
+                    blocked = false;
             }
         }
         if (blocked) return 2u;
@@ -62,7 +66,7 @@ uint lightMask(ivec3 cell) {
         int face_index = 0;
         for (; face_index < 6; face_index++) {
             ivec3 stepDir = ivec3(0);
-            stepDir[face_index>>1] = (face_index&1) * 2 - 1;
+            stepDir[face_index >> 1] = (face_index & 1) * 2 - 1;
             if (worldKind(worldLoad(cell + stepDir)) != KV_AIR) break;
         }
         if (face_index == 6) return 0u;
@@ -100,14 +104,15 @@ void main() {
     }
     for (int neighbor_index = 0; KV_GI_FILTER > 0.0 && neighbor_index < 6; neighbor_index++) {
         ivec3 neighbor_offset = ivec3(0);
-        neighbor_offset[neighbor_index>>1] = (neighbor_index&1) * 2 - 1;
+        neighbor_offset[neighbor_index >> 1] = (neighbor_index & 1) * 2 - 1;
         if (!inGrid(probe_cell + neighbor_offset)) continue;
         uvec2 there = worldLoad(cell + neighbor_offset);
         uint other = worldKind(there);
         if (other == KV_UNKNOWN || other == KV_SOLID || other == KV_GLASS || center == KV_GLASS) continue;
-        bool sameMedium = (center == KV_WATER) == (other == KV_WATER) && (center == KV_LEAVES) == (other == KV_LEAVES);
+        bool sameMedium =
+            (center == KV_WATER) == (other == KV_WATER) && (center == KV_LEAVES) == (other == KV_LEAVES);
         float neighbor_weight = KV_GI_FILTER * (sameMedium ? 1.0 : 0.16);
-        neighbor_weight *= probeOpening(here, neighbor_index) * probeOpening(there, neighbor_index^1);
+        neighbor_weight *= probeOpening(here, neighbor_index) * probeOpening(there, neighbor_index ^ 1);
         if (neighbor_weight == 0.0) continue;
         int id = 3 * draftIndex(cell + neighbor_offset);
         for (int axis_index = 0; axis_index < 3; axis_index++) {
@@ -119,7 +124,10 @@ void main() {
     }
     uint bits = lightMask(cell);
     for (int lobe_axis = 0; lobe_axis < 3; lobe_axis++) {
-        uvec2 extra = lobe_axis == 0 ? uvec2(bits, bits>>8u) : lobe_axis == 1 ? uvec2(bits>>16u, 0u) : uvec2(0u);
-        probeData[base + lobe_axis] = uvec2(packEnergy(plus[lobe_axis] / sum), packEnergy(minus[lobe_axis] / sum)) | (extra<<24u);
+        uvec2 extra = lobe_axis == 0   ? uvec2(bits, bits >> 8u)
+                      : lobe_axis == 1 ? uvec2(bits >> 16u, 0u)
+                                       : uvec2(0u);
+        probeData[base + lobe_axis] =
+            uvec2(packEnergy(plus[lobe_axis] / sum), packEnergy(minus[lobe_axis] / sum)) | (extra << 24u);
     }
 }

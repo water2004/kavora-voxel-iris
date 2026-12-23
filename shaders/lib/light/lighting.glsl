@@ -34,36 +34,39 @@ float plantExposure(vec3 point) {
 
 // Screen-space GI is already zero for off-screen hits. Only the camera
 // needs highlights and the energy reserved for the later reflection pass.
-Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera,
-                      bool secondary, bool covered, float water_depth, vec4 screen_gi) {
+Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, bool secondary,
+                      bool covered, float water_depth, vec4 screen_gi) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
     float roughness = max(0.045, material.finish.roughness);
     bool direct_view = !secondary && !covered;
-    Highlight highlight = Highlight(shading_normal, direction_to_camera, material.finish.f0, direct_view ? roughness * roughness * roughness * roughness : 0.0);
+    Highlight highlight = Highlight(shading_normal, direction_to_camera, material.finish.f0,
+                                    direct_view ? roughness * roughness * roughness * roughness : 0.0);
     vec3 base_reflectance = filmFresnel(material.finish, material.wet_film);
     vec4 integrated_lobe = lobe(dot(shading_normal, direction_to_camera), roughness);
     vec3 energy = reflectedFraction(integrated_lobe, base_reflectance);
     vec3 mirror_energy = vec3(0.0);
     bool matte = (isFoliage(source.id) || source.id == MAT_ENTITY) && !material.has_specular_map;
-    if (direct_view && !matte) mirror_energy = sharpFraction(integrated_lobe, base_reflectance, length(surface.position), roughness);
+    if (direct_view && !matte)
+        mirror_energy = sharpFraction(integrated_lobe, base_reflectance, length(surface.position), roughness);
     vec3 broad_specular_fraction = 1.0 - min(vec3(1.0), mirror_energy / max(energy, vec3(1e-5)));
     vec3 lamp_highlight, ambient;
-    ivec3 emitter_cell = source.emission_level > 0.0 && source.id != MAT_ENTITY ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025)) : ivec3(-1);
-    vec3 lamps = diffuseField(
-        surface.position, emitter_cell, face_normal, surface.sky_access, surface.block_light,
-        highlight, material.albedo, broad_specular_fraction, secondary, lamp_highlight, ambient
-    );
+    ivec3 emitter_cell = source.emission_level > 0.0 && source.id != MAT_ENTITY
+                             ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
+                             : ivec3(-1);
+    vec3 lamps =
+        diffuseField(surface.position, emitter_cell, face_normal, surface.sky_access, surface.block_light,
+                     highlight, material.albedo, broad_specular_fraction, secondary, lamp_highlight, ambient);
     vec3 sun_highlight, transmission;
-    vec3 sun = incidentLight(
-        surface.position, face_normal, source.id, surface.sky_access, surface.height_visibility,
-        material.scattering, water_depth, highlight, secondary, sun_highlight, transmission
-    );
+    vec3 sun =
+        incidentLight(surface.position, face_normal, source.id, surface.sky_access, surface.height_visibility,
+                      material.scattering, water_depth, highlight, secondary, sun_highlight, transmission);
 
     // Mirror energy is reserved for a later reflection query. Counting
     // the same energy here would brighten smooth surfaces twice.
-    vec3 reflected_energy = material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
+    vec3 reflected_energy =
+        material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
     vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
     ambient *= surface.ambient_occlusion;
     ambient = ambient * (1.0 - screen_gi.a * KV_SSGI_AO) + screen_gi.rgb * KV_SSGI_STRENGTH;

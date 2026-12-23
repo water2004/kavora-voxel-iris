@@ -19,9 +19,12 @@ vec4 sample_cloud_history(vec2 previous_uv, vec2 history_size) {
     vec4 right_sample = textureLod(colortex9, vec2(kernel.upper_uv.x, center.y), 0.0);
     vec4 bottom_sample = textureLod(colortex9, vec2(center.x, kernel.lower_uv.y), 0.0);
     vec4 top_sample = textureLod(colortex9, vec2(center.x, kernel.upper_uv.y), 0.0);
-    vec4 weighted_sample = center_sample * (kernel.inner_weight.x * kernel.inner_weight.y)
-        + kernel.inner_weight.y * (kernel.weight_minus_one.x * left_sample + kernel.weight_plus_two.x * right_sample)
-        + kernel.inner_weight.x * (kernel.weight_minus_one.y * bottom_sample + kernel.weight_plus_two.y * top_sample);
+    vec4 weighted_sample =
+        center_sample * (kernel.inner_weight.x * kernel.inner_weight.y)
+        + kernel.inner_weight.y
+              * (kernel.weight_minus_one.x * left_sample + kernel.weight_plus_two.x * right_sample)
+        + kernel.inner_weight.x
+              * (kernel.weight_minus_one.y * bottom_sample + kernel.weight_plus_two.y * top_sample);
     return weighted_sample / kernel.retained_weight;
 }
 
@@ -38,11 +41,12 @@ void main() {
     // every fractional shift of the lattice.
     vec2 center_distance = min(texel_fraction, 1.0 - texel_fraction);
     float confidence = exp2(-9.0 * dot(center_distance, center_distance));
-    texel_fraction = texel_fraction * texel_fraction / (texel_fraction * texel_fraction + (1.0 - texel_fraction) * (1.0 - texel_fraction));
+    texel_fraction = texel_fraction * texel_fraction
+                     / (texel_fraction * texel_fraction + (1.0 - texel_fraction) * (1.0 - texel_fraction));
     float sum = 0.0, moment = 0.0;
     vec4 value = vec4(0.0), minimum_sample = vec4(65504.0), maximum_sample = vec4(0.0);
     for (int corner_index = 0; corner_index < 4; corner_index++) {
-        ivec2 corner_offset = ivec2(corner_index&1, corner_index>>1);
+        ivec2 corner_offset = ivec2(corner_index & 1, corner_index >> 1);
         ivec2 sample_pixel = clamp(cell + corner_offset, ivec2(0), extent - 1);
         vec2 depth_guide = texelFetch(colortex15, sample_pixel, 0).xy;
         float valid = acceptEndpoint(stop, depth_guide);
@@ -60,8 +64,8 @@ void main() {
     value /= max(sum, 0.0001);
     vec3 viewDelta = cameraPosition - previousCameraPosition;
     bool settled = dot(viewDelta, viewDelta) < 1.0e-6 && abs(simulationDelta) < 0.001;
-    if (sum > 0.001 && (maximum_sample.a > 0.0001 || settled) && length(viewDelta) < 12.0 && cloudRelight == 0 &&
-            temporal_sampling_enabled && frameCounter > 1) {
+    if (sum > 0.001 && (maximum_sample.a > 0.0001 || settled) && length(viewDelta) < 12.0 && cloudRelight == 0
+        && temporal_sampling_enabled && frameCounter > 1) {
         vec3 dir = worldRay(physical);
         vec3 before = dir * max(1.0, cloud_distance) + viewDelta;
         vec2 wind = cloudAdvection(cameraPosition.y + dir.y * cloud_distance);

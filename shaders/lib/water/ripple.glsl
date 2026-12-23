@@ -5,7 +5,7 @@
 
 vec2 signedPair(uint code) {
     int packed_x = bitfieldExtract(int(code), 0, 16);
-    int packed_z = int(code - uint(packed_x))>>16;
+    int packed_z = int(code - uint(packed_x)) >> 16;
     return vec2(packed_x, packed_z);
 }
 
@@ -16,7 +16,8 @@ vec2 bilinearSlope(ivec2 base_texel, vec2 texel_fraction, out vec2 dx, out vec2 
     vec2 upper_right = signedPair(slopes[slopeIndex(base_texel + ivec2(1))]);
     dx = mix(lower_right - lower_left, upper_right - upper_left, texel_fraction.y) * 32.0;
     dz = mix(upper_left - lower_left, upper_right - lower_right, texel_fraction.x) * 32.0;
-    return mix(mix(lower_left, lower_right, texel_fraction.x), mix(upper_left, upper_right, texel_fraction.x), texel_fraction.y);
+    return mix(mix(lower_left, lower_right, texel_fraction.x), mix(upper_left, upper_right, texel_fraction.x),
+               texel_fraction.y);
 }
 
 // Same differential layout as the continuous wind-wave bands. Never
@@ -37,8 +38,10 @@ mat3 rainPatch(vec3 sample_position, float footprint, bool motion) {
     vec2 velocity = vec2(0.0);
     if (motion) {
         vec2 velocity_gradient_x, velocity_gradient_z;
-        velocity = 16.0 * bilinearSlope(base_texel + ivec2(0, 512), fract(pos), velocity_gradient_x, velocity_gradient_z);
+        velocity =
+            16.0 * bilinearSlope(base_texel + ivec2(0, 512), fract(pos), velocity_gradient_x, velocity_gradient_z);
     }
-    return mat3(vec3(dx.x, velocity.x, dx.y), vec3(dz.x, velocity.y, dz.y), vec3(slope.x, 0.0, slope.y)) * (KV_RIPPLES * weight / 16384.0);
+    return mat3(vec3(dx.x, velocity.x, dx.y), vec3(dz.x, velocity.y, dz.y), vec3(slope.x, 0.0, slope.y))
+           * (KV_RIPPLES * weight / 16384.0);
 }
 #endif

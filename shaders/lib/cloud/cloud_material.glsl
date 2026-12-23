@@ -9,7 +9,8 @@ vec4 fetchMaterial(int level, vec2 horizontal_position, float height_cell) {
 vec4 materialAt(int level, vec2 horizontal_position, float height_cell, float horizontal_distance) {
     vec4 material_sample = fetchMaterial(level, horizontal_position, height_cell);
     float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], horizontal_distance);
-    if (level < 3 && blend > 0.0) material_sample = mix(material_sample, fetchMaterial(level + 1, horizontal_position, height_cell), blend);
+    if (level < 3 && blend > 0.0)
+        material_sample = mix(material_sample, fetchMaterial(level + 1, horizontal_position, height_cell), blend);
     if (level == 3) material_sample *= 1.0 - blend;
     return material_sample;
 }
@@ -25,7 +26,8 @@ float macroWater(vec3 sample_position) {
     if (sample_position.y <= CLOUD_BASE || sample_position.y >= CLOUD_BASE + CLOUD_EXTENT) return 0.0;
     float horizontal_distance = length(sample_position.xz);
     if (horizontal_distance > CLOUD_RANGE) return 0.0;
-    return bulkWater(materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y), horizontal_distance));
+    return bulkWater(materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y),
+                                horizontal_distance));
 }
 
 // Empty distance is measured between 4 x 4 x 4 *bricks*. The distance
@@ -35,7 +37,7 @@ float macroWater(vec3 sample_position) {
 float emptyStep(int level, vec2 horizontal_position, float height_cell, vec3 inverse_direction, vec3 direction) {
     vec3 brick_position = vec3(cloudGridXZ(level, horizontal_position), height_cell) * 0.25;
     ivec3 brick = ivec3(floor(brick_position));
-    ivec3 id = ivec3(brick.xy&63, clamp(brick.z, 0, 31) + level * 32);
+    ivec3 id = ivec3(brick.xy & 63, clamp(brick.z, 0, 31) + level * 32);
     float distance = round(255.0 * texelFetch(clearanceTex, id, 0).r);
     if (distance < 1.0) return 0.0;
     // At distance one a point can already lie within a neighbour's

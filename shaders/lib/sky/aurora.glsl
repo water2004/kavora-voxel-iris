@@ -17,10 +17,14 @@ float auroraNoise3(vec3 noise_position) {
     vec3 base_cell = floor(noise_position), cell_fraction = fract(noise_position);
     cell_fraction = cell_fraction * cell_fraction * (3.0 - 2.0 * cell_fraction);
     float lower_front = mix(auroraHash3(base_cell), auroraHash3(base_cell + vec3(1.0, 0.0, 0.0)), cell_fraction.x);
-    float upper_front = mix(auroraHash3(base_cell + vec3(0.0, 1.0, 0.0)), auroraHash3(base_cell + vec3(1.0, 1.0, 0.0)), cell_fraction.x);
-    float lower_back = mix(auroraHash3(base_cell + vec3(0.0, 0.0, 1.0)), auroraHash3(base_cell + vec3(1.0, 0.0, 1.0)), cell_fraction.x);
-    float upper_back = mix(auroraHash3(base_cell + vec3(0.0, 1.0, 1.0)), auroraHash3(base_cell + vec3(1.0, 1.0, 1.0)), cell_fraction.x);
-    return mix(mix(lower_front, upper_front, cell_fraction.y), mix(lower_back, upper_back, cell_fraction.y), cell_fraction.z);
+    float upper_front = mix(auroraHash3(base_cell + vec3(0.0, 1.0, 0.0)),
+                            auroraHash3(base_cell + vec3(1.0, 1.0, 0.0)), cell_fraction.x);
+    float lower_back = mix(auroraHash3(base_cell + vec3(0.0, 0.0, 1.0)),
+                           auroraHash3(base_cell + vec3(1.0, 0.0, 1.0)), cell_fraction.x);
+    float upper_back = mix(auroraHash3(base_cell + vec3(0.0, 1.0, 1.0)),
+                           auroraHash3(base_cell + vec3(1.0, 1.0, 1.0)), cell_fraction.x);
+    return mix(mix(lower_front, upper_front, cell_fraction.y), mix(lower_back, upper_back, cell_fraction.y),
+               cell_fraction.z);
 }
 
 float auroraSignedNoise(vec3 noise_position) {
@@ -40,10 +44,8 @@ float auroraSignedFbm(vec3 noise_position) {
 
 float auroraRidge(vec2 curtain_position, float time, float rise, out float fine) {
     // Domain-warped zero-crossing ridge produces organic, meandering magnetic curtains.
-    vec2 warp = vec2(
-        auroraSignedNoise(vec3(curtain_position * 3.6 + vec2(time * 0.04, 0.0), 1.3)),
-        auroraSignedNoise(vec3(curtain_position * 3.6 + vec2(time * 0.03, 0.0), 6.7))
-    );
+    vec2 warp = vec2(auroraSignedNoise(vec3(curtain_position * 3.6 + vec2(time * 0.04, 0.0), 1.3)),
+                     auroraSignedNoise(vec3(curtain_position * 3.6 + vec2(time * 0.03, 0.0), 6.7)));
     float distortion = auroraSignedFbm(vec3(curtain_position + warp * 0.16, time * 0.055));
 
     // Knife-sharp lower boundary widening softly with altitude.
@@ -98,7 +100,9 @@ vec3 auroraRadiance(vec3 view_direction) {
         float stepW = mix(1.0, 2.0 * sample_fraction, 0.52);
 
         float altitude_km = mix(105.0, 235.0, rise);
-        float shell_distance_km = sqrt(planet_radius_km * planet_radius_km * view_direction.y * view_direction.y + 2.0 * planet_radius_km * altitude_km + altitude_km * altitude_km) - planet_radius_km * view_direction.y;
+        float shell_distance_km = sqrt(planet_radius_km * planet_radius_km * view_direction.y * view_direction.y
+                                       + 2.0 * planet_radius_km * altitude_km + altitude_km * altitude_km)
+                                  - planet_radius_km * view_direction.y;
         float distFade = exp(-shell_distance_km * 0.0011);
 
         vec2 curtain_position = rotDay * (view_direction.xz * (shell_distance_km * 0.0052)) + seedShift;

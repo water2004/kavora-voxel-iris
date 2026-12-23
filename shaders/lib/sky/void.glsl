@@ -16,7 +16,8 @@ vec3 pinlights(vec3 view_direction, float footprint) {
     float variance = size + min(0.011, footprint * footprint * 1720.0);
     float shape = (size / variance) * exp(-0.5 * dot(offset, offset) / variance);
     vec3 hue = mix(vec3(0.53, 0.66, 1.0), vec3(1.0, 0.78, 0.60), seed.y);
-    return hue * (0.026 + 0.65 * strength * strength) * strength * shape * (1.0 - smoothstep(0.002, 0.009, footprint));
+    return hue * (0.026 + 0.65 * strength * strength) * strength * shape
+           * (1.0 - smoothstep(0.002, 0.009, footprint));
 }
 
 vec3 nebula(vec3 view_direction) {
@@ -32,8 +33,8 @@ vec3 nebula(vec3 view_direction) {
     float density = band * dust * dust * smoothstep(0.12, 0.56, gas);
     vec3 hue = mix(vec3(0.35, 0.19, 0.98), vec3(0.82, 0.325, 0.77), smoothstep(0.19, 0.72, coarse_noise.x));
     float haze = exp(-7.0 * abs(plane + 0.18));
-    return vec3(0.00115, 0.00056, 0.0023) + 0.028 * density * hue+
-        vec3(0.0036, 0.00168, 0.0092) * haze * (0.34 + 1.5 * filaments);
+    return vec3(0.00115, 0.00056, 0.0023) + 0.028 * density * hue
+           + vec3(0.0036, 0.00168, 0.0092) * haze * (0.34 + 1.5 * filaments);
 }
 
 // Thin luminous disk with the zero-torque inner edge at r = 3. A
@@ -95,8 +96,8 @@ vec3 voidSky(vec3 ray, float footprint, bool detail) {
         float radius = gap / spread;
         color += vec3(0.62, 0.73, 1.4) * (0.0012 / spread) * exp(-0.5 * radius * radius);
         float halo = dot(side, up);
-        float glow = exp(-26.0 * abs(gap)) + 0.245 * exp(-6.0 * abs(gap))+
-                     0.094 * exp(-52.0 * (gap - 0.22) * (gap - 0.22)) * (0.58 + 0.42 * halo);
+        float glow = exp(-26.0 * abs(gap)) + 0.245 * exp(-6.0 * abs(gap))
+                     + 0.094 * exp(-52.0 * (gap - 0.22) * (gap - 0.22)) * (0.58 + 0.42 * halo);
         color += vec3(0.16, 0.147, 0.231) * glow * (1.0 - smoothstep(0.37, 0.91, alpha));
     }
     return satellite(ray, axis, footprint, color);

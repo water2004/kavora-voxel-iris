@@ -44,25 +44,25 @@ bool is_distant_surface(vec2 screen_uv) {
 // include_transparent = true reads depthtex0 (frontmost surface); false reads depthtex1 (opaque surface behind water).
 // Returns false when the pixel is sky (depth == 1.0).
 bool surfaceAt(vec2 screen_uv, bool include_transparent, out vec3 pos_relative_to_camera) {
-    float depth_val = include_transparent
-        ? textureLod(depthtex0, sceneUV(screen_uv), 0.0).r
-        : textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
+    float depth_val = include_transparent ? textureLod(depthtex0, sceneUV(screen_uv), 0.0).r
+                                          : textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
     if (depth_val < 1.0) {
         pos_relative_to_camera = playerPoint(screen_uv, depth_val);
         return true;
     }
 #ifdef VOXY
-    depth_val = include_transparent
-        ? textureLod(vxDepthTexTrans, screen_uv, 0.0).r
-        : textureLod(vxDepthTexOpaque, screen_uv, 0.0).r;
+    depth_val = include_transparent ? textureLod(vxDepthTexTrans, screen_uv, 0.0).r
+                                    : textureLod(vxDepthTexOpaque, screen_uv, 0.0).r;
     if (depth_val < 1.0 && depth_val > 0.0) {
-        pos_relative_to_camera = projectPoint(vxViewProjInv, vec3(screen_uv - currentJitter(), depth_val) * 2.0 - 1.0);
+        pos_relative_to_camera =
+            projectPoint(vxViewProjInv, vec3(screen_uv - currentJitter(), depth_val) * 2.0 - 1.0);
         return true;
     }
 #endif
     pos_relative_to_camera = vec3(0.0);
     return false;
 }
+
 // Compare a ray to opaque depth in the correct projection for each producer.
 bool screenBehind(vec3 ray_position, vec3 projected_point, ivec2 pixel) {
     float surface_depth = texelFetch(depthtex1, pixel, 0).r;
@@ -70,7 +70,8 @@ bool screenBehind(vec3 ray_position, vec3 projected_point, ivec2 pixel) {
 #ifdef VOXY
     surface_depth = texelFetch(vxDepthTexOpaque, pixel, 0).r;
     if (surface_depth > 0.0 && surface_depth < 1.0) {
-        vec3 distant_position = projectPoint(vxViewProjInv, vec3(projected_point.xy - currentJitter(), surface_depth) * 2.0 - 1.0);
+        vec3 distant_position =
+            projectPoint(vxViewProjInv, vec3(projected_point.xy - currentJitter(), surface_depth) * 2.0 - 1.0);
         return dot(ray_position - distant_position, ray_position) > 0.0;
     }
 #endif

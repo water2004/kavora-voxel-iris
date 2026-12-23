@@ -1,6 +1,6 @@
 #include "/lib/light/regional.glsl"
 layout(local_size_x = 64) in;
-const ivec3 workGroups=ivec3(16384,1,1);
+const ivec3 workGroups = ivec3(16384, 1, 1);
 uniform sampler2D blockSpecular;
 uniform sampler2D blockAtlas;
 shared float fill[64];
@@ -24,27 +24,32 @@ void inspectMask(uint index) {
     ivec2 end = clamp(ivec2(round((mid + halfSize) * size)), begin, size);
     ivec2 span = end - begin;
     for (int texel_index = int(lane); texel_index < span.x * span.y; texel_index += 64) {
-        ivec2 atlas_pixel = begin + ivec2(texel_index%span.x, texel_index / span.x);
+        ivec2 atlas_pixel = begin + ivec2(texel_index % span.x, texel_index / span.x);
         float specular_alpha = texelFetch(blockSpecular, atlas_pixel, 0).a;
-        if (specular_alpha > 0.0 && specular_alpha < 1.0) sum += specular_alpha * (255.0 / 254.0) * textureLod(blockAtlas, (vec2(atlas_pixel) + 0.5) / size, 0.0).a;
+        if (specular_alpha > 0.0 && specular_alpha < 1.0)
+            sum +=
+                specular_alpha * (255.0 / 254.0) * textureLod(blockAtlas, (vec2(atlas_pixel) + 0.5) / size, 0.0).a;
     }
     fill[lane] = sum;
-    for (uint stride = 32u; stride > 0u; stride>>=1u) {
+    for (uint stride = 32u; stride > 0u; stride >>= 1u) {
         barrier();
         if (lane < stride) fill[lane] += fill[lane + stride];
     }
     if (lane == 0u) spriteMasks[index].zw = uvec2(1u, floatBitsToUint(fill[0] / max(1.0, float(span.x * span.y))));
 }
+
 void main() {
     if (gl_WorkGroupID.x < uint(maskCount)) inspectMask(gl_WorkGroupID.x);
     uint invocation_index = gl_GlobalInvocationID.x;
     if (invocation_index < tagCount) directory[invocation_index] = 0u;
-    if (invocation_index < uint(activeBricks.length())) activeBricks[invocation_index] = extraBricks[invocation_index] = uvec2(0u);
+    if (invocation_index < uint(activeBricks.length()))
+        activeBricks[invocation_index] = extraBricks[invocation_index] = uvec2(0u);
     if (invocation_index < spriteCount) {
         uint slot = spriteSlot(invocation_index);
         directory[slot] = directory[slot + 1u] = 0u;
     }
-    for (uint face = 0u; face < 6u; face++) directory[faceBase + invocation_index + uint(cellCount) * face] = 0u;
+    for (uint face = 0u; face < 6u; face++)
+        directory[faceBase + invocation_index + uint(cellCount) * face] = 0u;
     uint slot = regionalSlot(int(invocation_index));
     directory[slot] = directory[slot + 1u] = directory[slot + 2u] = 0u;
 }

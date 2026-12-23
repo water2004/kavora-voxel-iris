@@ -10,9 +10,9 @@ float packFaceMeta(int materialId, float pomDist) {
 }
 
 float packSourceMeta(float emission, float visibility, float maskFill) {
-    return (round(emission * 15.0)
-          + 16.0 * round(visibility * 255.0)
-          + 4096.0 * ceil(15.0 * clamp(maskFill, 0.0, 1.0))) / 65535.0;
+    return (round(emission * 15.0) + 16.0 * round(visibility * 255.0)
+            + 4096.0 * ceil(15.0 * clamp(maskFill, 0.0, 1.0)))
+           / 65535.0;
 }
 
 int unpackSurfaceId(vec4 faceMeta) {

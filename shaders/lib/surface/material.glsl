@@ -47,9 +47,9 @@ vec3 surface_emission(MaterialSample source, vec3 albedo) {
 SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {
     vec3 albedo = source.base_color * source.base_color;
     float wet_film;
-    DryMaterial finish = finishAt(source.id, albedo, source.specular_map,
-                                 surface.face_normal, surface.sky_access, wet_film);
+    DryMaterial finish =
+        finishAt(source.id, albedo, source.specular_map, surface.face_normal, surface.sky_access, wet_film);
     float scattering = max(0.0, (source.specular_map.b * 255.0 - 65.0) / 190.0);
-    return SurfaceMaterial(finish, albedo, surface_emission(source, albedo),
-                           wet_film, scattering, hasSpec(source.specular_map));
+    return SurfaceMaterial(finish, albedo, surface_emission(source, albedo), wet_film, scattering,
+                           hasSpec(source.specular_map));
 }

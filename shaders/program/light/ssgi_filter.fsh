@@ -25,7 +25,7 @@ float linear_depth_at(vec2 screen_uv) {
     if (depth_val >= 1.0) return 1e5;
     float ndc_z = depth_val * 2.0 - 1.0;
     return -(gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
-         / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
+           / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
 }
 
 void main() {
@@ -72,8 +72,8 @@ void main() {
 
             float normal_dot = max(0.0, dot(sample_normal, center_normal));
             float normal_weight = center_is_plant
-                ? (sample_is_plant ? (0.55 + 0.45 * normal_dot) : (0.35 + 0.35 * normal_dot))
-                : pow(normal_dot, normal_sharpness);
+                                      ? (sample_is_plant ? (0.55 + 0.45 * normal_dot) : (0.35 + 0.35 * normal_dot))
+                                      : pow(normal_dot, normal_sharpness);
             float spatial_weight = (offset_x != 0 && offset_y != 0) ? 0.5 : 0.75;
             float tap_weight = spatial_weight * depth_weight * normal_weight;
             if (tap_weight < 1e-4) continue;

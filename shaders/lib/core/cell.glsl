@@ -10,13 +10,24 @@ const ivec3 extent = ivec3(128, 64, 128);
 const int cellCount = extent.x * extent.y * extent.z;
 
 // World integer block coordinate of voxel cell (0, 0, 0).
-ivec3 cellOrigin() { return ((cameraPositionInt + 4) & ~7) - extent / 2; }
+ivec3 cellOrigin() {
+    return ((cameraPositionInt + 4) & ~7) - extent / 2;
+}
+
 // Camera eye position expressed in voxel-grid coordinates.
-vec3 eyePoint() { return vec3(cameraPositionInt - cellOrigin()) + cameraPositionFract; }
+vec3 eyePoint() {
+    return vec3(cameraPositionInt - cellOrigin()) + cameraPositionFract;
+}
+
 // Converts a camera-relative world position into voxel-grid coordinates.
-vec3 cellSpace(vec3 pos_relative_to_camera) { return pos_relative_to_camera + eyePoint(); }
+vec3 cellSpace(vec3 pos_relative_to_camera) {
+    return pos_relative_to_camera + eyePoint();
+}
+
 // True when integer voxel position voxel_pos lies inside [0, grid_size).
-bool resident(ivec3 voxel_pos, ivec3 grid_size) { return all(lessThan(uvec3(voxel_pos), uvec3(grid_size))); }
+bool resident(ivec3 voxel_pos, ivec3 grid_size) {
+    return all(lessThan(uvec3(voxel_pos), uvec3(grid_size)));
+}
 
 // Packs one voxel's material, glow level, and 6-bit RGB color into a 32-bit uint for atomicMax capture:
 //   bits 28..31: glow level (0..15, highest priority so lights beat non-glowing overlays)
@@ -27,12 +38,20 @@ bool resident(ivec3 voxel_pos, ivec3 grid_size) { return all(lessThan(uvec3(voxe
 uint encodeCell(int material_id, float light_level, vec3 block_color) {
     uvec3 rgb6 = uvec3(round(clamp(block_color, 0.0, 1.0) * 63.0));
     return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(material_id != MAT_WATER) << 26u)
-         | (uint(max(0, material_id) & 255u) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
+           | (uint(max(0, material_id) & 255u) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
 }
 
-int cellId(uint packed_cell) { return int((packed_cell >> 18u) & 255u); }
-float cellGlow(uint packed_cell) { return float(packed_cell >> 28u) / 15.0; }
-vec3 cellColor(uint packed_cell) { return vec3((uvec3(packed_cell) >> uvec3(12, 6, 0)) & 63u) / 63.0; }
+int cellId(uint packed_cell) {
+    return int((packed_cell >> 18u) & 255u);
+}
+
+float cellGlow(uint packed_cell) {
+    return float(packed_cell >> 28u) / 15.0;
+}
+
+vec3 cellColor(uint packed_cell) {
+    return vec3((uvec3(packed_cell) >> uvec3(12, 6, 0)) & 63u) / 63.0;
+}
 
 // Fraction of light transmitted through a voxel cell during GI / shadow ray marching (1 = air, 0 = opaque solid).
 vec3 transmission(uint packed_cell) {

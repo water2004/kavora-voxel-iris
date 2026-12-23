@@ -18,7 +18,7 @@ vec4 resolveCloud(vec2 uv, out float cloud_distance) {
         float total = 0.0, moment = 0.0;
         layer = vec4(0.0);
         for (int corner_index = 0; corner_index < 4; corner_index++) {
-            ivec2 corner = ivec2(corner_index&1, corner_index>>1);
+            ivec2 corner = ivec2(corner_index & 1, corner_index >> 1);
             ivec2 neighbor_pixel = clamp(ivec2(floor(texel_position)) + corner, ivec2(0), extent - 1);
             vec2 depth_guide = texelFetch(colortex13, neighbor_pixel, 0).xy;
             vec2 axis_weights = mix(1.0 - texel_fraction, texel_fraction, vec2(corner));

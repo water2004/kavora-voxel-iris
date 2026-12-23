@@ -6,7 +6,7 @@
 #define BUILD_LOBES
 #include "/lib/light/lobe.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-const ivec3 workGroups=ivec3(16,12,1);
+const ivec3 workGroups = ivec3(16, 12, 1);
 
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -31,8 +31,10 @@ void main() {
         float normal_dot_light = light_direction.z;
         if (normal_dot_light <= 0.0) continue;
         // Ratio of the height-correlated Smith G2 to the proposal's G1(v).
-        float light_masking_term = sqrt(alpha * alpha + (1.0 - alpha * alpha) * normal_dot_light * normal_dot_light);
-        float weight = normal_dot_light * (normal_dot_view + view_masking_term) / (normal_dot_light * view_masking_term + normal_dot_view * light_masking_term);
+        float light_masking_term =
+            sqrt(alpha * alpha + (1.0 - alpha * alpha) * normal_dot_light * normal_dot_light);
+        float weight = normal_dot_light * (normal_dot_view + view_masking_term)
+                       / (normal_dot_light * view_masking_term + normal_dot_view * light_masking_term);
         float edge = pow(1.0 - view_dot_half, 5.0);
         // Projection onto a narrow lobe around the mirror direction.
         // Split both the total and the sharp part into Fresnel coefficients.
@@ -41,5 +43,6 @@ void main() {
         sum += vec4(fresnel, fresnel * sharp);
     }
     vec4 result = sum / float(count);
-    integrated[output_pixel.y * lobeSize.x + output_pixel.x] = uvec2(packHalf2x16(result.xy), packHalf2x16(result.zw));
+    integrated[output_pixel.y * lobeSize.x + output_pixel.x] =
+        uvec2(packHalf2x16(result.xy), packHalf2x16(result.zw));
 }

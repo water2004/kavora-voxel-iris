@@ -3,7 +3,7 @@
 #define KV_FOG_COMPUTE
 #include "/lib/volume/fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-const vec2 workGroupsRender=vec2(0.125,0.125);
+const vec2 workGroupsRender = vec2(0.125, 0.125);
 // Each invocation owns an entire column. RGB = accumulated in-scatter,
 // alpha = remaining transmittance. The initial per-slice source function
 // is constant over the interval, not multiplied by the far-edge opacity.

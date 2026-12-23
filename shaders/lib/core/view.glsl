@@ -46,12 +46,22 @@ vec3 worldRay(vec2 screen_uv) {
 
 #ifdef KV_END
 // In the End, the main light comes from the fixed accretion disk direction.
-vec3 sunDir() { return vec3(sin(1.254), cos(1.254), 0.0); }
-vec3 keyDir() { return sunDir(); }
+vec3 sunDir() {
+    return vec3(sin(1.254), cos(1.254), 0.0);
+}
+
+vec3 keyDir() {
+    return sunDir();
+}
 #else
 // Unit direction toward the sun (sunDir) and the active shadow caster (keyDir: sun by day, moon by night) in world axes.
-vec3 sunDir() { return normalize((gbufferModelViewInverse * vec4(sunPosition, 1.0)).xyz); }
-vec3 keyDir() { return normalize((gbufferModelViewInverse * vec4(shadowLightPosition, 1.0)).xyz); }
+vec3 sunDir() {
+    return normalize((gbufferModelViewInverse * vec4(sunPosition, 1.0)).xyz);
+}
+
+vec3 keyDir() {
+    return normalize((gbufferModelViewInverse * vec4(shadowLightPosition, 1.0)).xyz);
+}
 #endif
 
 // Projects a camera-relative world position to (screen_uv_x, screen_uv_y, linear_distance_w).

@@ -25,9 +25,8 @@ vec3 skyDiscs(vec3 ray_dir, vec3 sun_dir) {
     float pixel_angle = 2.0 * length(gbufferProjectionInverse[1].xyz) / renderSize().y;
     vec3 moon_radiance = airLight(1) / vec3(0.157, 0.244, 0.322) * (1.0 - rainStrength);
     float horizon_cos = tangentMu(airHeight());
-    vec3 body_color = cos_angle > 0.0
-        ? solarDisc() * sun_square_mask
-        : moon_radiance * lunarDisc(disc_uv / 0.033, moonPhase, pixel_angle / 0.033);
+    vec3 body_color = cos_angle > 0.0 ? solarDisc() * sun_square_mask
+                                      : moon_radiance * lunarDisc(disc_uv / 0.033, moonPhase, pixel_angle / 0.033);
     return body_color * smoothstep(horizon_cos - 0.004, horizon_cos + 0.004, ray_dir.y);
 }
 #endif
@@ -45,7 +44,8 @@ vec3 skyRadiance(vec3 ray_dir) {
     if (star_visibility > 0.0) {
         vec3 galactic_dir = galacticDirection(ray_dir);
         float pixel_angle = 2.0 * length(gbufferProjectionInverse[1].xyz) / renderSize().y;
-        radiance += (milkyWay(galactic_dir, pixel_angle) + KV_STARS * foregroundStars(galactic_dir, pixel_angle)) * star_visibility;
+        radiance += (milkyWay(galactic_dir, pixel_angle) + KV_STARS * foregroundStars(galactic_dir, pixel_angle))
+                    * star_visibility;
     }
     radiance += auroraRadiance(ray_dir);
     return radiance;

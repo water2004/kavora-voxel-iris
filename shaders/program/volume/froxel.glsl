@@ -7,7 +7,7 @@
 #define KV_FOG_COMPUTE
 #include "/lib/volume/fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-const vec2 workGroupsRender=vec2(1.0,0.75);
+const vec2 workGroupsRender = vec2(1.0, 0.75);
 #ifdef KV_OVERWORLD
 #define secondsNow cloudClock
 #else
@@ -23,12 +23,11 @@ const vec4 crimson = vec4(0.020, 0.0008, 0.0014, 0.016);
 const vec4 warped = vec4(0.0016, 0.0028, 0.011, 0.016);
 const vec4 basalt = vec4(0.010, 0.0065, 0.006, 0.024);
 
-
 // Iris supplies the viewer biome. Smooth each contribution independently.
 uniform float kvSoul, kvCrimson, kvWarped, kvBasalt;
 vec4 cinderAir(vec3 world) {
-    vec4 medium = wastes + kvSoul * (soul - wastes) + kvCrimson * (crimson - wastes)
-                      +kvWarped * (warped - wastes) + kvBasalt * (basalt - wastes);
+    vec4 medium = wastes + kvSoul * (soul - wastes) + kvCrimson * (crimson - wastes) + kvWarped * (warped - wastes)
+                  + kvBasalt * (basalt - wastes);
     medium = mix(wastes, medium, KV_BIOMES);
     vec3 drift = world - vec3(0.25, 0.34, -0.5) * secondsNow;
     float ash = cloudNoise(drift / 32.0, 2048, true);
@@ -36,13 +35,15 @@ vec4 cinderAir(vec3 world) {
     medium.w *= 0.36 + 0.83 * ash + 0.43 * dust;
     return medium;
 }
+
 // Low-frequency world-locked moist air near the condensation layer.
 // Voxel data contains a habitat estimate at quart-biome resolution.
 float extinctionAt(vec3 world, vec4 climate, float open) {
     float humidity = 0.425 + dot(climate, vec4(0.575, -0.378, -0.11, -0.055));
     float height_above_sea = world.y - 64.0;
     float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, open));
-    float morning = sunDir().x > 0.0 ? 1.0 - smoothstep(0.27, 0.85, sunDir().y) : (0.37 - 0.37 * smoothstep(0.19, 0.55, sunDir().y));
+    float morning = sunDir().x > 0.0 ? 1.0 - smoothstep(0.27, 0.85, sunDir().y)
+                                     : (0.37 - 0.37 * smoothstep(0.19, 0.55, sunDir().y));
     morning *= smoothstep(-0.19, 0.04, sunDir().y);
     float mist_strength = max(KV_MORNING_MIST * morning, 0.82 * rainStrength);
     float mist = 0.0;
@@ -53,10 +54,11 @@ float extinctionAt(vec3 world, vec4 climate, float open) {
         float mask = smoothstep(0.12, 0.86, mix(fogbank, curl, 0.27));
         float height = exp(-abs(height_above_sea) / (height_above_sea > 0.0 ? 18.0 : 8.0));
         float woodland = smoothstep(0.46, 0.68, humidity) * smoothstep(2.0, 11.0, height_above_sea);
-        mist = 0.021 * mist_strength * humidity * height * (0.16 + 0.89 * mask) * (1.0 + 2.05 * KV_WOODLAND_MIST * woodland);
+        mist = 0.021 * mist_strength * humidity * height * (0.16 + 0.89 * mask)
+               * (1.0 + 2.05 * KV_WOODLAND_MIST * woodland);
         // A shallow temperature inversion gathers above water level and
         // dissolves into smaller filaments of mist among the tree trunks.
-        if (height_above_sea < 52.0 && height_above_sea> -7.0) {
+        if (height_above_sea < 52.0 && height_above_sea > -7.0) {
             vec3 phase = vec3(wind_offset / 128.0, height_above_sea / 31.0);
             vec4 low = cloudBody(phase);
             float strand = smoothstep(0.43, 0.78, dot(low.xyz, vec3(0.56, 0.32, 0.12)));
@@ -64,7 +66,8 @@ float extinctionAt(vec3 world, vec4 climate, float open) {
             float bank = exp(-0.50 * layer * layer) * (0.085 + strand);
             float wisps = (strand * strand + 0.068) * exp(-0.045 * abs(height_above_sea - 12.0));
             wisps *= smoothstep(-7.0, 3.0, height_above_sea) * (1.0 - smoothstep(36.0, 52.0, height_above_sea));
-            mist += mist_strength * humidity * (0.040 * bank + 0.056 * wisps * (0.14 + KV_WOODLAND_MIST * woodland));
+            mist +=
+                mist_strength * humidity * (0.040 * bank + 0.056 * wisps * (0.14 + KV_WOODLAND_MIST * woodland));
         }
     }
     float profile = exp(-max(0.0, height_above_sea) / KV_HAZE_HEIGHT);
@@ -105,10 +108,14 @@ vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_le
     vec3 refracted_direction = refractedSun(light);
     float anisotropy = 0.4;
     float water_distance = 0.0;
-    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction, waterAttenuation(viewerClimate()), water_distance);
+    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction,
+                                       waterAttenuation(viewerClimate()), water_distance);
     float scatter_cosine = clamp(dot(ray, refracted_direction), -1.0, 1.0);
     float lobe = mix(henyey_greenstein(scatter_cosine, 0.47), henyey_greenstein(scatter_cosine, 0.78), 0.24);
-    float gain = is_end || is_nether ? 1.0 : beamGain(sample_position, light, refracted_direction, water_distance, slice_length * (ray.xz - ray.y * refracted_direction.xz / refracted_direction.y));
+    float gain = is_end || is_nether
+                     ? 1.0
+                     : beamGain(sample_position, light, refracted_direction, water_distance,
+                                slice_length * (ray.xz - ray.y * refracted_direction.xz / refracted_direction.y));
     vec3 sun = atmosphericBeam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
     MediumLight lightField = mediumLight(sample_position, ray, anisotropy, true);
     return KV_SHAFTS * sun + lightField.indirect + KV_LAMPS * lightField.lamps;
@@ -135,12 +142,12 @@ vec4 endDust(vec3 world_position, vec3 ray, float width) {
     float cloud = (0.00084 + 0.012 * strand * strand) * thick;
     float total_extinction = background + cloud;
     vec3 light = mix(vec3(0.030, 0.011, 0.073), vec3(0.013, 0.059, 0.099),
-            smoothstep(0.40, 0.80, 0.78 * field.r + 0.22 * curl.r));
+                     smoothstep(0.40, 0.80, 0.78 * field.r + 0.22 * curl.r));
     return vec4(light * (cloud / total_extinction), total_extinction);
 }
 
-vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray,
-                            float slice_start, float slice_length, vec3 light_direction, float scatter_cosine) {
+vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float slice_start, float slice_length,
+                            vec3 light_direction, float scatter_cosine) {
     float open = field.open;
     float nearby = field.nearby;
     vec3 transmittance = vec3(open);
@@ -153,14 +160,19 @@ vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray,
             vec3 incident;
             if (scatter_cosine > 0.64 && slice_start > 1.0) {
                 vec3 filter_offset = ray * ((slice_length) * 0.272);
-                incident = 0.5 * (shadowAt(eye_offset - filter_offset, light_direction, 1) + shadowAt(eye_offset + filter_offset, light_direction, 1));
-            } else incident = shadowAt(eye_offset, light_direction, 1);
+                incident = 0.5
+                           * (shadowAt(eye_offset - filter_offset, light_direction, 1)
+                              + shadowAt(eye_offset + filter_offset, light_direction, 1));
+            } else
+                incident = shadowAt(eye_offset, light_direction, 1);
             transmittance = mix(transmittance, incident, nearby);
         }
-        if (light_direction.y > 0.04 && probe_weight < 0.999 && max(max(transmittance.r, transmittance.g), transmittance.b) > 0.012)
+        if (light_direction.y > 0.04 && probe_weight < 0.999
+            && max(max(transmittance.r, transmittance.g), transmittance.b) > 0.012)
             transmittance *= cloudShadow(eye_offset);
         if (probe_weight > 0.0) transmittance = mix(transmittance, field.beam, probe_weight);
-    } else transmittance = vec3(0.0);
+    } else
+        transmittance = vec3(0.0);
     return transmittance;
 }
 
@@ -191,7 +203,7 @@ void main() {
         imageStore(colorimg7, output_pixel, vec4(0.0));
         return;
     }
-    float filled_distance = (slice_length) * field.fill;
+    float filled_distance = (slice_length)*field.fill;
     if (is_nether) {
         vec4 medium = cinderAir(world_position);
         vec3 local = 0.052 * KV_FOG_INDIRECT * field.indirect + 0.13 * KV_FOG_LAMPS * KV_LAMPS * field.lamps;
@@ -204,14 +216,20 @@ void main() {
     float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, open));
     vec3 light_direction = keyDir();
     float scatter_cosine = dot(ray, light_direction);
-    vec3 transmittance = fog_beam_transmittance(field, eye_offset, ray, slice_start,
-                                                slice_length, light_direction, scatter_cosine);
+    vec3 transmittance =
+        fog_beam_transmittance(field, eye_offset, ray, slice_start, slice_length, light_direction, scatter_cosine);
     vec3 beam = atmosphericBeam();
     float lobe = mix(henyey_greenstein(scatter_cosine, anisotropy), henyey_greenstein(scatter_cosine, 0.81), 0.16);
-    float low_sun_weight = is_end ? 0.0 : (1.0 - smoothstep(0.2, 0.78, sunDir().y)) * smoothstep(0.02, 0.18, sunDir().y) * (1.0 - rainStrength);
-    lobe = mix(lobe, mix(henyey_greenstein(scatter_cosine, 0.51), henyey_greenstein(scatter_cosine, 0.75), 0.35), low_sun_weight);
-    float beam_attenuation = exp(-max(0.0, extinction - 0.001) * mix(12.0, 5.2, low_sun_weight) / max(0.075, light_direction.y));
-    vec3 radiance = (KV_SHAFTS * lobe * beam_attenuation) * beam * transmittance * (is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight));
-    radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate) + KV_FOG_LAMPS * KV_LAMPS * field.lamps;
+    float low_sun_weight = is_end ? 0.0
+                                  : (1.0 - smoothstep(0.2, 0.78, sunDir().y)) * smoothstep(0.02, 0.18, sunDir().y)
+                                        * (1.0 - rainStrength);
+    lobe = mix(lobe, mix(henyey_greenstein(scatter_cosine, 0.51), henyey_greenstein(scatter_cosine, 0.75), 0.35),
+               low_sun_weight);
+    float beam_attenuation =
+        exp(-max(0.0, extinction - 0.001) * mix(12.0, 5.2, low_sun_weight) / max(0.075, light_direction.y));
+    vec3 radiance = (KV_SHAFTS * lobe * beam_attenuation) * beam * transmittance
+                    * (is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight));
+    radiance =
+        (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate) + KV_FOG_LAMPS * KV_LAMPS * field.lamps;
     imageStore(colorimg7, output_pixel, vec4(0.91 * radiance + dust.rgb, extinction * filled_distance));
 }

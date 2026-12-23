@@ -3,7 +3,7 @@
 layout(location = 0) out vec2 sr_motion;
 layout(location = 1) out float sr_depth;
 void export_frame(ivec2 pixel, vec2 uv, Reprojection motion) {
-    vec2 delta = motion.historyUV-uv;
+    vec2 delta = motion.historyUV - uv;
     // reprojectPixel reconstructs the physical ray through uv-currentJitter().
     // Compare both positions in that same unjittered coordinate system.
     if (!motion.tracked) delta += currentJitter();

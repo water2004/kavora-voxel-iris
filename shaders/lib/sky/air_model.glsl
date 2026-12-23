@@ -8,9 +8,9 @@ uniform sampler2D airMultiple;
 const float AIR_PI = 3.14159265359;
 const float PLANET = 6371.0;
 const float TOP = 100.0;
-const vec3 MOLECULE = (vec3(0.005802, 0.013558, 0.033100)*KV_RAYLEIGH);
-const vec3 OZONE = (vec3(0.000650, 0.001881, 0.000085)*KV_OZONE);
-const float AEROSOL = (0.017*KV_AEROSOL);
+const vec3 MOLECULE = (vec3(0.005802, 0.013558, 0.033100) * KV_RAYLEIGH);
+const vec3 OZONE = (vec3(0.000650, 0.001881, 0.000085) * KV_OZONE);
+const float AEROSOL = (0.017 * KV_AEROSOL);
 const float WET_EXTRA = 0.045;
 const float ALBEDO = 0.18;
 
@@ -29,8 +29,10 @@ float skyElevation(float row, float horizon) {
     float zenith_weight = row * row, horizon_weight = (1.0 - row) * (1.0 - row);
     return mix(horizon, 1.0, zenith_weight / (zenith_weight + horizon_weight));
 }
+
 float skyRow(float zenith_cosine, float horizon) {
-    float zenith_weight = sqrt(max(0.0, zenith_cosine - horizon)), horizon_weight = sqrt(max(0.0, 1.0 - zenith_cosine));
+    float zenith_weight = sqrt(max(0.0, zenith_cosine - horizon)),
+          horizon_weight = sqrt(max(0.0, 1.0 - zenith_cosine));
     return zenith_weight / (zenith_weight + horizon_weight);
 }
 
@@ -38,20 +40,24 @@ float skyRow(float zenith_cosine, float horizon) {
 float altitude(float altitude_km, float zenith_cosine, float distance_km) {
     float radial_distance = PLANET + altitude_km;
     float dr2 = distance_km * (distance_km + 2.0 * radial_distance * zenith_cosine);
-    return max(0.0, altitude_km + dr2 / (sqrt(max(0.0, radial_distance * radial_distance + dr2)) + radial_distance));
+    return max(0.0,
+               altitude_km + dr2 / (sqrt(max(0.0, radial_distance * radial_distance + dr2)) + radial_distance));
 }
 
 float topDistance(float altitude_km, float zenith_cosine) {
     float radial_projection = (PLANET + altitude_km) * zenith_cosine;
     float squared_radius_difference = (TOP - altitude_km) * (2.0 * PLANET + TOP + altitude_km);
     float half_chord = sqrt(radial_projection * radial_projection + squared_radius_difference);
-    return radial_projection < 0.0 ? half_chord - radial_projection : squared_radius_difference / max(0.000001, half_chord + radial_projection);
+    return radial_projection < 0.0 ? half_chord - radial_projection
+                                   : squared_radius_difference / max(0.000001, half_chord + radial_projection);
 }
 
 float groundDistance(float altitude_km, float zenith_cosine) {
     float radial_projection = -(PLANET + altitude_km) * zenith_cosine;
     float squared_radius_difference = altitude_km * (2.0 * PLANET + altitude_km);
-    return squared_radius_difference / max(0.000001, radial_projection + sqrt(max(0.0, radial_projection * radial_projection - squared_radius_difference)));
+    return squared_radius_difference
+           / max(0.000001, radial_projection
+                               + sqrt(max(0.0, radial_projection * radial_projection - squared_radius_difference)));
 }
 
 vec3 profiles(float altitude_km) {
@@ -68,7 +74,8 @@ vec3 airScattering(vec3 density, float rain) {
 
 // Integral of a constant source across one segment, including the small optical depth limit.
 vec3 stepWeight(vec3 depth, vec3 through, float segment_length) {
-    return segment_length * mix(1.0 - 0.5 * depth, (1.0 - through) / max(vec3(1e-6), depth), greaterThan(depth, vec3(0.002)));
+    return segment_length
+           * mix(1.0 - 0.5 * depth, (1.0 - through) / max(vec3(1e-6), depth), greaterThan(depth, vec3(0.002)));
 }
 
 // Endpoints are texel centres. Horizon rays get the highest angular resolution.
@@ -96,7 +103,8 @@ vec3 multipleSource(float altitude_km, float zenith_cosine, float rain) {
     // Two adjacent 32x32 endpoints. Keep the horizon at node 12 exactly.
     float lookup_u = (sign(zenith_cosine) * sqrt(abs(zenith_cosine)) * 19.0 + 12.0) / 31.0;
     vec2 size = textureSize(airMultiple, 0);
-    vec2 uv = (clamp(vec2(lookup_u, sqrt(altitude_km / TOP)), 0.0, 1.0) * (size * vec2(0.5, 1.0) - 1.0) + 0.5) / size;
+    vec2 uv =
+        (clamp(vec2(lookup_u, sqrt(altitude_km / TOP)), 0.0, 1.0) * (size * vec2(0.5, 1.0) - 1.0) + 0.5) / size;
     if (rain <= 0.0) return textureLod(airMultiple, uv, 0.0).rgb;
     if (rain >= 1.0) return textureLod(airMultiple, uv + vec2(0.5, 0.0), 0.0).rgb;
     return mix(textureLod(airMultiple, uv, 0.0).rgb, textureLod(airMultiple, uv + vec2(0.5, 0.0), 0.0).rgb, rain);
@@ -107,7 +115,8 @@ vec2 airPhase(float scatter_cosine, float rain) {
     float anisotropy = mix(0.89, 0.78, rain);
     float inv = inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
     float rayleigh = (3.0 / (16.0 * AIR_PI)) * (1.0 + scatter_cosine * scatter_cosine);
-    float mie = rayleigh * (2.0 * (1.0 - anisotropy * anisotropy) / (2.0 + anisotropy * anisotropy)) * inv * inv * inv;
+    float mie =
+        rayleigh * (2.0 * (1.0 - anisotropy * anisotropy) / (2.0 + anisotropy * anisotropy)) * inv * inv * inv;
     // During rain a diffuse incident field replaces the unresolved fraction
     // of the direct beam. Both kernels retain unit angular integral.
     return mix(vec2(rayleigh, mie), vec2(0.25 / AIR_PI), 0.93 * rain);

@@ -6,8 +6,10 @@ const float RADIUS = 0.626;
 // ring plane. The same extinction profile casts a soft shadow on the globe.
 float ringDensity(float ring_radius, float span) {
     float filter_width = clamp(span, 0.004, 0.35);
-    float belt = smoothstep(1.13 - filter_width, 1.19 + filter_width, ring_radius) * (1.0 - smoothstep(2.62 - filter_width, 2.78 + filter_width, ring_radius));
-    float gap = smoothstep(1.67 - filter_width, 1.72 + filter_width, ring_radius) * (1.0 - smoothstep(1.8 - filter_width, 1.83 + filter_width, ring_radius));
+    float belt = smoothstep(1.13 - filter_width, 1.19 + filter_width, ring_radius)
+                 * (1.0 - smoothstep(2.62 - filter_width, 2.78 + filter_width, ring_radius));
+    float gap = smoothstep(1.67 - filter_width, 1.72 + filter_width, ring_radius)
+                * (1.0 - smoothstep(1.8 - filter_width, 1.83 + filter_width, ring_radius));
     float broad_noise = cloudNoise(vec3(ring_radius * 6.0, 0.0, 77.0), 256, false);
     float medium_noise = cloudNoise(vec3(ring_radius * 33.0, 0.0, 51.0), 256, false) - 0.5;
     float fine_noise = cloudNoise(vec3(ring_radius * 145.0, 0.0, 19.0), 512, false) - 0.5;
@@ -32,7 +34,7 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
     float center_projection = dot(view_direction, centre);
     float discriminant = RADIUS * RADIUS + center_projection * center_projection - 1.0;
     float nearT = 4.0;
-    if (center_projection > 0.0 && discriminant>-0.044) {
+    if (center_projection > 0.0 && discriminant > -0.044) {
         float hit_distance = center_projection - sqrt(max(0.0, discriminant));
         vec3 surface_normal = normalize(hit_distance * view_direction - centre);
         float limb = saturate(dot(-view_direction, surface_normal));
@@ -92,12 +94,16 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
     float ring_dot_light = dot(north, light);
     float incidence_cosine = max(0.02, abs(ring_dot_light)), view_cosine = max(0.031, slope);
     float view_transmittance = exp(-tau), light_transmittance = exp(-depth / incidence_cosine);
-    float ring_scattering = incidence_cosine / (incidence_cosine + view_cosine) * (1.0 - light_transmittance * view_transmittance);
+    float ring_scattering =
+        incidence_cosine / (incidence_cosine + view_cosine) * (1.0 - light_transmittance * view_transmittance);
     if (latitude * ring_dot_light > 0.0)
-        ring_scattering = abs(incidence_cosine - view_cosine) < 0.002 ? tau * view_transmittance : (light_transmittance - view_transmittance) * incidence_cosine / (incidence_cosine - view_cosine);
+        ring_scattering =
+            abs(incidence_cosine - view_cosine) < 0.002
+                ? tau * view_transmittance
+                : (light_transmittance - view_transmittance) * incidence_cosine / (incidence_cosine - view_cosine);
     float angular_separation = 1.0 - clamp(dot(view_direction, light), -1.0, 1.0);
     float phase = 0.48 + 0.083 * pow(0.054 + angular_separation, -1.32);
     vec3 dust = vec3(0.163, 0.125, 0.098) * phase * (0.012 + 0.988 * shadow);
-    return behind * view_transmittance + dust * (ring_scattering + 0.066 * (1.0 - view_transmittance))+
-        vec3(0.018, 0.007, 0.014) * (1.0 - view_transmittance) * (1.0 - shadow);
+    return behind * view_transmittance + dust * (ring_scattering + 0.066 * (1.0 - view_transmittance))
+           + vec3(0.018, 0.007, 0.014) * (1.0 - view_transmittance) * (1.0 - shadow);
 }

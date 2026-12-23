@@ -20,7 +20,9 @@ vec3 galacticDirection(vec3 view_direction) {
 
 vec3 milkyWay(vec3 galactic_direction, float angle) {
     if (abs(galactic_direction.y) >= 0.38268343) return vec3(0.0);
-    vec2 uv = 0.5 + vec2(atan(galactic_direction.z, galactic_direction.x) * 0.159154943, -asin(galactic_direction.y) * 1.27323954);
+    vec2 uv = 0.5
+              + vec2(atan(galactic_direction.z, galactic_direction.x) * 0.159154943,
+                     -asin(galactic_direction.y) * 1.27323954);
     float edge = 1.0 - smoothstep(0.28, 0.5, abs(uv.y - 0.5));
     // Angular footprint matches the source's 8192 samples per full circle.
     // Retrieve a broader band separately for a bounded local contrast boost.
@@ -36,7 +38,6 @@ vec3 milkyWay(vec3 galactic_direction, float angle) {
     return max(vec3(0.17), colour) * KV_GALAXY * edge * radiance * ratio / (1.0 + 1.37 * stellar_luminance);
 }
 
-
 uniform sampler2D stars;
 
 // One cell stores a point, not a rasterized footprint. Project the subtexel
@@ -44,28 +45,35 @@ uniform sampler2D stars;
 // Faces have a one-cell border so taps on either side see the same stars.
 vec3 foregroundStars(vec3 galactic_direction, float pixelAngle) {
     vec3 absolute_direction = abs(galactic_direction);
-    int axis = absolute_direction.x >= absolute_direction.y && absolute_direction.x >= absolute_direction.z ? 0 : absolute_direction.y >= absolute_direction.z ? 1 : 2;
-    vec3 face_direction = axis == 0 ? galactic_direction : axis == 1 ? galactic_direction.yzx : galactic_direction.zxy;
+    int axis = absolute_direction.x >= absolute_direction.y && absolute_direction.x >= absolute_direction.z ? 0
+               : absolute_direction.y >= absolute_direction.z                                               ? 1
+                                                                                                            : 2;
+    vec3 face_direction = axis == 0   ? galactic_direction
+                          : axis == 1 ? galactic_direction.yzx
+                                      : galactic_direction.zxy;
     int face = 2 * axis + int(face_direction.x < 0.0);
     int side = textureSize(stars, 0).x;
     float half_extent = float(side - 2) * 0.5;
-    vec2 xy = clamp((face_direction.yz / abs(face_direction.x) + 1.0) * half_extent, vec2(0.0), vec2(half_extent * 2.0 - 0.0001));
+    vec2 xy = clamp((face_direction.yz / abs(face_direction.x) + 1.0) * half_extent, vec2(0.0),
+                    vec2(half_extent * 2.0 - 0.0001));
     ivec2 cell = ivec2(xy);
     vec2 frac = fract(xy);
     float scale = abs(face_direction.x) / (pixelAngle * half_extent);
     vec3 sum = vec3(0.0);
-    for (int offset_y = -1; offset_y <= 1; offset_y++) for (int offset_x = -1; offset_x <= 1; offset_x++) {
-        ivec2 tap = cell + ivec2(1 + offset_x, face * side + 1 + offset_y);
-        vec4 hit = texelFetch(stars, tap, 0);
-        if (hit.z == 0.0) continue;
-        vec2 delta = (vec2(offset_x, offset_y) + hit.xy - frac) * scale;
-        float radial = dot(face_direction.yz, delta);
-        float radial_distance_squared = max(0.0, dot(delta, delta) - radial * radial);
-        float flux = hit.z * hit.z;
-        float sigma = 0.42 + (0.04 + 0.28 * hit.z) * clamp(viewHeight / 1080.0, 0.7, 2.5);
-        float psf = exp(-0.5 * radial_distance_squared / (sigma * sigma)) + 0.021 * flux * exp(-0.13 * radial_distance_squared);
-        vec3 star_color = vec3(0.90, 1.0, 1.19) + (hit.w - 0.5) * vec3(1.22, -0.15, -1.38);
-        sum += star_color * (psf * flux * (1.26 + 1.83 * hit.z));
-    }
+    for (int offset_y = -1; offset_y <= 1; offset_y++)
+        for (int offset_x = -1; offset_x <= 1; offset_x++) {
+            ivec2 tap = cell + ivec2(1 + offset_x, face * side + 1 + offset_y);
+            vec4 hit = texelFetch(stars, tap, 0);
+            if (hit.z == 0.0) continue;
+            vec2 delta = (vec2(offset_x, offset_y) + hit.xy - frac) * scale;
+            float radial = dot(face_direction.yz, delta);
+            float radial_distance_squared = max(0.0, dot(delta, delta) - radial * radial);
+            float flux = hit.z * hit.z;
+            float sigma = 0.42 + (0.04 + 0.28 * hit.z) * clamp(viewHeight / 1080.0, 0.7, 2.5);
+            float psf = exp(-0.5 * radial_distance_squared / (sigma * sigma))
+                        + 0.021 * flux * exp(-0.13 * radial_distance_squared);
+            vec3 star_color = vec3(0.90, 1.0, 1.19) + (hit.w - 0.5) * vec3(1.22, -0.15, -1.38);
+            sum += star_color * (psf * flux * (1.26 + 1.83 * hit.z));
+        }
     return sum;
 }

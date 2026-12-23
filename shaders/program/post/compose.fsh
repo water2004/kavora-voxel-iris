@@ -60,7 +60,8 @@ void main() {
         float cloud_dist;
         vec4 cloud_layer = resolveCloud(uv, cloud_dist);
         vec4 fog_to_pane = fogAt(uv, dist_to_front);
-        vec3 cloud_behind_pane = max(vec3(0.0), cloud_layer.rgb - fog_to_pane.rgb * cloud_layer.a) / max(0.001, fog_to_pane.a);
+        vec3 cloud_behind_pane =
+            max(vec3(0.0), cloud_layer.rgb - fog_to_pane.rgb * cloud_layer.a) / max(0.001, fog_to_pane.a);
         hdr_color = cloud_behind_pane + (1.0 - cloud_layer.a) * hdr_color;
     }
 #endif
@@ -70,15 +71,14 @@ void main() {
         vec4 transparent_color = texelFetch(colortex4, pixel_xy, 0);
         if (is_water) hdr_color = lit_opaque.rgb;
         vec3 transparent_normal = octDecode(transparent_layer.normal);
-        float medium_thickness = has_back_opaque && dot(back_opaque_pos - front_pos, ray_dir) > 0.0
-                              && (!is_water || dot(back_opaque_pos - front_pos, transparent_normal) < 0.0)
-            ? length(back_opaque_pos - front_pos)
-            : 0.0;
+        float medium_thickness =
+            has_back_opaque && dot(back_opaque_pos - front_pos, ray_dir) > 0.0
+                    && (!is_water || dot(back_opaque_pos - front_pos, transparent_normal) < 0.0)
+                ? length(back_opaque_pos - front_pos)
+                : 0.0;
         float optical_parallax;
-        hdr_color = interfaceRadiance(
-            hdr_color, front_pos, ray_dir, transparent_normal,
-            transparent_layer.material, transparent_layer.sky, transparent_color, medium_thickness, optical_parallax
-        );
+        hdr_color = interfaceRadiance(hdr_color, front_pos, ray_dir, transparent_normal, transparent_layer.material,
+                                      transparent_layer.sky, transparent_color, medium_thickness, optical_parallax);
         motion_tag = is_water ? WATER_TAG + optical_parallax : GLASS_TAG;
     } else if (has_front_surface && has_back_opaque && lit_opaque.a < 0.56 && !is_hand) {
         hdr_color = gloss(hdr_color, front_pos, ray_dir, face_meta);
@@ -86,9 +86,9 @@ void main() {
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
     if (!is_hand) {
-        float surface_sky_light = has_front_surface
-            ? (has_transparent ? transparent_layer.sky : textureLod(colortex1, sceneUV(uv), 0.0).w)
-            : 1.0;
+        float surface_sky_light = has_front_surface ? (has_transparent ? transparent_layer.sky
+                                                                       : textureLod(colortex1, sceneUV(uv), 0.0).w)
+                                                    : 1.0;
         float fog_reach = has_front_surface ? dist_to_front : fogRange(float(fogSteps));
         hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, has_front_surface, surface_sky_light);
     }
@@ -98,10 +98,12 @@ void main() {
     if (!is_hand && !is_glass_pane && isEyeInWater == 0) {
         float cloud_dist;
         vec4 cloud_layer = resolveCloud(uv, cloud_dist);
-        bool cloud_hides_terrain = motion_tag == OPAQUE_TAG && cloud_layer.a > 0.85 && cloud_dist * 1.3 < dist_to_front;
+        bool cloud_hides_terrain =
+            motion_tag == OPAQUE_TAG && cloud_layer.a > 0.85 && cloud_dist * 1.3 < dist_to_front;
         if (cloud_dist > 0.0 && ((!has_front_surface && cloud_layer.a > 0.01) || cloud_hides_terrain)) {
             float cloud_luma = luminance(cloud_layer.rgb);
-            float cloud_share = cloud_luma / max(0.00001, cloud_luma + luminance(hdr_color) * (1.0 - cloud_layer.a));
+            float cloud_share =
+                cloud_luma / max(0.00001, cloud_luma + luminance(hdr_color) * (1.0 - cloud_layer.a));
             float tag = cloud_tag(cloud_dist, cloud_share * cloud_layer.a);
             if (SKY_TAG - tag > 0.0005) motion_tag = tag;
         }

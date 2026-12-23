@@ -21,6 +21,7 @@ void scan(int lane, int first, int offset, inout vec4 sum) {
     prefix[first + 3] = sum;
     barrier();
 }
+
 void main() {
     float sine = keyDir().y;
     if (sine <= 0.04) return;

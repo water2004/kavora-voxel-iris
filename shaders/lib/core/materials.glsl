@@ -62,7 +62,12 @@ const int MAT_HORN_FAN = 61;
 const int MAT_TUBE_FAN = 62;
 const int MAT_VERDANT_FROGLIGHT = 63;
 
-bool isFoliage(int id) { return id == MAT_LEAVES || id == MAT_FOLIAGE; }
-bool isGlassBlock(int id) { return id == MAT_TINTED_GLASS || id == MAT_CLEAR_GLASS || id == MAT_ICE; }
+bool isFoliage(int id) {
+    return id == MAT_LEAVES || id == MAT_FOLIAGE;
+}
+
+bool isGlassBlock(int id) {
+    return id == MAT_TINTED_GLASS || id == MAT_CLEAR_GLASS || id == MAT_ICE;
+}
 
 #endif

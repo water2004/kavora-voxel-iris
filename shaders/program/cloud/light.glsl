@@ -35,7 +35,8 @@ float opticalOpacity(int level, vec2 horizontal_position, int upper_layer) {
 // the vertical pair, including all trilinear taps, lie inside one brick.
 vec2 pairOpacity(int level, vec2 horizontal_position, int upper_layer, float gap) {
     if (gap > 0.5 / 255.0) return vec2(0.0);
-    return vec2(opticalOpacity(level, horizontal_position, upper_layer), opticalOpacity(level, horizontal_position, upper_layer - 1));
+    return vec2(opticalOpacity(level, horizontal_position, upper_layer),
+                opticalOpacity(level, horizontal_position, upper_layer - 1));
 }
 
 vec2 pairSky(vec2 opacity, inout float upper) {
@@ -65,8 +66,14 @@ vec2 opticalSun(int level, vec2 horizontal_position, int upper_layer, vec3 light
         if (horizontal_distance <= CLOUD_RANGE) {
             int sample_level = cloudLevel(horizontal_distance);
             float weight = stepLength * cloud_extinction();
-            if (high) tau.x += bulkWater(materialAt(sample_level, sample_xz, heightCell(sample_heights.x), horizontal_distance)) * weight;
-            if (low) tau.y += bulkWater(materialAt(sample_level, sample_xz, heightCell(sample_heights.y), horizontal_distance)) * weight;
+            if (high)
+                tau.x += bulkWater(
+                             materialAt(sample_level, sample_xz, heightCell(sample_heights.x), horizontal_distance))
+                         * weight;
+            if (low)
+                tau.y += bulkWater(
+                             materialAt(sample_level, sample_xz, heightCell(sample_heights.y), horizontal_distance))
+                         * weight;
         }
         interval_start += stepLength;
         stepLength *= 1.46;
@@ -82,31 +89,30 @@ void storePair(ivec3 dst, int level, vec2 horizontal_position, int upper_layer, 
 
 // 8x8 workgroup, eight columns, 32 vertical pairs per column. Each
 // invocation owns four pairs. Neighbouring rows read neighbouring pairs.
-shared vec2 slabs[32*8];
+shared vec2 slabs[32 * 8];
 
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     int level = id.z;
-    int col = id.x&7;
-    int row = id.y&7;
+    int col = id.x & 7;
+    int row = id.y & 7;
     bool split = cloudRelight == 0 && !cloudDirty(level);
-    int batch = split ? 0 : (id.x>>5) + 4 * (id.y>>6);
-    int slice = (5 * frameCounter + batch)&7;
+    int batch = split ? 0 : (id.x >> 5) + 4 * (id.y >> 6);
+    int slice = (5 * frameCounter + batch) & 7;
     // A compact 2x4 footprint keeps nearby columns in the same wave.
-    ivec2 tile = split ? ivec2((id.x>>3) * 2 + (col&1), (id.y>>3) * 4 + (col>>1))
-                     : id.xy&ivec2(31, 63);
-    ivec2 local = 2 * (tile * ivec2(4, 2) + ivec2(slice&3, slice>>2));
+    ivec2 tile = split ? ivec2((id.x >> 3) * 2 + (col & 1), (id.y >> 3) * 4 + (col >> 1)) : id.xy & ivec2(31, 63);
+    ivec2 local = 2 * (tile * ivec2(4, 2) + ivec2(slice & 3, slice >> 2));
     bool due = opticalDue(local, level, batch);
     ivec2 cell = cloudWindow[level].xy + local - 128;
     vec2 horizontal_position = (vec2(local) - 127.0) * cloudResidual[level].z - cloudResidual[level].xy;
-    ivec2 brick = (cell>>2)&63;
+    ivec2 brick = (cell >> 2) & 63;
     uint sunMask = 0u;
     if (split && due) {
         for (int iteration = 0; iteration < 4; iteration++) {
             int top_down_index = row + 8 * iteration;
             int brick_height = 31 - top_down_index;
             float gap = texelFetch(clearanceTex, ivec3(brick, brick_height + level * 32), 0).r;
-            if (gap < 1.75 / 255.0) sunMask |= 1u<<iteration;
+            if (gap < 1.75 / 255.0) sunMask |= 1u << iteration;
             slabs[8 * top_down_index + col] = pairOpacity(level, horizontal_position, 2 * brick_height + 1, gap);
         }
     }
@@ -122,7 +128,7 @@ void main() {
     if (!due) return;
     float upper = 0.0;
     vec3 light = cloudLight();
-    for (int iteration = 0; iteration < (split?4:32); iteration++) {
+    for (int iteration = 0; iteration < (split ? 4 : 32); iteration++) {
         int top_down_index = split ? row + 8 * iteration : iteration;
         int brick_height = 31 - top_down_index;
         int upper_layer = 2 * brick_height + 1;
@@ -130,7 +136,7 @@ void main() {
         bool lit;
         if (split) {
             sky = slabs[8 * top_down_index + col];
-            lit = (sunMask&(1u<<iteration)) != 0u;
+            lit = (sunMask & (1u << iteration)) != 0u;
         } else {
             // Scrolls and cuts need more than one batch. Keep the
             // original column schedule and update every exposed strip.
@@ -138,6 +144,7 @@ void main() {
             sky = pairSky(pairOpacity(level, horizontal_position, upper_layer, gap), upper);
             lit = gap < 1.75 / 255.0;
         }
-        storePair(ivec3((cell>>1)&127, upper_layer + level * 64), level, horizontal_position, upper_layer, light, sky, lit);
+        storePair(ivec3((cell >> 1) & 127, upper_layer + level * 64), level, horizontal_position, upper_layer,
+                  light, sky, lit);
     }
 }

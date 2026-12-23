@@ -1,7 +1,13 @@
 #include "/lib/sky/sky_air.glsl"
 #include "/lib/sky/climate.glsl"
-vec3 airDiffuse() {return airLight(6) * KV_SKY; }
-vec3 directLight() {return airLight(dot(sunDir(), keyDir()) > 0.0?0:1) / AIR_PI; }
+vec3 airDiffuse() {
+    return airLight(6) * KV_SKY;
+}
+
+vec3 directLight() {
+    return airLight(dot(sunDir(), keyDir()) > 0.0 ? 0 : 1) / AIR_PI;
+}
+
 float ozoneColumn(float altitude_km) {
     float ozone_offset = clamp(altitude_km - 25.0, -15.0, 15.0);
     return 7.5 + ozone_offset * (1.0 - abs(ozone_offset) / 30.0);
@@ -21,7 +27,8 @@ vec3 pathDensity(float altitude_km, float zenith_cosine, float segment_length) {
     vec2 invH = vec2(0.125, 1.0 / 1.2);
     vec2 scaled_height_change = height_span * invH;
     vec2 correction = 4.0 * sag * inversesqrt(36.0 + scaled_height_change * scaled_height_change);
-    vec2 density = exp(min(vec2(1.0), (correction - min(altitude_km, end)) * invH)) * (1.0 - exp(-scaled_height_change)) / scaled_height_change;
+    vec2 density = exp(min(vec2(1.0), (correction - min(altitude_km, end)) * invH))
+                   * (1.0 - exp(-scaled_height_change)) / scaled_height_change;
     return vec3(min(density, vec2(1.0)), abs(ozoneColumn(altitude_km) - ozoneColumn(end)) / height_span);
 }
 
@@ -34,8 +41,8 @@ vec3 airPerspective(vec3 sceneLinear, vec3 ray, float meters) {
     vec3 transmittance = exp(-tau);
     float light_cosine = dot(ray, sunDir());
     vec3 source = airSource(density, airPhase(light_cosine, rainStrength), rainStrength) * airLight(0)
-                + airSource(density, airPhase(-light_cosine, rainStrength), rainStrength) * airLight(1)
-                + airScattering(density, rainStrength) * airLight(5);
+                  + airSource(density, airPhase(-light_cosine, rainStrength), rainStrength) * airLight(1)
+                  + airScattering(density, rainStrength) * airLight(5);
     return sceneLinear * transmittance + source * stepWeight(tau, transmittance, segment_length);
 }
 

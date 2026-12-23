@@ -12,35 +12,28 @@ vec4 viewerClimate() {
 
 // Biome-dependent tint multiplier for diffuse ambient sky light (brighter over snow, warmer over desert).
 vec3 skyReturn(vec4 climate) {
-    return vec3(1.0)
-         + climate.x * vec3(-0.17, 0.055, -0.09)
-         + climate.y * vec3(0.21, 0.065, -0.13)
-         + climate.z * vec3(0.08, 0.235, 0.37)
-         + climate.w * vec3(-0.095, 0.05, 0.12);
+    return vec3(1.0) + climate.x * vec3(-0.17, 0.055, -0.09) + climate.y * vec3(0.21, 0.065, -0.13)
+           + climate.z * vec3(0.08, 0.235, 0.37) + climate.w * vec3(-0.095, 0.05, 0.12);
 }
 
 // Biome-dependent color tint for distant atmospheric haze.
 vec3 hazeTint(vec4 climate) {
-    return vec3(1.0)
-         + climate.x * vec3(-0.12, 0.035, -0.045)
-         + climate.y * vec3(0.21, 0.01, -0.22)
-         + climate.z * vec3(-0.045, 0.025, 0.095)
-         + climate.w * vec3(-0.12, 0.04, 0.105);
+    return vec3(1.0) + climate.x * vec3(-0.12, 0.035, -0.045) + climate.y * vec3(0.21, 0.01, -0.22)
+           + climate.z * vec3(-0.045, 0.025, 0.095) + climate.w * vec3(-0.12, 0.04, 0.105);
 }
 
 // Sea-level atmospheric haze extinction density (in inverse blocks), modulated by biome and rain.
 float hazeDensity(vec4 climate, float rain_amount) {
     return (0.00072 + dot(climate, vec4(0.00076, 0.00048, 0.00025, 0.00054)))
-         + 0.0035 * rain_amount * (1.0 - 0.85 * climate.y + 0.24 * climate.z);
+           + 0.0035 * rain_amount * (1.0 - 0.85 * climate.y + 0.24 * climate.z);
 }
 
 // Underwater RGB absorption/extinction coefficients per block (marsh water absorbs blue, ocean water stays clearer).
 vec3 waterAttenuation(vec4 climate) {
-    return (vec3(0.153, 0.071, 0.047)
-          + vec3(0.028, 0.026, 0.128) * climate.x * climate.x
-          + vec3(0.049, 0.032, 0.054) * climate.y
-          - vec3(0.037, 0.022, 0.014) * climate.z
-          - vec3(0.012, 0.021, 0.012) * climate.w) * KV_WATER_DENSITY;
+    return (vec3(0.153, 0.071, 0.047) + vec3(0.028, 0.026, 0.128) * climate.x * climate.x
+            + vec3(0.049, 0.032, 0.054) * climate.y - vec3(0.037, 0.022, 0.014) * climate.z
+            - vec3(0.012, 0.021, 0.012) * climate.w)
+           * KV_WATER_DENSITY;
 }
 
 // Underwater suspended-particle scattering coefficient.

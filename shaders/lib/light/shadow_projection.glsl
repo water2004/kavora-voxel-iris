@@ -4,6 +4,7 @@
 float shadow_warp_scale(vec2 clip_xy) {
     return 0.16 + 0.84 * length(clip_xy);
 }
+
 vec3 warp_shadow_position(vec3 clip_position, float warp_scale) {
     return vec3(clip_position.xy / warp_scale, clip_position.z * 0.35);
 }

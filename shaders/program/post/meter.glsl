@@ -1,8 +1,10 @@
 #include "/lib/core/view.glsl"
 uniform sampler2D colortex10;
 layout(local_size_x = 8, local_size_y = 8) in;
-const ivec3 workGroups=ivec3(1,1,1);
-layout(std430, binding = KV_BIND_METER) buffer Meter { vec4 exposure; };
+const ivec3 workGroups = ivec3(1, 1, 1);
+layout(std430, binding = KV_BIND_METER) buffer Meter {
+    vec4 exposure;
+};
 
 // Compute shader auto-exposure meter: one 8x8 workgroup builds a 64-bin log-luminance
 // histogram across a 128x72 grid of the linear HDR scene (colortex10), trims the darkest 12%

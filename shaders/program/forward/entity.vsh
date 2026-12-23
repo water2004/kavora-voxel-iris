@@ -12,5 +12,6 @@ void main() {
     vec3 pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
     vec3 world_normal = safeUnit(mat3(gbufferModelViewInverse) * normalMatrix * vaNormal);
     float sun_facing_cosine = max(0.0, dot(world_normal, keyDir()));
-    vertex_illumination.rgb = compute_forward_light(pos_relative_to_camera, block_and_sky_light, world_normal, sun_facing_cosine);
+    vertex_illumination.rgb =
+        compute_forward_light(pos_relative_to_camera, block_and_sky_light, world_normal, sun_facing_cosine);
 }

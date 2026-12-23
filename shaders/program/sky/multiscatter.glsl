@@ -1,5 +1,5 @@
 layout(local_size_x = 8, local_size_y = 8) in;
-const ivec3 workGroups=ivec3(8,4,1);
+const ivec3 workGroups = ivec3(8, 4, 1);
 #include "/lib/sky/air_model.glsl"
 layout(rgba16f) uniform writeonly image2D multiOut;
 
@@ -11,7 +11,7 @@ void main() {
     if (any(greaterThanEqual(output_pixel, res))) return;
     int width = res.x / 2;
     float rain = float(output_pixel.x / width);
-    vec2 uv = vec2(output_pixel.x%width, output_pixel.y) / vec2(width - 1, res.y - 1);
+    vec2 uv = vec2(output_pixel.x % width, output_pixel.y) / vec2(width - 1, res.y - 1);
     float altitude_km = TOP * uv.y * uv.y;
     float encoded_light_angle = (uv.x * 31.0 - 12.0) / 19.0;
     float lightMu = encoded_light_angle * abs(encoded_light_angle);
@@ -27,21 +27,27 @@ void main() {
         float zenith_cosine = horizon + horizon_offset * abs(horizon_offset) * side;
         float weight = abs(horizon_offset) * side / (8.0 * 4.0);
         float span = ground ? groundDistance(altitude_km, zenith_cosine) : topDistance(altitude_km, zenith_cosine);
-        vec4 scatter_cosine = zenith_cosine * lightMu + lightX * sqrt(1.0 - zenith_cosine * zenith_cosine) * vec4(0.9238795, 0.3826834, -0.3826834, -0.9238795);
+        vec4 scatter_cosine = zenith_cosine * lightMu
+                              + lightX * sqrt(1.0 - zenith_cosine * zenith_cosine)
+                                    * vec4(0.9238795, 0.3826834, -0.3826834, -0.9238795);
         vec3 transmittance = vec3(1.0);
         float segment_start = 0.0;
         for (int step_index = 1; step_index <= 20; ++step_index) {
             float step_fraction = float(step_index) / 20.0;
-            float segment_end = span * (ground ? step_fraction * (2.0 - step_fraction) : step_fraction * step_fraction);
+            float segment_end =
+                span * (ground ? step_fraction * (2.0 - step_fraction) : step_fraction * step_fraction);
             float midpoint_distance = 0.5 * (segment_start + segment_end);
             float sample_altitude = altitude(altitude_km, zenith_cosine, midpoint_distance);
             vec3 density = profiles(sample_altitude);
             vec3 tau = airExtinction(density, rain) * (segment_end - segment_start);
             vec3 stepT = exp(-tau);
-            vec3 kappa = transmittance * airScattering(density, rain) * stepWeight(tau, stepT, segment_end - segment_start);
-            vec4 local = ((PLANET + altitude_km) * lightMu + midpoint_distance * scatter_cosine) / (PLANET + sample_altitude);
+            vec3 kappa =
+                transmittance * airScattering(density, rain) * stepWeight(tau, stepT, segment_end - segment_start);
+            vec4 local = ((PLANET + altitude_km) * lightMu + midpoint_distance * scatter_cosine)
+                         / (PLANET + sample_altitude);
             vec3 incident = vec3(0.0);
-            for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index) incident += pathToLight(sample_altitude, local[azimuth_index], rain, 0.00465);
+            for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index)
+                incident += pathToLight(sample_altitude, local[azimuth_index], rain, 0.00465);
             source += weight * kappa * incident * (0.25 / AIR_PI);
             feedback += weight * 4.0 * kappa;
             transmittance *= stepT;
@@ -51,7 +57,8 @@ void main() {
             vec4 local = ((PLANET + altitude_km) * lightMu + span * scatter_cosine) / PLANET;
             for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index) {
                 float cosine = max(local[azimuth_index], 0.0);
-                source += weight * transmittance * (ALBEDO / AIR_PI) * cosine * pathToLight(0.0, local[azimuth_index], rain, 0.00465);
+                source += weight * transmittance * (ALBEDO / AIR_PI) * cosine
+                          * pathToLight(0.0, local[azimuth_index], rain, 0.00465);
             }
             feedback += weight * 4.0 * transmittance * ALBEDO;
         }

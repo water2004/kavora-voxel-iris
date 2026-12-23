@@ -4,9 +4,7 @@
 vec2 windOffset(vec3 pos_relative_to_camera, int material_id, float mid_block_y, float sky_light) {
     vec3 world_pos = cameraPosition + pos_relative_to_camera;
     float height_flex = material_id == MAT_LEAVES ? 0.3 : smoothstep(0.0, 0.9, 0.5 - mid_block_y / 64.0);
-    vec2 wave_xz = vec2(
-        sin(world_pos.x * 0.51 + world_pos.z * 0.27 + frameTimeCounter * 2.1),
-        cos(world_pos.z * 0.51 + frameTimeCounter * 1.46)
-    );
+    vec2 wave_xz = vec2(sin(world_pos.x * 0.51 + world_pos.z * 0.27 + frameTimeCounter * 2.1),
+                        cos(world_pos.z * 0.51 + frameTimeCounter * 1.46));
     return wave_xz * height_flex * (0.026 + 0.042 * rainStrength) * sky_light * KV_WAVING;
 }
