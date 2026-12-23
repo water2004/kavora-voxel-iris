@@ -24,12 +24,12 @@ void main() {
         vec3 sky_radiance = textureLod(environmentTex,uv,0.0).rgb;
         // Only the luminous excess near the lens is assigned to the
         // geometrically shadowed light. The rest is diffuse sky.
-        float mu = dot(sample_direction,sunDir());
-        float beam = smoothstep(0.68,0.85,mu) * max(0.0,1.0 - 0.025 / max(1e-6,luminance(sky_radiance)));
+        float sun_cosine = dot(sample_direction,sunDir());
+        float beam = smoothstep(0.68,0.85,sun_cosine) * max(0.0,1.0 - 0.025 / max(1e-6,luminance(sky_radiance)));
         vec3 sky = sky_radiance * (elevation_cosine * (1.0 - beam));
         plus += outerProduct(sky,max(vec3(0.0),sample_direction));
         minus += outerProduct(sky,max(vec3(0.0),-sample_direction));
-        key += sky_radiance * (elevation_cosine * beam * mu);
+        key += sky_radiance * (elevation_cosine * beam * sun_cosine);
         mean += sky * 0.25;
     }
     for (int reduction_step=0;reduction_step < 3;reduction_step++) {

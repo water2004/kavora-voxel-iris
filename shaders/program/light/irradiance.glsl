@@ -2,18 +2,15 @@
 #include "/lib/light/lattice.glsl"
 #include "/lib/water/medium.glsl"
 bool refreshProbe(ivec3 cell) {
-    ivec3 old = cell-ivec3(floor(eyePoint()-viewDeltaCells()))+gridSize/2;
-    int mask = KV_GI_INTERVAL-1;
-    int phase = (cell.y+((cell.z+cellOrigin().z)>>4))&mask;
+    ivec3 old = cell - ivec3(floor(eyePoint() - viewDeltaCells())) + gridSize / 2;
+    int mask = KV_GI_INTERVAL - 1;
+    int phase = (cell.y + ((cell.z + cellOrigin().z)>>4))&mask;
     return frameCounter <= 1 || !inGrid(old) || windowMoved() || phase == (frameCounter&mask)
         || changes[brickIndex(cell)] != 0u;
 }
 float probeSky(ivec3 cell) {
-#ifdef KV_END
-    return 1.0;
-#elif defined(KV_NETHER)
-    return 0.0;
-#else
+    if (is_end) return 1.0;
+    if (is_nether) return 0.0;
     uvec2 self = worldLoad(cell);
     if (self.x != 0u) return skyAccess(self);
     float best = -1.0;
@@ -22,11 +19,10 @@ float probeSky(ivec3 cell) {
         ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1)
     );
     for (int direction_index = 0; direction_index < 6; direction_index++) {
-        uvec2 nb = worldLoad(cell + dirs[direction_index]);
-        if (nb.x != 0u) best = max(best, skyAccess(nb));
+        uvec2 neighbor_voxel = worldLoad(cell + dirs[direction_index]);
+        if (neighbor_voxel.x != 0u) best = max(best, skyAccess(neighbor_voxel));
     }
     return best >= 0.0 ? best : float(eyeBrightnessSmooth.y) / 240.0;
-#endif
 }
 // A continuous sky boundary plus diffuse transport from the first visible
 // face. This is radiance sampled over solid angle, with no inverse-square
@@ -110,9 +106,7 @@ void main() {
     vec3 sky = skyIrradiance();
     vec3 lightDir = keyDir();
     vec3 direct = atmosphericBeam();
-#ifdef KV_OVERWORLD
-    if (dot(sunDir(), lightDir) > 0.0) direct *= 1.25 * KV_SUN;
-#endif
+    if (is_overworld && dot(sunDir(), lightDir) > 0.0) direct *= 1.25 * KV_SUN;
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
     mat3 plus = mat3(0.0), minus = mat3(0.0);

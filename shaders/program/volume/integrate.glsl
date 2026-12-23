@@ -19,9 +19,9 @@ void main() {
         for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
             ivec2 atlas_pixel = column_pixel + cellsXY * fogTile(slice_index);
             vec4 medium = imageLoad(colorimg7, atlas_pixel);
-            vec3 tr = exp(-sigma * medium.w);
-            accumulated_radiance += transmittance * (1.0 - tr) * albedo * medium.rgb;
-            transmittance *= tr;
+            vec3 segment_transmittance = exp(-sigma * medium.w);
+            accumulated_radiance += transmittance * (1.0 - segment_transmittance) * albedo * medium.rgb;
+            transmittance *= segment_transmittance;
             imageStore(colorimg7, atlas_pixel, vec4(accumulated_radiance, 1.0));
         }
         return;
@@ -30,9 +30,9 @@ void main() {
     for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
         ivec2 atlas_pixel = column_pixel + cellsXY * fogTile(slice_index);
         vec4 medium = imageLoad(colorimg7, atlas_pixel);
-        float tr = exp(-medium.w);
-        accumulated_radiance += transmittance * (1.0 - tr) * medium.rgb;
-        transmittance *= tr;
+        float segment_transmittance = exp(-medium.w);
+        accumulated_radiance += transmittance * (1.0 - segment_transmittance) * medium.rgb;
+        transmittance *= segment_transmittance;
         imageStore(colorimg7, atlas_pixel, vec4(accumulated_radiance, transmittance));
     }
 }

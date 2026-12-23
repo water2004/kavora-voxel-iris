@@ -14,10 +14,10 @@ vec3 probeScatter(int probe_index, vec3 ray, float anisotropy) {
     return max(vec3(0.0), lobe_sum / 6.0 + 0.75 * anisotropy * directional_moment);
 }
 
-float hg(float scatter_cosine, float anisotropy) {
-    float inverse_distance = inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
+float henyey_greenstein(float scatter_cosine, float anisotropy) {
+    float inverse_phase_root = inversesqrt(max(0.001, 1.0 + anisotropy * anisotropy - 2.0 * anisotropy * scatter_cosine));
     // E/pi in the directional beam. Fold pi into the normalized phase.
-    return 0.25 * (1.0 - anisotropy * anisotropy) * inverse_distance * inverse_distance * inverse_distance;
+    return 0.25 * (1.0 - anisotropy * anisotropy) * inverse_phase_root * inverse_phase_root * inverse_phase_root;
 }
 
 // Sample incoming light at cell centres. Both the stationary lamp field
@@ -39,7 +39,7 @@ vec3 probeLamp(uvec2 entry, vec3 ray, float anisotropy) {
     float directionality = length(direction_moment);
     float cosine = clamp(dot(direction_moment, ray) / max(0.001, directionality), -1.0, 1.0);
     float width = inversesqrt(1.0 + luminance(lamp_energy));
-    return lamp_energy * mix(1.0, 4.0 * hg(cosine, anisotropy * width), min(1.0, directionality));
+    return lamp_energy * mix(1.0, 4.0 * henyey_greenstein(cosine, anisotropy * width), min(1.0, directionality));
 }
 
 MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool underwater) {

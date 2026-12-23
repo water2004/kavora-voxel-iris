@@ -2,7 +2,7 @@
 // Z in depths below the nominal face. Keep the ray continuous at a seam,
 // wrapping only the lookup into the same sprite, never the adjacent atlas.
 ivec2 reliefCell(ivec2 cell, ivec2 size) {
-    return cell-ivec2(floor(vec2(cell)/vec2(size)))*size;
+    return cell - ivec2(floor(vec2(cell) / vec2(size))) * size;
 }
 
 bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool shadow,
@@ -36,27 +36,27 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
     return false;
 }
 
-vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibility, out float pomDist) {
+vec2 relief(vec2 surface_uv, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibility, out float pomDist) {
     side = vec3(0.0);
     visibility = 1.0;
     pomDist = 0.0;
-    if (isFoliage(material_id) || dot(tbn[0], tbn[0]) < 0.5) return st;
+    if (isFoliage(material_id) || dot(tbn[0], tbn[0]) < 0.5) return surface_uv;
     vec3 tangent_view = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * tbn;
-    if (tangent_view.z >= 0.0) return st;
+    if (tangent_view.z >= 0.0) return surface_uv;
     vec2 size = vec2(textureSize(normals, 0));
-    ivec2 lo = max(ivec2(0), ivec2(round((block_texture_center_uv - block_texture_half_size_uv) * size)));
-    ivec2 hi = min(ivec2(size), ivec2(round((block_texture_center_uv + block_texture_half_size_uv) * size)));
-    ivec2 extent = hi - lo;
-    if (any(lessThanEqual(extent, ivec2(0)))) return st;
+    ivec2 first_texel = max(ivec2(0), ivec2(round((block_texture_center_uv - block_texture_half_size_uv) * size)));
+    ivec2 texel_limit = min(ivec2(size), ivec2(round((block_texture_center_uv + block_texture_half_size_uv) * size)));
+    ivec2 extent = texel_limit - first_texel;
+    if (any(lessThanEqual(extent, ivec2(0)))) return surface_uv;
 
     // A pixel can cover many atlas texels while the relief is still
     // clearly resolved. Change the sampling grid, never the height scale.
     vec2 texel_gradient_x = dx * size, texel_gradient_y = dy * size;
     float area = abs(texel_gradient_x.x * texel_gradient_y.y - texel_gradient_x.y * texel_gradient_y.x);
-    int aligned = findLSB(lo.x|lo.y|extent.x|extent.y);
+    int aligned = findLSB(first_texel.x|first_texel.y|extent.x|extent.y);
     int mip = min(int(0.5 * log2(max(1.0, area))), min(aligned, textureQueryLevels(normals) - 1));
-    ivec4 tile = ivec4(lo, extent)>>mip;
-    vec2 mip_position = (st * size - vec2(lo)) * exp2(-float(mip));
+    ivec4 tile = ivec4(first_texel, extent)>>mip;
+    vec2 mip_position = (surface_uv * size - vec2(first_texel)) * exp2(-float(mip));
     vec2 slope = KV_HEIGHT * tangent_view.xy;
     // The visible face spans one sprite, even at grazing incidence.
     float denom = max(-tangent_view.z, max(abs(slope.x), abs(slope.y)));
@@ -64,7 +64,7 @@ vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibi
     vec3 hit;
     vec2 wall;
     ivec2 cell;
-    if (!traceRelief(tile, mip, vec3(mip_position, 0.0), slope * vec2(tile.zw), 1.000001, false, hit, wall, cell)) return st;
+    if (!traceRelief(tile, mip, vec3(mip_position, 0.0), slope * vec2(tile.zw), 1.000001, false, hit, wall, cell)) return surface_uv;
     pomDist = hit.z * KV_HEIGHT * length(tangent_view) / denom;
 
     vec2 coord = vec2(reliefCell(cell, tile.zw)) + 0.5;

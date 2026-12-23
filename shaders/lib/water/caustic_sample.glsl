@@ -1,9 +1,9 @@
 #include "/lib/water/caustic.glsl"
 #include "/lib/water/wave_strength.glsl"
 float focusAt(vec3 uv) {
-    vec3 at = vec3(fract(uv.xy) * 128.0, uv.z * 8.0) - 0.5;
-    ivec3 base_cell = ivec3(floor(at));
-    vec3 cell_fraction = fract(at);
+    vec3 texel_position = vec3(fract(uv.xy) * 128.0, uv.z * 8.0) - 0.5;
+    ivec3 base_cell = ivec3(floor(texel_position));
+    vec3 cell_fraction = fract(texel_position);
     float sum = 0.0;
     for (int corner_index = 0; corner_index < 8; corner_index++) {
         ivec3 offset = (ivec3(corner_index)>>ivec3(0, 1, 2))&1;
@@ -17,12 +17,12 @@ float focusAt(vec3 uv) {
 float causticGain(vec3 sample_position, vec3 light, vec3 bent, float path) {
     if (path <= 0.0) return 1.0;
     float depth = path * bent.y;
-    vec2 at = cameraPosition.xz + ((sample_position - eyePoint()) + path * bent).xz;
-    float wind = waveStrength(at);
+    vec2 entry_xz = cameraPosition.xz + ((sample_position - eyePoint()) + path * bent).xz;
+    float wind = waveStrength(entry_xz);
     // The swell changes the entry point over a longer period. Apply its
     // displacement to the short band without tiling it four times as fast.
-    vec2 tilt = textureLod(swellTex, fract(at / 64.0), 0.0).zw * wind * KV_SWELL;
-    vec2 origin = at - depth * deflection(tilt, light, bent);
+    vec2 tilt = textureLod(swellTex, fract(entry_xz / 64.0), 0.0).zw * wind * KV_SWELL;
+    vec2 origin = entry_xz - depth * deflection(tilt, light, bent);
     float plane = depth * wind * KV_CHOP / (FOCUS_DEPTH * FOCUS_WIND);
     vec3 uv = vec3(origin / 16.0, clamp(plane - 0.5, 0.5, 7.5) / 8.0);
     float gain = focusAt(uv);

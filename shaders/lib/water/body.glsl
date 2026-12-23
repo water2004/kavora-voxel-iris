@@ -3,9 +3,9 @@
 layout(std430, binding = KV_BIND_BODY_NOISE) buffer BodyNoise { uvec2 samples3D[]; };
 int bodyIndex(ivec3 base_cell) { return base_cell.x + 96 * (base_cell.y + 96 * base_cell.z); }
 vec4 cloudBody(vec3 uv) {
-    vec3 at = fract(uv) * 96.0 - 0.5;
-    ivec3 base_cell = ivec3(floor(at));
-    vec3 cell_fraction = fract(at);
+    vec3 texel_position = fract(uv) * 96.0 - 0.5;
+    ivec3 base_cell = ivec3(floor(texel_position));
+    vec3 cell_fraction = fract(texel_position);
     vec4 sum = vec4(0.0);
     for (int corner_index = 0; corner_index < 8; corner_index++) {
         ivec3 offset = (ivec3(corner_index)>>ivec3(0, 1, 2))&1;

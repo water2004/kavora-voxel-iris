@@ -5,12 +5,8 @@
 bool crystal(int id) {return id >= MAT_SMALL_BUD && id <= MAT_AMETHYST_CLUSTER; }
 bool coral(int id) {return id >= MAT_BRAIN_CORAL && id <= MAT_TUBE_FAN; }
 float defaultMask(int id) {
-#ifdef KV_CORAL_GLOW
-    if (coral(id)) return 0.035;
-#endif
-#ifdef KV_AMETHYST_GLOW
-    if (crystal(id)) return vec4(0.025, 0.032, 0.04, 0.05)[id - MAT_SMALL_BUD];
-#endif
+    if (enable_coral_glow && coral(id)) return 0.035;
+    if (enable_amethyst_glow && crystal(id)) return vec4(0.025, 0.032, 0.04, 0.05)[id - MAT_SMALL_BUD];
     return 0.0;
 }
 float nativeLevel(int id, float game) {

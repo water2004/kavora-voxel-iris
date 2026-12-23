@@ -22,16 +22,16 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
     vec2 upper_slope = max(vec2(0.0), span - source_inset) / (slab_count + source_inset);
     bool open = true, cubes = true;
     for (int slab = 0; slab <= count; slab++) {
-        ivec2 lo = ivec2(floor(lower_slope * float(max(0, slab - 1)) + 0.00001));
-        ivec2 hi = min(ivec2(span), ivec2(ceil(upper_slope * float(slab + 1) - 0.00001)));
+        ivec2 first_cell = ivec2(floor(lower_slope * float(max(0, slab - 1)) + 0.00001));
+        ivec2 last_cell = min(ivec2(span), ivec2(ceil(upper_slope * float(slab + 1) - 0.00001)));
         // At the selected depth every ray is inside the slab.
         // Blocking this smaller rectangle proves a fully opaque beam.
         float slab_fraction = float(slab) / slab_count;
         ivec2 fullLo = ivec2(floor((span + source_inset) * slab_fraction + 0.00001));
         ivec2 fullHi = ivec2(ceil((span - source_inset) * slab_fraction - 0.00001));
         bool blocked = slab < count;
-        for (int row = lo.y; row <= hi.y; row++) {
-            for (int column = lo.x; column <= hi.x; column++) {
+        for (int row = first_cell.y; row <= last_cell.y; row++) {
+            for (int column = first_cell.x; column <= last_cell.x; column++) {
                 ivec3 cell_offset = axis == 0 ? ivec3(slab, column, row) : axis == 1 ? ivec3(column, slab, row) : ivec3(column, row, slab);
                 if (cell_offset == absolute_delta) continue;
                 uvec2 sampleCell = worldLoad(receiver + cell_offset * stepDir);

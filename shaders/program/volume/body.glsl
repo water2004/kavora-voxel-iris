@@ -24,16 +24,16 @@ float billows(vec3 noise_position, int count, uint salt) {
     vec3 grid_position = noise_position * float(count);
     ivec3 cell = ivec3(floor(grid_position));
     vec3 cell_fraction = fract(grid_position);
-    float d2 = 4.0;
+    float nearest_distance_squared = 4.0;
     for (int offset_x = -1; offset_x <= 1; ++offset_x) for (int offset_y = -1; offset_y <= 1; ++offset_y) for (int offset_z = -1; offset_z <= 1; ++offset_z) {
         ivec3 cell_offset = ivec3(offset_x, offset_y, offset_z);
         vec3 center = 0.05 + 0.90 * randomVector(lattice(cell + cell_offset, count, salt));
         vec3 delta = cell_fraction - vec3(cell_offset) - center;
         float distance_squared = dot(delta, delta);
-        float overlap = max(0.10 - abs(d2 - distance_squared), 0.0);
-        d2 = min(d2, distance_squared) - 2.5 * overlap * overlap;
+        float overlap = max(0.10 - abs(nearest_distance_squared - distance_squared), 0.0);
+        nearest_distance_squared = min(nearest_distance_squared, distance_squared) - 2.5 * overlap * overlap;
     }
-    return clamp(1.0 - sqrt(max(0.0, d2)), 0.0, 1.0);
+    return clamp(1.0 - sqrt(max(0.0, nearest_distance_squared)), 0.0, 1.0);
 }
 
 void main() {

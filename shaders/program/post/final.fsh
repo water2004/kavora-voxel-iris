@@ -20,9 +20,7 @@ layout(location = 0) out vec4 final_display_out;
 // filmic tone mapping (AgX or soft-shoulder), contrast, saturation, and night vision.
 vec3 grade_and_tonemap(vec3 linear_hdr) {
     float ev_stops = KV_EV;
-#ifdef KV_AUTO_EXPOSURE
-    ev_stops += exposure.x;
-#endif
+    if (enable_auto_exposure) ev_stops += exposure.x;
     float exposure_gain = exp2(ev_stops);
     if (KV_LOCAL_EXPOSURE > 0.0) {
         vec3 log_luma_mips = vec3(
@@ -66,9 +64,9 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
                          + climate.y * vec3(0.17, -0.012, -0.16)
                          + climate.z * vec3(-0.11, 0.015, 0.19)
                          + climate.w * vec3(-0.09, 0.02, 0.09);
-#ifdef KV_NETHER
-        shadow_lift = KV_BIOMES * vec3(-0.12, 0.08, 0.15) * smoothstep(0.0, 0.22, fogColor.b - fogColor.r);
-#endif
+        if (is_nether) {
+            shadow_lift = KV_BIOMES * vec3(-0.12, 0.08, 0.15) * smoothstep(0.0, 0.22, fogColor.b - fogColor.r);
+        }
         float lift_amount = (1.0 - 0.85 * amber_mask)
                           * (0.28 + 0.72 / (1.0 + 6.0 * exposed_luma))
                           * (1.0 - smoothstep(0.7, 2.2, exposed_luma));

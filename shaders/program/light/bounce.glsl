@@ -3,7 +3,7 @@
 // Four parallel beams per cube face cover the complete 2x2 footprint.
 // The input is always the direct field; never feed back last frame's bounce.
 vec3 gatherLamp(ivec3 cell, ivec3 stepDir) {
-    vec3 tr = vec3(1.0);
+    vec3 transmittance = vec3(1.0);
     vec3 ray_direction = vec3(stepDir);
     for (int step_index = 0; step_index < 8; step_index++) {
         cell += stepDir;
@@ -11,9 +11,9 @@ vec3 gatherLamp(ivec3 cell, ivec3 stepDir) {
         uint kind = worldKind(voxel);
         if (kind == KV_UNKNOWN) break;
         if (kind == KV_AIR || kind == KV_THIN) continue;
-        if (kind == KV_GLASS) { tr *= glassTransmission(voxel); continue; }
-        if (kind == KV_WATER) { tr *= exp(-waterAttenuation(viewerClimate())); continue; }
-        if (cellId(voxel.x) == MAT_LAVA) return molten(worldAlbedo(voxel)) * tr;
+        if (kind == KV_GLASS) { transmittance *= glassTransmission(voxel); continue; }
+        if (kind == KV_WATER) { transmittance *= exp(-waterAttenuation(viewerClimate())); continue; }
+        if (cellId(voxel.x) == MAT_LAVA) return molten(worldAlbedo(voxel)) * transmittance;
         vec3 face_normal = -ray_direction;
         if (kind == KV_PARTIAL) {
             vec3 inv = mix(vec3(1e20), ray_direction, notEqual(stepDir, ivec3(0)));
@@ -21,7 +21,7 @@ vec3 gatherLamp(ivec3 cell, ivec3 stepDir) {
         }
         vec3 albedo = worldAlbedo(voxel);
         vec3 light = cosineResponse(lampAt(cell - stepDir), face_normal);
-        return tr * min(vec3(0.83), albedo * albedo) * light;
+        return transmittance * min(vec3(0.83), albedo * albedo) * light;
     }
     return vec3(0.0);
 }

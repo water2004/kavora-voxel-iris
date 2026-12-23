@@ -2,12 +2,12 @@
 #include "/lib/cloud/cloud_bounds.glsl"
 uniform sampler3D thermals, thermal1, thermal2, thermal3;
 // Four mip levels are supplied separately because Iris raw textures have one level.
-vec4 thermalField(vec3 tc, float level) {
-    if (level <= 0.0) return textureLod(thermals, tc, 0.0);
-    if (level < 1.0) return mix(textureLod(thermals, tc, 0.0), textureLod(thermal1, tc, 0.0), level);
-    if (level < 2.0) return mix(textureLod(thermal1, tc, 0.0), textureLod(thermal2, tc, 0.0), level - 1.0);
-    if (level < 3.0) return mix(textureLod(thermal2, tc, 0.0), textureLod(thermal3, tc, 0.0), level - 2.0);
-    return textureLod(thermal3, tc, 0.0);
+vec4 thermalField(vec3 atlas_uv, float level) {
+    if (level <= 0.0) return textureLod(thermals, atlas_uv, 0.0);
+    if (level < 1.0) return mix(textureLod(thermals, atlas_uv, 0.0), textureLod(thermal1, atlas_uv, 0.0), level);
+    if (level < 2.0) return mix(textureLod(thermal1, atlas_uv, 0.0), textureLod(thermal2, atlas_uv, 0.0), level - 1.0);
+    if (level < 3.0) return mix(textureLod(thermal2, atlas_uv, 0.0), textureLod(thermal3, atlas_uv, 0.0), level - 2.0);
+    return textureLod(thermal3, atlas_uv, 0.0);
 }
 #ifdef OUTER
 #include "/lib/core/storage.glsl"
@@ -87,16 +87,16 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[8
         for (int slice_index = 0; slice_index < 8; slice_index++) {
             float normalized_height = (cloudHeight((float(first + slice_index) + 0.5) * HEIGHT_SCALE) - floorY) / box.z;
             if (normalized_height <= 0.0 || normalized_height >= 1.0) continue;
-            vec3 st = vec3(uv + 0.5, normalized_height);
-            vec3 tc = (tile + clamp(st, safe, 1.0 - safe)) * vec3(0.25, 0.25, 0.5);
-            vec4 voxel = thermalField(tc, lod);
+            vec3 local_coords = vec3(uv + 0.5, normalized_height);
+            vec3 atlas_uv = (tile + clamp(local_coords, safe, 1.0 - safe)) * vec3(0.25, 0.25, 0.5);
+            vec4 voxel = thermalField(atlas_uv, lod);
             float hull = voxel.r;
             if (hull < 0.002) continue;
             inside[slice_index] = max(inside[slice_index], voxel.a * scale);
             // Each atlas sample already stores P, P*W and P*K. Applying
             // the profile a second time here would remove fine shoulders.
-            float rh = threshold + (family > 1?0.13:0.08) * (normalized_height - 0.44);
-            vec4 cloud = vec4(voxel.rgb, hull * rh);
+            float height_threshold = threshold + (family > 1?0.13:0.08) * (normalized_height - 0.44);
+            vec4 cloud = vec4(voxel.rgb, hull * height_threshold);
             vec4 old = field[slice_index];
             float joined = max(old.r, hull) + 0.19 * min(old.r, hull) * (1.0 - max(old.r, hull));
             field[slice_index] = (old * old.r + cloud * hull) * (joined / (old.r * old.r + hull * hull));

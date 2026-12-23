@@ -18,9 +18,9 @@ float orbitAngle(int column) {
 
 float orbitColumn(float angle) {
     float angle_offset = angle - CRITICAL_ANGLE;
-    float lo = -float(ORBIT_POLE) * sqrt(max(0.0, -angle_offset / CRITICAL_ANGLE));
-    float hi = float(ORBIT_WIDTH - ORBIT_POLE - 1) * sqrt(max(0.0, angle_offset / (ORBIT_PI - CRITICAL_ANGLE)));
-    return (float(ORBIT_POLE) + 0.5 + lo + hi) / float(ORBIT_WIDTH);
+    float lower_offset = -float(ORBIT_POLE) * sqrt(max(0.0, -angle_offset / CRITICAL_ANGLE));
+    float upper_offset = float(ORBIT_WIDTH - ORBIT_POLE - 1) * sqrt(max(0.0, angle_offset / (ORBIT_PI - CRITICAL_ANGLE)));
+    return (float(ORBIT_POLE) + 0.5 + lower_offset + upper_offset) / float(ORBIT_WIDTH);
 }
 #include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_ORBITS) buffer Orbits { uvec2 paths[]; };

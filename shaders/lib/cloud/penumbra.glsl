@@ -5,9 +5,9 @@
 layout(rgba16f) uniform coherent image2D cloudShadowOut;
 shared vec4 prefix[193];
 
-vec4 integral(float at) {
-    int sample_index = min(191, int(at));
-    return mix(prefix[sample_index], prefix[sample_index + 1], at - float(sample_index));
+vec4 integral(float sample_position) {
+    int sample_index = min(191, int(sample_position));
+    return mix(prefix[sample_index], prefix[sample_index + 1], sample_position - float(sample_index));
 }
 
 vec4 shadowAverage(float center, float radius) {
@@ -16,9 +16,9 @@ vec4 shadowAverage(float center, float radius) {
 }
 
 void scan(int lane, int first, int offset, inout vec4 sum) {
-    if (lane >= offset) sum += prefix[first+3-3*offset];
+    if (lane >= offset) sum += prefix[first + 3 - 3 * offset];
     barrier();
-    prefix[first+3] = sum;
+    prefix[first + 3] = sum;
     barrier();
 }
 void main() {

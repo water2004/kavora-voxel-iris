@@ -42,11 +42,11 @@ void main() {
     float prior_ev = log2(mix(0.87, 1.45, night_factor) + 3.75 * exp(-twilight_offset * twilight_offset));
     float target_key = mix(-3.49, -4.6, night_factor);
     float target_ev = clamp(mix(prior_ev, target_key - trimmed_log_avg, 0.57), -0.75, 3.15);
-#ifdef KV_NETHER
-    target_ev = clamp(mix(0.96, -4.40 - trimmed_log_avg, 0.40), -0.65, 3.48);
-#elif defined(KV_END)
-    target_ev = clamp(mix(1.05, -4.85 - trimmed_log_avg, 0.20), 0.7, 1.96);
-#endif
+    if (is_nether) {
+        target_ev = clamp(mix(0.96, -4.40 - trimmed_log_avg, 0.40), -0.65, 3.48);
+    } else if (is_end) {
+        target_ev = clamp(mix(1.05, -4.85 - trimmed_log_avg, 0.20), 0.7, 1.96);
+    }
 
     // Smoothly adapt exposure over time (faster when darkening than brightening; freeze during lightning flashes).
     float next_ev = target_ev;

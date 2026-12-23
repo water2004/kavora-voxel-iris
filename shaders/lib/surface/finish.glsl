@@ -61,7 +61,7 @@ DryMaterial dryMaterial(int id, vec3 linearAlbedo) {
 }
 
 vec3 filmFresnel(DryMaterial mat, float film) {
-    return mix(mat.f0, vec3(0.0204), film*(1.0-mat.metallic));
+    return mix(mat.f0, vec3(0.0204), film * (1.0 - mat.metallic));
 }
 
 struct Highlight {
@@ -89,16 +89,16 @@ vec3 ggx(Highlight highlight, vec3 light_direction, float radius2) {
     float normal_dot_light = dot(highlight.normal, light_direction);
     if (highlight.alpha2 <= 0.0 || normal_dot_light <= 0.001) return vec3(0.0);
     float normal_dot_view = max(0.001, dot(highlight.normal, highlight.view));
-    float roughness_squared = highlight.alpha2 + 0.25 * radius2;
+    float effective_alpha_squared = highlight.alpha2 + 0.25 * radius2;
     vec3 half_vector = normalize(highlight.view + light_direction);
     float normal_dot_half = saturate(dot(highlight.normal, half_vector));
-    float distribution_denominator = roughness_squared * normal_dot_half * normal_dot_half + (1.0 - normal_dot_half * normal_dot_half);
-    float tv = sqrt(roughness_squared + (1.0 - roughness_squared) * normal_dot_view * normal_dot_view);
-    float tl = sqrt(roughness_squared + (1.0 - roughness_squared) * normal_dot_light * normal_dot_light);
-    float smith = 0.5 / (normal_dot_light * tv + normal_dot_view * tl);
+    float distribution_denominator = effective_alpha_squared * normal_dot_half * normal_dot_half + (1.0 - normal_dot_half * normal_dot_half);
+    float view_masking_term = sqrt(effective_alpha_squared + (1.0 - effective_alpha_squared) * normal_dot_view * normal_dot_view);
+    float light_masking_term = sqrt(effective_alpha_squared + (1.0 - effective_alpha_squared) * normal_dot_light * normal_dot_light);
+    float smith = 0.5 / (normal_dot_light * view_masking_term + normal_dot_view * light_masking_term);
     float edge = 1.0 - saturate(dot(highlight.view, half_vector));
     float edge2 = edge * edge;
-    return mix(highlight.f0, vec3(1.0), edge * edge2 * edge2) * (smith * roughness_squared / (distribution_denominator * distribution_denominator));
+    return mix(highlight.f0, vec3(1.0), edge * edge2 * edge2) * (smith * effective_alpha_squared / (distribution_denominator * distribution_denominator));
 }
 
 // Complex IOR at normal incidence. The albedo tints the reflected

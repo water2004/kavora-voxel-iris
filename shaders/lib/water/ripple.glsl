@@ -22,10 +22,7 @@ vec2 bilinearSlope(ivec2 base_texel, vec2 texel_fraction, out vec2 dx, out vec2 
 // Same differential layout as the continuous wind-wave bands. Never
 // mix two stacked surfaces that share a column but have different roofs.
 mat3 rainPatch(vec3 sample_position, float footprint, bool motion) {
-#ifndef KV_OVERWORLD
-    return mat3(0.0);
-#else
-    if (rainStrength <= 0.0 || KV_RIPPLES <= 0.0 || footprint >= 0.12) return mat3(0.0);
+    if (!is_overworld || rainStrength <= 0.0 || KV_RIPPLES <= 0.0 || footprint >= 0.12) return mat3(0.0);
     vec2 xz = sample_position.xz - floor(eyePoint().xz);
     float horizontal_distance = length(xz);
     if (horizontal_distance >= 7.8) return mat3(0.0);
@@ -43,6 +40,5 @@ mat3 rainPatch(vec3 sample_position, float footprint, bool motion) {
         velocity = 16.0 * bilinearSlope(base_texel + ivec2(0, 512), fract(pos), velocity_gradient_x, velocity_gradient_z);
     }
     return mat3(vec3(dx.x, velocity.x, dx.y), vec3(dz.x, velocity.y, dz.y), vec3(slope.x, 0.0, slope.y)) * (KV_RIPPLES * weight / 16384.0);
-#endif
 }
 #endif

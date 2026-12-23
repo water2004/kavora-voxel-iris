@@ -22,8 +22,8 @@ void main() {
         float height_cell = 8.0 * (float(layer_index) + 0.5);
         vec4 field = mass * convectiveGrowth(height_cell, air.xy, mass);
         if (water > 0.0) addDeck(field, air, height_cell, front, water);
-        float dh = cloudHeight(height_cell + 4.0) - cloudHeight(height_cell - 4.0);
-        float optical = cloud_extinction() * dh * field.g;
+        float layer_thickness = cloudHeight(height_cell + 4.0) - cloudHeight(height_cell - 4.0);
+        float optical = cloud_extinction() * layer_thickness * field.g;
         // Approximate the probability that an eroded sample survives,
         // instead of converting every partially occupied cell to fog.
         float profile = max(0.001, field.r);

@@ -4,8 +4,8 @@
 float hazeColumn(float start, float finish, float distance) {
     float low = min(start, finish) - 64.0, high = max(start, finish) - 64.0;
     float fraction = clamp(-low / max(0.0001, high - low), 0.0, 1.0);
-    float dh = (max(0.0, high) - max(0.0, low)) / KV_HAZE_HEIGHT;
-    float mean = dh < 0.01 ? 1.0 - 0.5 * dh : (1.0 - exp(-dh)) / dh;
+    float scaled_height_span = (max(0.0, high) - max(0.0, low)) / KV_HAZE_HEIGHT;
+    float mean = scaled_height_span < 0.01 ? 1.0 - 0.5 * scaled_height_span : (1.0 - exp(-scaled_height_span)) / scaled_height_span;
     return distance * mix(exp(-max(0.0, low) / KV_HAZE_HEIGHT) * mean, 1.0, fraction);
 }
 

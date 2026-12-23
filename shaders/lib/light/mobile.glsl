@@ -5,12 +5,12 @@ vec3 movingVisibility(vec3 receiver_position, vec3 delta, vec3 light_direction, 
     vec3 axis = abs(light_direction.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 sample_tangent = normalize(cross(light_direction, axis)) * (0.5 * radius);
     vec3 sample_bitangent = cross(light_direction, sample_tangent);
-    vec3 tr = vec3(0.0);
+    vec3 transmittance = vec3(0.0);
     for (int corner_index = 0; corner_index < 4; corner_index++) {
         vec3 sampleDelta = delta + ((corner_index&1) != 0 ? sample_tangent : -sample_tangent) + (corner_index >= 2 ? sample_bitangent : -sample_bitangent);
-        tr += lampSegment(receiver_position, sampleDelta, ivec3(-1));
+        transmittance += lampSegment(receiver_position, sampleDelta, ivec3(-1));
     }
-    return tr * 0.25;
+    return transmittance * 0.25;
 }
 
 // Probes need one finite segment and an incident first moment. Primary

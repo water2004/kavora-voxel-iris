@@ -28,7 +28,7 @@ void main() {
         float weight = abs(horizon_offset) * side / (8.0 * 4.0);
         float span = ground ? groundDistance(altitude_km, zenith_cosine) : topDistance(altitude_km, zenith_cosine);
         vec4 scatter_cosine = zenith_cosine * lightMu + lightX * sqrt(1.0 - zenith_cosine * zenith_cosine) * vec4(0.9238795, 0.3826834, -0.3826834, -0.9238795);
-        vec3 tr = vec3(1.0);
+        vec3 transmittance = vec3(1.0);
         float segment_start = 0.0;
         for (int step_index = 1; step_index <= 20; ++step_index) {
             float step_fraction = float(step_index) / 20.0;
@@ -38,22 +38,22 @@ void main() {
             vec3 density = profiles(sample_altitude);
             vec3 tau = airExtinction(density, rain) * (segment_end - segment_start);
             vec3 stepT = exp(-tau);
-            vec3 kappa = tr * airScattering(density, rain) * stepWeight(tau, stepT, segment_end - segment_start);
+            vec3 kappa = transmittance * airScattering(density, rain) * stepWeight(tau, stepT, segment_end - segment_start);
             vec4 local = ((PLANET + altitude_km) * lightMu + midpoint_distance * scatter_cosine) / (PLANET + sample_altitude);
             vec3 incident = vec3(0.0);
             for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index) incident += pathToLight(sample_altitude, local[azimuth_index], rain, 0.00465);
             source += weight * kappa * incident * (0.25 / AIR_PI);
             feedback += weight * 4.0 * kappa;
-            tr *= stepT;
+            transmittance *= stepT;
             segment_start = segment_end;
         }
         if (ground) {
             vec4 local = ((PLANET + altitude_km) * lightMu + span * scatter_cosine) / PLANET;
             for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index) {
                 float cosine = max(local[azimuth_index], 0.0);
-                source += weight * tr * (ALBEDO / AIR_PI) * cosine * pathToLight(0.0, local[azimuth_index], rain, 0.00465);
+                source += weight * transmittance * (ALBEDO / AIR_PI) * cosine * pathToLight(0.0, local[azimuth_index], rain, 0.00465);
             }
-            feedback += weight * 4.0 * tr * ALBEDO;
+            feedback += weight * 4.0 * transmittance * ALBEDO;
         }
     }
     float peak = max(feedback.x, max(feedback.y, feedback.z));

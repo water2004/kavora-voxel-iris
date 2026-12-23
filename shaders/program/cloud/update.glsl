@@ -10,9 +10,9 @@ void main() {
     bool reset = validCloudState == 0;
     // Integrate the timer across the Iris 3600 s wrap. A cut refreshes
     // lighting without throwing away still-resident convection templates.
-    float dt = reset?0.0:mod(frameTimeCounter - lastTimer + 1800.0, 3600.0) - 1800.0;
+    float elapsed_seconds = reset?0.0:mod(frameTimeCounter - lastTimer + 1800.0, 3600.0) - 1800.0;
     lastTimer = frameTimeCounter;
-    simulationDelta = dt * KV_WIND;
+    simulationDelta = elapsed_seconds * KV_WIND;
     cloudClock = reset?frameTimeCounter * KV_WIND:cloudClock + simulationDelta;
     float simulation_time = cloudClock;
     vec2 drift = CLOUD_WIND * simulation_time;

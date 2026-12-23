@@ -12,19 +12,19 @@ layout(location = 3) out vec4 kvFace;
 void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
     const vec2 axis[6] = vec2[6](vec2(0.5, 0.0), vec2(0.5, 1.0), vec2(1.0), vec2(0.5), vec2(0.0, 0.5), vec2(1.0, 0.5));
     vec2 encoded_normal = axis[fragment_data.face];
-    vec2 lm = clamp((fragment_data.lightMap - 1.0 / 32.0) * (16.0 / 15.0), 0.0, 1.0);
+    vec2 lightmap_uv = clamp((fragment_data.lightMap - 1.0 / 32.0) * (16.0 / 15.0), 0.0, 1.0);
     uint id = (fragment_data.customId > 0u && fragment_data.customId < 256u)?fragment_data.customId:1u;
     vec4 tinted_color = fragment_data.sampledColour * fragment_data.tinting;
 #ifdef KV_TRANSPARENT
     kvAlbedo = tinted_color;
-    kvSurface = packInterface(encoded_normal, id, lm.y, true);
+    kvSurface = packInterface(encoded_normal, id, lightmap_uv.y, true);
 #else
     kvAlbedo = vec4(tinted_color.rgb, 1.0);
-    kvSurface = vec4(encoded_normal, lm);
+    kvSurface = vec4(encoded_normal, lightmap_uv);
     kvSpecular = vec4(0.0, 0.0, 0.0, 1.0);
     int material = int(id);
     float light = defaultMask(material) > 0.0 ? maskLevel(material) :
-        material >= MAT_WARM_LIGHT ? nativeLevel(material, round(lm.x * 15.0)) : 0.0;
+        material >= MAT_WARM_LIGHT ? nativeLevel(material, round(lightmap_uv.x * 15.0)) : 0.0;
     kvFace = vec4(encoded_normal, packFaceMeta(material, 0.0), packSourceMeta(light / 15.0, 1.0, 0.0));
 #endif
 }

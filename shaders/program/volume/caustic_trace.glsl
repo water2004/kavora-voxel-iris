@@ -5,9 +5,9 @@ const ivec3 workGroups=ivec3(32,32,1);
 // Four equal incident packets per texel in the 16 m FFT band.
 // Deposit the full footprint, including folds and overlaps. Assign the
 // fixed-point rounding residual to the last two taps of each row.
-void deposit(vec2 at, int layer) {
-    ivec2 base_texel = ivec2(floor(at));
-    vec2 texel_fraction = fract(at);
+void deposit(vec2 texel_position, int layer) {
+    ivec2 base_texel = ivec2(floor(texel_position));
+    vec2 texel_fraction = fract(texel_position);
     uint bottom = uint(round(texel_fraction.y * FOCUS_SCALE));
     uvec2 total = uvec2(uint(FOCUS_SCALE) - bottom, bottom);
     uvec2 right = uvec2(round(texel_fraction.x * vec2(total)));

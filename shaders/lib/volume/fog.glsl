@@ -10,10 +10,7 @@ ivec2 fogCells() { return max(ivec2(1), ivec2(renderSize()) / KV_FOG_PIXEL); }
 ivec2 fogTile(int slice_index) { return ivec2(slice_index&7, slice_index>>3); }
 
 float fogOctaves() {
-#ifdef KV_END
-    if (isEyeInWater != 1) return 7.0;
-#endif
-    return 5.0;
+    return is_end && isEyeInWater != 1 ? 7.0 : 5.0;
 }
 float fogRange(float bin) { return 4.0 * (exp2((fogOctaves() / float(fogSteps)) * bin) - 1.0); }
 float fogLayer(float range) { return (float(fogSteps) / fogOctaves()) * log2(1.0 + range * 0.25); }

@@ -15,14 +15,14 @@ vec3 pathDensity(float altitude_km, float zenith_cosine, float segment_length) {
     float mid = altitude(altitude_km, zenith_cosine, 0.5 * segment_length);
     if (segment_length <= 0.512) return profiles(mid);
     float end = altitude(altitude_km, zenith_cosine, segment_length);
-    float dh = abs(end - altitude_km);
+    float height_span = abs(end - altitude_km);
     float sag = 0.5 * (altitude_km + end) - mid;
-    if (dh < 0.01) return profiles(max(0.0, mid + sag / 3.0));
+    if (height_span < 0.01) return profiles(max(0.0, mid + sag / 3.0));
     vec2 invH = vec2(0.125, 1.0 / 1.2);
-    vec2 scaled_height_change = dh * invH;
+    vec2 scaled_height_change = height_span * invH;
     vec2 correction = 4.0 * sag * inversesqrt(36.0 + scaled_height_change * scaled_height_change);
     vec2 density = exp(min(vec2(1.0), (correction - min(altitude_km, end)) * invH)) * (1.0 - exp(-scaled_height_change)) / scaled_height_change;
-    return vec3(min(density, vec2(1.0)), abs(ozoneColumn(altitude_km) - ozoneColumn(end)) / dh);
+    return vec3(min(density, vec2(1.0)), abs(ozoneColumn(altitude_km) - ozoneColumn(end)) / height_span);
 }
 
 // One segment with a constant incident field at the observer. Does not
@@ -31,12 +31,12 @@ vec3 airPerspective(vec3 sceneLinear, vec3 ray, float meters) {
     float segment_length = max(0.0, meters) * 0.001;
     vec3 density = pathDensity(airHeight(), ray.y, segment_length) * KV_AERIAL;
     vec3 tau = airExtinction(density, rainStrength) * segment_length;
-    vec3 tr = exp(-tau);
+    vec3 transmittance = exp(-tau);
     float light_cosine = dot(ray, sunDir());
     vec3 source = airSource(density, airPhase(light_cosine, rainStrength), rainStrength) * airLight(0)
                 + airSource(density, airPhase(-light_cosine, rainStrength), rainStrength) * airLight(1)
                 + airScattering(density, rainStrength) * airLight(5);
-    return sceneLinear * tr + source * stepWeight(tau, tr, segment_length);
+    return sceneLinear * transmittance + source * stepWeight(tau, transmittance, segment_length);
 }
 
 #include "/lib/cloud/haze.glsl"

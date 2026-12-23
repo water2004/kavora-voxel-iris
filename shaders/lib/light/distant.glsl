@@ -20,11 +20,11 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     vec3 independent = vec3(0.0);
     vec3 regional_position = eye_offset + cameraPositionFract + vec3(cameraPositionInt - sectionOrigin() * 16);
     float radius = (blockLight > 0.0?LAMP_RADIUS:NEAR_LAMP_RADIUS) + 1.0;
-    ivec3 lo = max(ivec3(0), ivec3(floor((regional_position - radius) / 16.0)));
-    ivec3 hi = min(sections - 1, ivec3(floor((regional_position + radius) / 16.0)));
+    ivec3 first_section = max(ivec3(0), ivec3(floor((regional_position - radius) / 16.0)));
+    ivec3 last_section = min(sections - 1, ivec3(floor((regional_position + radius) / 16.0)));
     vec3 sum = vec3(0.0);
     float nearest = 1e6, moltenDistance = 1e6;
-    for (int section_y = lo.y; section_y <= hi.y; section_y++) for (int section_z = lo.z; section_z <= hi.z; section_z++) for (int section_x = lo.x; section_x <= hi.x; section_x++) {
+    for (int section_y = first_section.y; section_y <= last_section.y; section_y++) for (int section_z = first_section.z; section_z <= last_section.z; section_z++) for (int section_x = first_section.x; section_x <= last_section.x; section_x++) {
         ivec3 section_cell = ivec3(section_x, section_y, section_z);
         int page = sectionIndex(section_cell);
         uvec2 mask = blockLight > 0.0 ? activeBricks[page] : extraBricks[page];
@@ -40,8 +40,8 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
             // Adjacent lava cells form one radiating medium. Integrate its
             // nearest visible surface once rather than summing the volume.
             if (((lamps.representative>>12u)&255u) == 15u) {
-                float d2 = dot(edge, edge);
-                moltenDistance = min(moltenDistance, d2);
+                float brick_distance_squared = dot(edge, edge);
+                moltenDistance = min(moltenDistance, brick_distance_squared);
                 continue;
             }
             int brickCount = bitCount(cells.x) + bitCount(cells.y);
@@ -50,9 +50,9 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
                 int index = worldTakeBit(cells);
                 vec3 delta = brick + vec3(worldOffset4(index)) + 0.5;
                 if (ivec3(floor(cellSpace(eye_offset) + delta)) == owner) { nearest = 0.0; continue; }
-                float r2 = dot(delta, delta);
-                if (r2 >= radius * radius) continue;
-                nearest = min(nearest, r2);
+                float lamp_distance_squared = dot(delta, delta);
+                if (lamp_distance_squared >= radius * radius) continue;
+                nearest = min(nearest, lamp_distance_squared);
                 uint hash = lampHash(lampTag(page * 64 + brick_index, index));
                 uint entry = directory[tagSlot(hash)];
                 uint code = (entry&255u) == (hash>>18u) ? entry>>8u : lamps.representative;
@@ -61,12 +61,12 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
                 vec3 paint = vec3((uvec3(code)>>uvec3(8, 4, 0))&15u) / 15.0;
                 vec3 color = useSpriteColour(id) ? spriteTint(paint) : lampFlux(id);
                 if (coral(id) || id == MAT_WARM_LIGHT || id == MAT_SOUL_LIGHT || id == MAT_END_ROD) delta.y += emitterRise(KV_THIN);
-                r2 = dot(delta, delta);
+                lamp_distance_squared = dot(delta, delta);
                 float detour = nativeLevel(id, power) - 15.0 * blockLight - dot(abs(delta), vec3(1.0));
                 float vis = 1.0 - smoothstep(1.0, 3.0, detour);
-                float cosine = max(0.0, dot(surface_normal, delta)) * inversesqrt(max(0.0001, r2));
-                vec3 energy = color * (cosine * crowding * lampIntensity(power / 15.0, r2, panelLight(id)));
-                if (defaultMask(id) > 0.0) independent += energy * vis * nearLampWeight(r2);
+                float cosine = max(0.0, dot(surface_normal, delta)) * inversesqrt(max(0.0001, lamp_distance_squared));
+                vec3 energy = color * (cosine * crowding * lampIntensity(power / 15.0, lamp_distance_squared, panelLight(id)));
+                if (defaultMask(id) > 0.0) independent += energy * vis * nearLampWeight(lamp_distance_squared);
                 else sum += energy * vis;
             }
         }

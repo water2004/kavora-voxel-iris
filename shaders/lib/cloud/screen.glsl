@@ -1,10 +1,10 @@
 #include "/lib/core/dimensions.glsl"
 #include "/lib/cloud/state.glsl"
 // Water is the front endpoint. Glass is composed after its opaque background.
-float cloudEndpoint(vec2 tc) {
+float cloudEndpoint(vec2 screen_uv) {
     vec3 pixel;
-    bool water = interfaceAt(tc).material == MAT_WATER;
-    return surfaceAt(tc, water, pixel)?min(CLOUD_SKY - 32.0, length(pixel)):CLOUD_SKY;
+    bool water = interfaceAt(screen_uv).material == MAT_WATER;
+    return surfaceAt(screen_uv, water, pixel)?min(CLOUD_SKY - 32.0, length(pixel)):CLOUD_SKY;
 }
 vec2 cloudOffset() {
     // Shift the ray lattice, not the world grid. Reconstruct uses the

@@ -17,8 +17,8 @@ vec4 integratedAt(ivec2 texel) {
     uvec2 data = integrated[texel.y * lobeSize.x + texel.x];
     return vec4(unpackHalf2x16(data.x), unpackHalf2x16(data.y));
 }
-vec4 lobe(float nv, float roughness) {
-    vec2 lookup_position = vec2(sqrt(saturate(nv)), roughness) * lobeSize - 0.5;
+vec4 lobe(float normal_dot_view, float roughness) {
+    vec2 lookup_position = vec2(sqrt(saturate(normal_dot_view)), roughness) * lobeSize - 0.5;
     ivec2 base_texel = ivec2(floor(lookup_position));
     vec2 texel_fraction = fract(lookup_position);
     return mix(mix(integratedAt(base_texel), integratedAt(base_texel + ivec2(1, 0)), texel_fraction.x),

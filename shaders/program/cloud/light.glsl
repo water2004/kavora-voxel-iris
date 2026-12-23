@@ -22,13 +22,13 @@ bool opticalDue(ivec2 local, int level, int batch) {
     if (!opticalSupport(local, level)) return false;
     // Refill newly reachable columns on this frame, including those
     // entering through the inner boundary of an outer cascade.
-    return !reuse || cloudNew(local, level) || !opticalSupport(local+cloudWindow[level].zw, level);
+    return !reuse || cloudNew(local, level) || !opticalSupport(local + cloudWindow[level].zw, level);
 }
 
 float opticalOpacity(int level, vec2 horizontal_position, int upper_layer) {
-    float dk = cloudHeight(float(2 * upper_layer + 2)) - cloudHeight(float(2 * upper_layer));
+    float layer_thickness = cloudHeight(float(2 * upper_layer + 2)) - cloudHeight(float(2 * upper_layer));
     float mass = bulkWater(fetchMaterial(level, horizontal_position, float(2 * upper_layer + 1)));
-    return mass * cloud_extinction() * dk;
+    return mass * cloud_extinction() * layer_thickness;
 }
 
 // Optical centres are at odd material coordinates. Both members of
@@ -40,9 +40,9 @@ vec2 pairOpacity(int level, vec2 horizontal_position, int upper_layer, float gap
 
 vec2 pairSky(vec2 opacity, inout float upper) {
     vec2 sky;
-    sky.x = upper+0.5*opacity.x;
+    sky.x = upper + 0.5 * opacity.x;
     upper += opacity.x;
-    sky.y = upper+0.5*opacity.y;
+    sky.y = upper + 0.5 * opacity.y;
     upper += opacity.y;
     return sky;
 }

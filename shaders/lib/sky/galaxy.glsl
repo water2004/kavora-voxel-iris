@@ -60,10 +60,10 @@ vec3 foregroundStars(vec3 galactic_direction, float pixelAngle) {
         if (hit.z == 0.0) continue;
         vec2 delta = (vec2(offset_x, offset_y) + hit.xy - frac) * scale;
         float radial = dot(face_direction.yz, delta);
-        float r2 = max(0.0, dot(delta, delta) - radial * radial);
+        float radial_distance_squared = max(0.0, dot(delta, delta) - radial * radial);
         float flux = hit.z * hit.z;
         float sigma = 0.42 + (0.04 + 0.28 * hit.z) * clamp(viewHeight / 1080.0, 0.7, 2.5);
-        float psf = exp(-0.5 * r2 / (sigma * sigma)) + 0.021 * flux * exp(-0.13 * r2);
+        float psf = exp(-0.5 * radial_distance_squared / (sigma * sigma)) + 0.021 * flux * exp(-0.13 * radial_distance_squared);
         vec3 star_color = vec3(0.90, 1.0, 1.19) + (hit.w - 0.5) * vec3(1.22, -0.15, -1.38);
         sum += star_color * (psf * flux * (1.26 + 1.83 * hit.z));
     }

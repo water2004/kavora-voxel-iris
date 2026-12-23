@@ -2,10 +2,10 @@
 #define WATER_MEDIUM_GLSL
 
 const float WATER_ETA = 1.0/1.333;
-float waterFresnel(float mu) {
+float waterFresnel(float incident_cosine) {
     float eta = WATER_ETA;
-    float muT = sqrt(1.0 - eta * eta * (1.0 - mu * mu));
-    vec2 amplitudes = (vec2(eta * mu, mu) - vec2(muT, eta * muT)) / (vec2(eta * mu, mu) + vec2(muT, eta * muT));
+    float muT = sqrt(1.0 - eta * eta * (1.0 - incident_cosine * incident_cosine));
+    vec2 amplitudes = (vec2(eta * incident_cosine, incident_cosine) - vec2(muT, eta * muT)) / (vec2(eta * incident_cosine, incident_cosine) + vec2(muT, eta * muT));
     return 0.5 * dot(amplitudes, amplitudes);
 }
 

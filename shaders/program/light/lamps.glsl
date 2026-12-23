@@ -96,12 +96,12 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
             ivec3 target = worldTakePoint(mask, brick);
             uvec2 emitter_voxel = worldLoad(target);
             vec3 delta = lampCenter(target, worldKind(emitter_voxel)) - receiver_position;
-            float r2 = dot(delta, delta);
-            float strength = lampIntensity(worldEmission(emitter_voxel), r2, worldKind(emitter_voxel) == KV_SOLID);
+            float distance_squared = dot(delta, delta);
+            float strength = lampIntensity(worldEmission(emitter_voxel), distance_squared, worldKind(emitter_voxel) == KV_SOLID);
             if (strength <= 0.0) continue;
-            vec3 light_direction = delta * inversesqrt(max(1e-6, r2));
+            vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
             vec3 incoming = worldTint(emitter_voxel) * (0.25 * strength);
-            float nearWeight = nearLampWeight(r2);
+            float nearWeight = nearLampWeight(distance_squared);
             unshadowed += incoming * nearWeight;
             if (target != cell) {
                 incoming *= lampSegment(receiver_position, delta, target);

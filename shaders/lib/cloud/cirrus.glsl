@@ -130,9 +130,9 @@ float iceOcclusion(vec2 uv, vec2 axis, vec3 family, vec2 response, float lod,
     float height_squared = height_fraction * height_fraction;
     float mean_height_fraction = 0.5 + 17.5 * height_squared * height_squared / profile_integral;
     float delta = max(0.0, deck.x - height + deck.y * mean_height_fraction);
-    vec2 dp = axis * (delta * invY);
+    vec2 horizontal_offset = axis * (delta * invY);
     float mip = max(lod, log2(max(1.0, delta * invY / 176.0)));
-    vec3 field = iceField(vec3(uv + (dp + vec2(shift, 0.0)) / 16384.0, 0.0), mip).rgb;
+    vec3 field = iceField(vec3(uv + (horizontal_offset + vec2(shift, 0.0)) / 16384.0, 0.0), mip).rgb;
     return remaining_squared * remaining_squared * profile_integral * invY * iceColumn(field, family, response);
 }
 
@@ -140,20 +140,20 @@ IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, v
     vec2 deck = upper ? ICE_HEAD : ICE_FALL;
     vec3 band = iceMass(span, deck, ray_direction.y, curvature);
     if (band.x < 1.0e-5) return noIce();
-    float at = band.y;
+    float sample_distance = band.y;
     float height_fraction = band.z;
     float height = deck.x + deck.y * height_fraction;
     float along = (span.y - span.x) * length(ray_direction.xz);
-    float pitch = 1.4 * at / (max(1.0, renderSize().y) * viewMagnification());
-    float area = max(pitch * inversesqrt(max(0.085, abs(ray_direction.y + 2.0 * curvature * at))),
+    float pitch = 1.4 * sample_distance / (max(1.0, renderSize().y) * viewMagnification());
+    float area = max(pitch * inversesqrt(max(0.085, abs(ray_direction.y + 2.0 * curvature * sample_distance))),
                      along * mix(0.023, 0.083, smoothstep(1350.0, 9700.0, along)));
     float lod = log2(max(1.0, area / 16.0));
-    vec2 travel = iceAxes(ray_direction.xz) * at;
+    vec2 travel = iceAxes(ray_direction.xz) * sample_distance;
     vec2 material = icePhaseUV.xy + travel / 16384.0 + salt.yx;
     vec2 climate = icePhaseUV.zw + travel / 98304.0;
     const uvec2 skew = uvec2(53u, 71u);
     uvec2 cell = (uvec2(cameraPositionInt.xz) * skew) & uvec2(0x03ffffffu);
-    vec2 skewUV = (vec2(cell) + vec2(skew) * (cameraPositionFract.xz + ray_direction.xz * at)) / 67108864.0;
+    vec2 skewUV = (vec2(cell) + vec2(skew) * (cameraPositionFract.xz + ray_direction.xz * sample_distance)) / 67108864.0;
     vec4 front = iceField(vec3(climate + salt + skewUV, 1.0), max(0.0, lod - 2.58496));
     vec2 regionUV = mat2(6.0, -8.0, 8.0, 6.0) * climate + salt.yx + skewUV;
     vec4 region = iceField(vec3(regionUV, 1.0), lod + 0.74);
@@ -198,8 +198,8 @@ IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, v
     // for the slow onset of density on a complete entrance ramp.
     float mean_fraction = optical_depth < 0.035 ? 0.5 - optical_depth / 12.0 : 1.0 / optical_depth - transmittance / alpha;
     float distance_blend = clamp(2.0 * mean_fraction, 0.0, 1.0);
-    float dh = (span.y - span.x) * abs(ray_direction.y + curvature * (span.y + span.x)) / deck.y;
-    float first = mix(span.x, at, mix(distance_blend, sqrt(distance_blend), smoothstep(0.14, 0.80, dh)));
+    float relative_height_span = (span.y - span.x) * abs(ray_direction.y + curvature * (span.y + span.x)) / deck.y;
+    float first = mix(span.x, sample_distance, mix(distance_blend, sqrt(distance_blend), smoothstep(0.14, 0.80, relative_height_span)));
 
     // Each source samples its own integrated light column. Falling crystals
     // also receive the shadow of the higher crystals from which they came.

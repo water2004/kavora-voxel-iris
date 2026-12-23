@@ -10,20 +10,20 @@ vec4 lunarLevel(vec2 uv, float level) {
 }
 
 vec3 lunarDisc(vec2 xy, int phase, float pixel) {
-    float r2 = dot(xy, xy);
-    if (r2 >= 1.0 + pixel) return vec3(0.0);
+    float radius_squared = dot(xy, xy);
+    if (radius_squared >= 1.0 + pixel) return vec3(0.0);
     vec2 uv = 0.5 + 0.5 * xy;
     float lod = clamp(log2(max(1.0, 1024.0 * pixel)) - 0.35, 0.0, 10.0);
     vec4 sampleMoon = mix(lunarLevel(uv, floor(lod)), lunarLevel(uv, ceil(lod)), fract(lod));
     vec3 base = pow(sampleMoon.rgb, vec3(2.2));
-    float mu = sqrt(max(0.0, 1.0 - r2));
+    float normal_dot_view = sqrt(max(0.0, 1.0 - radius_squared));
     float angle = float(phase) * 0.7853981634;
     float relief = (sampleMoon.a - 128.0 / 255.0) * 0.8;
-    float incident = mu * cos(angle) - (xy.x + relief * mu) * sin(angle);
+    float incident = normal_dot_view * cos(angle) - (xy.x + relief * normal_dot_view) * sin(angle);
     float light = max(0.0, incident);
     // A broad lunar backscatter lobe keeps the full moon bright at the
     // limb. Earthshine preserves a faint outline on the unlit side.
-    float phaseLight = 2.0 * light / max(0.05, mu + light);
-    float mask = 1.0 - smoothstep(1.0 - pixel, 1.0 + pixel, r2);
+    float phaseLight = 2.0 * light / max(0.05, normal_dot_view + light);
+    float mask = 1.0 - smoothstep(1.0 - pixel, 1.0 + pixel, radius_squared);
     return base * vec3(1.0, 0.974, 0.92) * (0.016 + phaseLight) * mask;
 }

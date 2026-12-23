@@ -107,7 +107,7 @@ vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_le
     float water_distance = 0.0;
     vec3 transmittance = waterSunlight(sample_position, light, refracted_direction, waterAttenuation(viewerClimate()), water_distance);
     float scatter_cosine = clamp(dot(ray, refracted_direction), -1.0, 1.0);
-    float lobe = mix(hg(scatter_cosine, 0.47), hg(scatter_cosine, 0.78), 0.24);
+    float lobe = mix(henyey_greenstein(scatter_cosine, 0.47), henyey_greenstein(scatter_cosine, 0.78), 0.24);
     float gain = is_end || is_nether ? 1.0 : beamGain(sample_position, light, refracted_direction, water_distance, slice_length * (ray.xz - ray.y * refracted_direction.xz / refracted_direction.y));
     vec3 sun = atmosphericBeam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
     MediumLight lightField = mediumLight(sample_position, ray, anisotropy, true);
@@ -207,9 +207,9 @@ void main() {
     vec3 transmittance = fog_beam_transmittance(field, eye_offset, ray, slice_start,
                                                 slice_length, light_direction, scatter_cosine);
     vec3 beam = atmosphericBeam();
-    float lobe = mix(hg(scatter_cosine, anisotropy), hg(scatter_cosine, 0.81), 0.16);
+    float lobe = mix(henyey_greenstein(scatter_cosine, anisotropy), henyey_greenstein(scatter_cosine, 0.81), 0.16);
     float low_sun_weight = is_end ? 0.0 : (1.0 - smoothstep(0.2, 0.78, sunDir().y)) * smoothstep(0.02, 0.18, sunDir().y) * (1.0 - rainStrength);
-    lobe = mix(lobe, mix(hg(scatter_cosine, 0.51), hg(scatter_cosine, 0.75), 0.35), low_sun_weight);
+    lobe = mix(lobe, mix(henyey_greenstein(scatter_cosine, 0.51), henyey_greenstein(scatter_cosine, 0.75), 0.35), low_sun_weight);
     float beam_attenuation = exp(-max(0.0, extinction - 0.001) * mix(12.0, 5.2, low_sun_weight) / max(0.075, light_direction.y));
     vec3 radiance = (KV_SHAFTS * lobe * beam_attenuation) * beam * transmittance * (is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight));
     radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate) + KV_FOG_LAMPS * KV_LAMPS * field.lamps;

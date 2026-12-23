@@ -9,9 +9,9 @@ layout(rgba16f) uniform image2D weatherMap;
 // A circular complex Gaussian yields two independent real fields after
 // inversion, without the conjugate pairing a real-only transform needs.
 vec2 gaussianMode(ivec2 index, uint salt) {
-    vec2 xi = randomVector(lattice(ivec3(index, 0), FFT_SIZE, salt)).xy;
-    float phi = 6.28318530718*xi.x;
-    return sqrt(-2.0*log(xi.y))*vec2(cos(phi), sin(phi));
+    vec2 random_pair = randomVector(lattice(ivec3(index, 0), FFT_SIZE, salt)).xy;
+    float phi = 6.28318530718 * random_pair.x;
+    return sqrt(-2.0 * log(random_pair.y)) * vec2(cos(phi), sin(phi));
 }
 
 vec4 spectrum(ivec2 index) {

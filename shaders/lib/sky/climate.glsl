@@ -6,11 +6,8 @@ uniform float kvMarsh, kvDust, kvFrost, kvSea;
 
 // Returns the 4-channel biome climate vector (marsh, dust, frost, sea) scaled by KV_BIOMES.
 vec4 viewerClimate() {
-#ifdef KV_OVERWORLD
+    if (!is_overworld) return vec4(0.0);
     return KV_BIOMES * vec4(kvMarsh, kvDust, kvFrost, kvSea);
-#else
-    return vec4(0.0);
-#endif
 }
 
 // Biome-dependent tint multiplier for diffuse ambient sky light (brighter over snow, warmer over desert).

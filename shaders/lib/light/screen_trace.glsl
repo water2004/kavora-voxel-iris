@@ -6,8 +6,8 @@
 // Catches fine sub-voxel geometry (grass blades, flowers, fences, modded shapes)
 // uniformly for all local lights without per-block special cases.
 float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 dir_to_light, float max_trace_dist) {
-#ifdef KV_CONTACT_SHADOW
 #ifdef KV_DIMENSIONS
+    if (!enable_contact_shadows) return 1.0;
     float dist_to_camera = length(pos_relative_to_camera);
     float range_fade = 1.0 - smoothstep(18.0, 28.0, dist_to_camera);
     if (range_fade <= 0.0 || max_trace_dist <= 0.06) return 1.0;
@@ -45,7 +45,6 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
             return 1.0 - range_fade * edge_fade;
         }
     }
-#endif
 #endif
     return 1.0;
 }
