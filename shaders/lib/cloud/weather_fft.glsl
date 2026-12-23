@@ -4,7 +4,7 @@ const int FFT_SIZE = 512;
 layout(rgba16f) uniform image2D weatherMap;
 
 #ifdef WEATHER_SPECTRUM
-#include "/lib/cloud/cloud_lattice.glsl"
+#include "/lib/core/periodic_lattice.glsl"
 
 // A circular complex Gaussian yields two independent real fields after
 // inversion, without the conjugate pairing a real-only transform needs.

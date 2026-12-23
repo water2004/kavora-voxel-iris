@@ -9,66 +9,66 @@ layout(rgba16f) uniform writeonly image2D skyViewOut;
 const vec3 FLUX_M = (vec3(0.17,0.285,0.43)*KV_MOON);
 const vec3 AIRGLOW = vec3(0.0035, 0.007, 0.014);
 
-vec3 skyIntegral(float h, float mu, float azimuth, float sy, float rain) {
-    bool ground = mu < tangentMu(h);
-    float span = ground ? groundDistance(h, mu) : topDistance(h, mu);
+vec3 skyIntegral(float altitude_km, float zenith_cosine, float azimuth, float light_elevation_sine, float rain) {
+    bool ground = zenith_cosine < tangentMu(altitude_km);
+    float span = ground ? groundDistance(altitude_km, zenith_cosine) : topDistance(altitude_km, zenith_cosine);
     // Fixed quadratic spacing on either side of closest approach. Above the
     // boundary layer down-looking rays need more samples at the far end.
-    float nearPoint = clamp(-(PLANET+h)*mu, 0.0, span);
-    float l = sqrt(nearPoint);
-    float r = sqrt(max(0.0, span-nearPoint));
-    float c = mu*sy+cos(azimuth)*sqrt(max(0.0, (1.0-mu*mu)*(1.0-sy*sy)));
-    vec2 phaseS = airPhase(c, rain);
-    vec2 phaseM = airPhase(-c, rain);
+    float nearPoint = clamp(-(PLANET + altitude_km) * zenith_cosine, 0.0, span);
+    float near_root = sqrt(nearPoint);
+    float far_root = sqrt(max(0.0, span - nearPoint));
+    float scatter_cosine = zenith_cosine * light_elevation_sine + cos(azimuth) * sqrt(max(0.0, (1.0 - zenith_cosine * zenith_cosine) * (1.0 - light_elevation_sine * light_elevation_sine)));
+    vec2 phaseS = airPhase(scatter_cosine, rain);
+    vec2 phaseM = airPhase(-scatter_cosine, rain);
     vec3 sum = vec3(0.0), tr = vec3(1.0);
-    float a = 0.0;
-    for (int k = 1; k <= 28; ++k) {
-        float x = (l+r)*(float(k)/28.0)-l;
-        float b = nearPoint+x*abs(x);
-        float s = 0.5*(a+b);
-        float z = altitude(h, mu, s);
-        vec3 density = profiles(z);
-        vec3 tau = airExtinction(density, rain)*(b-a);
+    float segment_start = 0.0;
+    for (int step_index = 1; step_index <= 28; ++step_index) {
+        float signed_root_distance = (near_root + far_root) * (float(step_index) / 28.0) - near_root;
+        float segment_end = nearPoint + signed_root_distance * abs(signed_root_distance);
+        float midpoint_distance = 0.5 * (segment_start + segment_end);
+        float sample_altitude = altitude(altitude_km, zenith_cosine, midpoint_distance);
+        vec3 density = profiles(sample_altitude);
+        vec3 tau = airExtinction(density, rain) * (segment_end - segment_start);
         vec3 stepT = exp(-tau);
-        float local = ((PLANET+h)*sy+s*c)/(PLANET+z);
+        float local = ((PLANET + altitude_km) * light_elevation_sine + midpoint_distance * scatter_cosine) / (PLANET + sample_altitude);
         vec3 scatter = airScattering(density, rain);
         vec3 source = vec3(0.0);
-        if (sy>-0.4) {
-            vec3 direct = airSource(density, phaseS, rain)*pathToLight(z, local, rain, 0.006);
-            source += FLUX_S*(direct+scatter*multipleSource(z, local, rain));
+        if (light_elevation_sine>-0.4) {
+            vec3 direct = airSource(density, phaseS, rain) * pathToLight(sample_altitude, local, rain, 0.006);
+            source += FLUX_S * (direct + scatter * multipleSource(sample_altitude, local, rain));
         }
-        if (sy<0.4) {
-            vec3 direct = airSource(density, phaseM, rain)*pathToLight(z, -local, rain, 0.006);
-            source += FLUX_M*(direct+scatter*multipleSource(z, -local, rain));
+        if (light_elevation_sine < 0.4) {
+            vec3 direct = airSource(density, phaseM, rain) * pathToLight(sample_altitude, -local, rain, 0.006);
+            source += FLUX_M * (direct + scatter * multipleSource(sample_altitude, -local, rain));
         }
-        sum += tr*source*stepWeight(tau, stepT, b-a);
+        sum += tr * source * stepWeight(tau, stepT, segment_end - segment_start);
         tr *= stepT;
-        a = b;
+        segment_start = segment_end;
     }
     if (ground) {
-        float m = ((PLANET+h)*sy+span*c)/PLANET;
-        vec3 land = FLUX_S*(max(m, 0.0)*pathToLight(0.0, m, rain, 0.006)/AIR_PI+multipleSource(0.0, m, rain));
-        land += FLUX_M*(max(-m, 0.0)*pathToLight(0.0, -m, rain, 0.006)/AIR_PI+multipleSource(0.0, -m, rain));
-        sum += tr*land*ALBEDO;
+        float ground_light_cosine = ((PLANET + altitude_km) * light_elevation_sine + span * scatter_cosine) / PLANET;
+        vec3 land = FLUX_S * (max(ground_light_cosine, 0.0) * pathToLight(0.0, ground_light_cosine, rain, 0.006) / AIR_PI + multipleSource(0.0, ground_light_cosine, rain));
+        land += FLUX_M * (max(-ground_light_cosine, 0.0) * pathToLight(0.0, -ground_light_cosine, rain, 0.006) / AIR_PI + multipleSource(0.0, -ground_light_cosine, rain));
+        sum += tr * land * ALBEDO;
     }
-    sum = mix(sum, vec3(luminance(sum)), 0.68*rain)*(1.0-0.46*rain);
-    return sum + AIRGLOW*(1.0-smoothstep(-0.15, 0.01, sy))*(1.0-0.6*rain);
+    sum = mix(sum, vec3(luminance(sum)), 0.68 * rain) * (1.0 - 0.46 * rain);
+    return sum + AIRGLOW * (1.0 - smoothstep(-0.15, 0.01, light_elevation_sine)) * (1.0 - 0.6 * rain);
 }
 
 // Solar attenuation averaged over the finite vertical extent of the square
 // sun. The partial horizon cut is integrated before sampling the lit interval.
-vec3 clearBeam(float h, float mu, float rain) {
-    float halfY = SUN_RADIUS*sqrt(max(1e-5, 1.0-mu*mu));
-    float lo = max(tangentMu(h), mu-halfY);
-    float hi = mu+halfY;
+vec3 clearBeam(float altitude_km, float zenith_cosine, float rain) {
+    float halfY = SUN_RADIUS * sqrt(max(1e-5, 1.0 - zenith_cosine * zenith_cosine));
+    float lo = max(tangentMu(altitude_km), zenith_cosine - halfY);
+    float hi = zenith_cosine + halfY;
     if (lo >= hi) return vec3(0.0);
     vec3 beam = vec3(0.0);
-    for (int i = 0; i<8; ++i) beam += clearPath(h, mix(lo, hi, (float(i)+0.5)/8.0), rain);
-    return beam*((hi-lo)/(2.0*halfY*8.0));
+    for (int step_index = 0; step_index < 8; ++step_index) beam += clearPath(altitude_km, mix(lo, hi, (float(step_index) + 0.5) / 8.0), rain);
+    return beam * ((hi - lo) / (2.0 * halfY * 8.0));
 }
 
-vec3 beamAt(float h, float mu, float rain) {
-    return clearBeam(h, mu, rain)*(1.0-0.93*rain);
+vec3 beamAt(float altitude_km, float zenith_cosine, float rain) {
+    return clearBeam(altitude_km, zenith_cosine, rain) * (1.0 - 0.93 * rain);
 }
 
 // Reuse the spare border for illumination independent of viewing direction.
@@ -78,79 +78,79 @@ shared vec3 beams[4];
 // A flash is a short-lived diffuse sky source. Both cloud paths and
 // surface irradiance consume this LUT. Local sky visibility still applies.
 vec3 stormLight() {
-    return lightningBoltPosition.w*vec3(0.30, 0.37, 0.52);
+    return lightningBoltPosition.w * vec3(0.30, 0.37, 0.52);
 }
 
 #define BAKE_CIRRUS
 #include "/lib/cloud/cirrus.glsl"
-void prepareLight(float h, float sy, float rain) {
-    uint i = gl_LocalInvocationIndex;
-    iceBeams(i, sy, rain);
+void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
+    uint lane_index = gl_LocalInvocationIndex;
+    iceBeams(lane_index, light_elevation_sine, rain);
     // Deterministic 16x16 quadrature of E_sky/pi. The elevation measure is
     // mu dmu, and a cosine warp resolves both forward scattering lobes.
     vec4 acc = vec4(0.0);
-    float t = (float(i%16u)+0.5)*(AIR_PI/16.0);
-    float az = 0.5*AIR_PI*(1.0-cos(t));
-    for (int j = 0; j<4; ++j) {
-        float el = (float(i/16u)+0.5+float(j)*4.0)*(AIR_PI/32.0);
-        float weight = sin(t)*sin(2.0*el);
-        acc += weight*vec4(skyIntegral(h, sin(el), az, sy, rain), 1.0);
+    float azimuth = (float(lane_index%16u) + 0.5) * (AIR_PI / 16.0);
+    float az = 0.5 * AIR_PI * (1.0 - cos(azimuth));
+    for (int sample_index = 0; sample_index < 4; ++sample_index) {
+        float el = (float(lane_index / 16u) + 0.5 + float(sample_index) * 4.0) * (AIR_PI / 32.0);
+        float weight = sin(azimuth) * sin(2.0 * el);
+        acc += weight * vec4(skyIntegral(altitude_km, sin(el), az, light_elevation_sine, rain), 1.0);
     }
-    samplesSky[i] = acc;
-    if (i <= 3u) {
-        float z = i<2u ? h : 1.15;
-        bool moon = (i&1u) != 0u;
-        vec3 beam = beamAt(z, moon ? -sy : sy, rain)*(moon ? FLUX_M : FLUX_S);
-        beams[i] = beam;
-        imageStore(skyViewOut, ivec2(i, 0), vec4(beam, 1.0));
+    samplesSky[lane_index] = acc;
+    if (lane_index <= 3u) {
+        float sample_altitude = lane_index < 2u ? altitude_km : 1.15;
+        bool moon = (lane_index&1u) != 0u;
+        vec3 beam = beamAt(sample_altitude, moon ? -light_elevation_sine : light_elevation_sine, rain) * (moon ? FLUX_M : FLUX_S);
+        beams[lane_index] = beam;
+        imageStore(skyViewOut, ivec2(lane_index, 0), vec4(beam, 1.0));
     }
     barrier();
-    if (i == 0u) {
+    if (lane_index == 0u) {
         vec4 mean = vec4(0.0);
-        for (int k = 0; k<64; ++k) mean += samplesSky[k];
-        vec3 diffuse = mean.rgb/mean.a + stormLight();
+        for (int step_index = 0; step_index < 64; ++step_index) mean += samplesSky[step_index];
+        vec3 diffuse = mean.rgb / mean.a + stormLight();
         imageStore(skyViewOut, ivec2(4, 0), vec4(diffuse, 1.0));
         // Statistical loss of the direct beam to diffuse cloud transmission.
         // Use the rainStrength field for sharp cloud shadows in the surface pass.
-        vec3 cloud = beams[2]*max(sy, 0.0)+beams[3]*max(-sy, 0.0);
-        imageStore(skyViewOut, ivec2(6, 0), vec4(diffuse+(0.082/AIR_PI)*cloud, 1.0));
+        vec3 cloud = beams[2] * max(light_elevation_sine, 0.0) + beams[3] * max(-light_elevation_sine, 0.0);
+        imageStore(skyViewOut, ivec2(6, 0), vec4(diffuse + (0.082 / AIR_PI) * cloud, 1.0));
     }
-    if (i == 7u || i == 8u) {
+    if (lane_index == 7u || lane_index == 8u) {
         // Sample the beam at both deck boundaries, converted to km above sea level.
-        float z = 0.001*(224.0-63.0+(i == 8u ? 1540.0 : 0.0));
-        bool moon = sy<-0.061;
-        vec3 flux = moon ? FLUX_M*smoothstep(0.061, 0.13, -sy) : FLUX_S*smoothstep(-0.061, -0.051, sy);
+        float sample_altitude = 0.001 * (224.0 - 63.0 + (lane_index == 8u ? 1540.0 : 0.0));
+        bool moon = light_elevation_sine<-0.061;
+        vec3 flux = moon ? FLUX_M * smoothstep(0.061, 0.13, -light_elevation_sine) : FLUX_S * smoothstep(-0.061, -0.051, light_elevation_sine);
         // Surface overcast attenuation already includes the storm above
         // the observer. Inside the deck, its resolved optical column
         // accounts for most of that loss, particularly on its upper face.
-        float veil = 1.0 - (i == 8u ? 0.22 : 0.81)*rain;
-        imageStore(skyViewOut, ivec2(i, 0), vec4(clearBeam(z, moon ? -sy : sy, rain)*flux*veil, 1.0));
+        float veil = 1.0 - (lane_index == 8u ? 0.22 : 0.81) * rain;
+        imageStore(skyViewOut, ivec2(lane_index, 0), vec4(clearBeam(sample_altitude, moon ? -light_elevation_sine : light_elevation_sine, rain) * flux * veil, 1.0));
     }
 
-    if (i == 5u) {
-        vec3 iso = FLUX_S*multipleSource(h, sy, rain)+FLUX_M*multipleSource(h, -sy, rain);
-        imageStore(skyViewOut, ivec2(5, 0), vec4(iso*(1.0-0.46*rain), 1.0));
+    if (lane_index == 5u) {
+        vec3 iso = FLUX_S * multipleSource(altitude_km, light_elevation_sine, rain) + FLUX_M * multipleSource(altitude_km, -light_elevation_sine, rain);
+        imageStore(skyViewOut, ivec2(5, 0), vec4(iso * (1.0 - 0.46 * rain), 1.0));
     }
 }
 
 void main() {
-    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 res = imageSize(skyViewOut);
-    float h = airHeight();
-    float sy = sunDir().y;
-    if (all(equal(gl_WorkGroupID.xy, uvec2(0)))) prepareLight(h, sy, rainStrength);
-    if (any(greaterThanEqual(p, res))) return;
-    if (p.y == 0) {
-        if (p.x >= 13) imageStore(skyViewOut, p, vec4(0.0));
+    float altitude_km = airHeight();
+    float light_elevation_sine = sunDir().y;
+    if (all(equal(gl_WorkGroupID.xy, uvec2(0)))) prepareLight(altitude_km, light_elevation_sine, rainStrength);
+    if (any(greaterThanEqual(output_pixel, res))) return;
+    if (output_pixel.y == 0) {
+        if (output_pixel.x >= 13) imageStore(skyViewOut, output_pixel, vec4(0.0));
         return;
     }
 
     // One half turn suffices under axial symmetry. Reserve a few rows for the
     // ground seen from altitude. The reader blends to the tangent below the skyline.
-    float az = AIR_PI*float(p.x)/float(res.x-1);
-    float horizon = tangentMu(h);
-    float v = float(p.y-17)/float(p.y<17 ? 16 : res.y-18);
-    float mu = v<0.0 ? horizon-v*v*(1.0+horizon) : skyElevation(v, horizon);
-    vec3 radiance = skyIntegral(h, mu, az, sy, rainStrength) + stormLight()*smoothstep(-0.22, 0.28, mu);
-    imageStore(skyViewOut, p, vec4(radiance, 1.0));
+    float az = AIR_PI * float(output_pixel.x) / float(res.x - 1);
+    float horizon = tangentMu(altitude_km);
+    float horizon_offset = float(output_pixel.y - 17) / float(output_pixel.y < 17 ? 16 : res.y - 18);
+    float zenith_cosine = horizon_offset < 0.0 ? horizon - horizon_offset * horizon_offset * (1.0 + horizon) : skyElevation(horizon_offset, horizon);
+    vec3 radiance = skyIntegral(altitude_km, zenith_cosine, az, light_elevation_sine, rainStrength) + stormLight() * smoothstep(-0.22, 0.28, zenith_cosine);
+    imageStore(skyViewOut, output_pixel, vec4(radiance, 1.0));
 }

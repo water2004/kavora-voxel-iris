@@ -3,8 +3,8 @@
 vec3 inlineGlint() {
 #ifdef IRIS_INLINE_GLINT
     if (mc_hasGlint()) {
-        vec3 c = mc_sampleGlint();
-        return c*c;
+        vec3 glint_color = mc_sampleGlint();
+        return glint_color * glint_color;
     }
 #endif
     return vec3(0.0);

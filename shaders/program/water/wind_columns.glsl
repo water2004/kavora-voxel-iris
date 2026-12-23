@@ -16,8 +16,8 @@ void main() {
     int band = int(gl_WorkGroupID.y);
     int col = int(gl_WorkGroupID.x);
     int lane = indexInLine();
-    int y = col+band*128;
-    inverseLine(loadHalf4(coefficients[lane+128*y]), loadHalf4(coefficients[lane+64+128*y]));
+    int output_row = col + band * 128;
+    inverseLine(loadHalf4(coefficients[lane + 128 * output_row]), loadHalf4(coefficients[lane + 64 + 128 * output_row]));
     saveWave(col, lane, band);
-    saveWave(col, lane+64, band);
+    saveWave(col, lane + 64, band);
 }

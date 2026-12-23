@@ -6,8 +6,8 @@ const int FFT_SIZE = 128;
 int windResult;
 void inverseLine(vec4 first, vec4 second) {
     stages[indexInLine()] = first;
-    stages[indexInLine()+FFT_SIZE/2] = second;
+    stages[indexInLine() + FFT_SIZE / 2] = second;
     windResult = inverseFFT();
 }
 
-vec4 transformed(int i) { return stages[windResult+i]; }
+vec4 transformed(int sample_index) { return stages[windResult + sample_index]; }

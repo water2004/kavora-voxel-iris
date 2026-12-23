@@ -11,11 +11,11 @@ flat in float glow_strength;
 flat in float glowing_area_ratio_of_texture;
 
 vec3 compute_flat_face_normal() {
-    vec3 n = length(face_normal) > 0.1
+    vec3 face_direction = length(face_normal) > 0.1
         ? normalize(face_normal)
         : safeUnit(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
-    if (dot(n, pos_relative_to_camera) > 0.0) n = -n;
-    return n;
+    if (dot(face_direction, pos_relative_to_camera) > 0.0) face_direction = -face_direction;
+    return face_direction;
 }
 
 void compute_uv_steps(out vec2 uv_step_x, out vec2 uv_step_y) {

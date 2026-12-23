@@ -6,10 +6,10 @@ layout(std430, binding = KV_BIND_RAIN_FIELD) buffer RainField {
     uint columnRadius;
     uint slopes[];
 };
-int slopeIndex(ivec2 p) {return p.y*512+p.x; }
+int slopeIndex(ivec2 column) {return column.y * 512 + column.x; }
 ivec2 precipitationAt(ivec2 cell) {
-    ivec2 c = cell-ivec2(floor(eyePoint().xz))+16;
-    if (any(greaterThanEqual(uvec2(c), uvec2(32)))) return ivec2(-1, 0);
-    uint data = columns[c.y*32+c.x];
+    ivec2 column_offset = cell - ivec2(floor(eyePoint().xz)) + 16;
+    if (any(greaterThanEqual(uvec2(column_offset), uvec2(32)))) return ivec2(-1, 0);
+    uint data = columns[column_offset.y * 32 + column_offset.x];
     return data == 0u ? ivec2(-1, 0) : ivec2(int(data>>2), int(data&3u));
 }

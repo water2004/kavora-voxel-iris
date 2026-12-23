@@ -13,9 +13,9 @@ void main() {
     float weight_sum = 0.0;
 
     for (int offset = -6; offset <= 6; offset++) {
-        float y = float(offset);
-        float gaussian_weight = exp(-y * y * 0.083);
-        vec3 sample_rgb = textureLod(colortex11, uv + vec2(0.0, y * 3.0 / viewHeight), 0.0).rgb;
+        float vertical_offset = float(offset);
+        float gaussian_weight = exp(-vertical_offset * vertical_offset * 0.083);
+        vec3 sample_rgb = textureLod(colortex11, uv + vec2(0.0, vertical_offset * 3.0 / viewHeight), 0.0).rgb;
         blurred_light += gaussian_weight * sample_rgb;
         weight_sum += gaussian_weight;
     }

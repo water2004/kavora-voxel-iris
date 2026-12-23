@@ -16,9 +16,9 @@ void main() {
     float center_log_light = 0.0;
 
     for (int offset = -6; offset <= 6; offset++) {
-        float x = float(offset);
-        float gaussian_weight = exp(-x * x * 0.083);
-        vec3 sample_rgb = textureLod(colortex10, uv + vec2(x * 3.0 / viewWidth, 0.0), 0.0).rgb;
+        float horizontal_offset = float(offset);
+        float gaussian_weight = exp(-horizontal_offset * horizontal_offset * 0.083);
+        vec3 sample_rgb = textureLod(colortex10, uv + vec2(horizontal_offset * 3.0 / viewWidth, 0.0), 0.0).rgb;
         if (offset == 0) center_log_light = logLight(sample_rgb);
         blurred_light += gaussian_weight * bloomFlux(sample_rgb);
         weight_sum += gaussian_weight;

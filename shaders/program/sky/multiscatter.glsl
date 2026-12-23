@@ -6,56 +6,56 @@ layout(rgba16f) uniform writeonly image2D multiOut;
 // Isotropic higher orders after Hillaire 2020. Average the direct single-scatter
 // source and the response to unit isotropic illumination on the same directions.
 void main() {
-    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 res = imageSize(multiOut);
-    if (any(greaterThanEqual(p, res))) return;
-    int width = res.x/2;
-    float rain = float(p.x/width);
-    vec2 uv = vec2(p.x%width, p.y)/vec2(width-1, res.y-1);
-    float h = TOP*uv.y*uv.y;
-    float q = (uv.x*31.0-12.0)/19.0;
-    float lightMu = q*abs(q);
-    float lightX = sqrt(max(0.0, 1.0-lightMu*lightMu));
+    if (any(greaterThanEqual(output_pixel, res))) return;
+    int width = res.x / 2;
+    float rain = float(output_pixel.x / width);
+    vec2 uv = vec2(output_pixel.x%width, output_pixel.y) / vec2(width - 1, res.y - 1);
+    float altitude_km = TOP * uv.y * uv.y;
+    float encoded_light_angle = (uv.x * 31.0 - 12.0) / 19.0;
+    float lightMu = encoded_light_angle * abs(encoded_light_angle);
+    float lightX = sqrt(max(0.0, 1.0 - lightMu * lightMu));
     vec3 source = vec3(0.0), feedback = vec3(0.0);
     // Integrate uniformly in solid angle, concentrating nodes near the horizon.
     // Reflection symmetry halves the required azimuth range.
-    float horizon = tangentMu(h);
-    for (int j = 0; j<16; ++j) {
-        float w = (float(j)+0.5)/8.0-1.0;
-        bool ground = w<0.0;
-        float side = ground ? 1.0+horizon : 1.0-horizon;
-        float mu = horizon + w*abs(w)*side;
-        float weight = abs(w)*side/(8.0*4.0);
-        float span = ground ? groundDistance(h, mu) : topDistance(h, mu);
-        vec4 c = mu*lightMu + lightX*sqrt(1.0-mu*mu)*vec4(0.9238795, 0.3826834, -0.3826834, -0.9238795);
+    float horizon = tangentMu(altitude_km);
+    for (int direction_index = 0; direction_index < 16; ++direction_index) {
+        float horizon_offset = (float(direction_index) + 0.5) / 8.0 - 1.0;
+        bool ground = horizon_offset < 0.0;
+        float side = ground ? 1.0 + horizon : 1.0 - horizon;
+        float zenith_cosine = horizon + horizon_offset * abs(horizon_offset) * side;
+        float weight = abs(horizon_offset) * side / (8.0 * 4.0);
+        float span = ground ? groundDistance(altitude_km, zenith_cosine) : topDistance(altitude_km, zenith_cosine);
+        vec4 scatter_cosine = zenith_cosine * lightMu + lightX * sqrt(1.0 - zenith_cosine * zenith_cosine) * vec4(0.9238795, 0.3826834, -0.3826834, -0.9238795);
         vec3 tr = vec3(1.0);
-        float a = 0.0;
-        for (int k = 1; k <= 20; ++k) {
-            float u = float(k)/20.0;
-            float b = span*(ground ? u*(2.0-u) : u*u);
-            float s = 0.5*(a+b);
-            float z = altitude(h, mu, s);
-            vec3 density = profiles(z);
-            vec3 tau = airExtinction(density, rain)*(b-a);
+        float segment_start = 0.0;
+        for (int step_index = 1; step_index <= 20; ++step_index) {
+            float step_fraction = float(step_index) / 20.0;
+            float segment_end = span * (ground ? step_fraction * (2.0 - step_fraction) : step_fraction * step_fraction);
+            float midpoint_distance = 0.5 * (segment_start + segment_end);
+            float sample_altitude = altitude(altitude_km, zenith_cosine, midpoint_distance);
+            vec3 density = profiles(sample_altitude);
+            vec3 tau = airExtinction(density, rain) * (segment_end - segment_start);
             vec3 stepT = exp(-tau);
-            vec3 kappa = tr*airScattering(density, rain)*stepWeight(tau, stepT, b-a);
-            vec4 local = ((PLANET+h)*lightMu+s*c)/(PLANET+z);
+            vec3 kappa = tr * airScattering(density, rain) * stepWeight(tau, stepT, segment_end - segment_start);
+            vec4 local = ((PLANET + altitude_km) * lightMu + midpoint_distance * scatter_cosine) / (PLANET + sample_altitude);
             vec3 incident = vec3(0.0);
-            for (int i = 0; i<4; ++i) incident += pathToLight(z, local[i], rain, 0.00465);
-            source += weight*kappa*incident*(0.25/AIR_PI);
-            feedback += weight*4.0*kappa;
+            for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index) incident += pathToLight(sample_altitude, local[azimuth_index], rain, 0.00465);
+            source += weight * kappa * incident * (0.25 / AIR_PI);
+            feedback += weight * 4.0 * kappa;
             tr *= stepT;
-            a = b;
+            segment_start = segment_end;
         }
         if (ground) {
-            vec4 local = ((PLANET+h)*lightMu+span*c)/PLANET;
-            for (int i = 0; i<4; ++i) {
-                float cosine = max(local[i], 0.0);
-                source += weight*tr*(ALBEDO/AIR_PI)*cosine*pathToLight(0.0, local[i], rain, 0.00465);
+            vec4 local = ((PLANET + altitude_km) * lightMu + span * scatter_cosine) / PLANET;
+            for (int azimuth_index = 0; azimuth_index < 4; ++azimuth_index) {
+                float cosine = max(local[azimuth_index], 0.0);
+                source += weight * tr * (ALBEDO / AIR_PI) * cosine * pathToLight(0.0, local[azimuth_index], rain, 0.00465);
             }
-            feedback += weight*4.0*tr*ALBEDO;
+            feedback += weight * 4.0 * tr * ALBEDO;
         }
     }
     float peak = max(feedback.x, max(feedback.y, feedback.z));
-    imageStore(multiOut, p, vec4(source/max(1.0-feedback, vec3(0.001)), peak));
+    imageStore(multiOut, output_pixel, vec4(source / max(1.0 - feedback, vec3(0.001)), peak));
 }

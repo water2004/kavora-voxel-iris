@@ -8,31 +8,31 @@ const vec2 workGroupsRender=vec2(0.125,0.125);
 // alpha = remaining transmittance. The initial per-slice source function
 // is constant over the interval, not multiplied by the far-edge opacity.
 void main() {
-    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 column_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 cellsXY = fogCells();
-    if (any(greaterThanEqual(p, cellsXY))) return;
-    vec3 L = vec3(0.0);
+    if (any(greaterThanEqual(column_pixel, cellsXY))) return;
+    vec3 accumulated_radiance = vec3(0.0);
     if (isEyeInWater == 1) {
         vec3 sigma = waterAttenuation(viewerClimate());
-        vec3 T = vec3(1.0);
-        vec3 albedo = waterParticles(viewerClimate())/sigma;
-        for (int i = 0; i<fogSteps; i++) {
-            ivec2 q = p+cellsXY*fogTile(i);
-            vec4 medium = imageLoad(colorimg7, q);
-            vec3 tr = exp(-sigma*medium.w);
-            L += T*(1.0-tr)*albedo*medium.rgb;
-            T *= tr;
-            imageStore(colorimg7, q, vec4(L, 1.0));
+        vec3 transmittance = vec3(1.0);
+        vec3 albedo = waterParticles(viewerClimate()) / sigma;
+        for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
+            ivec2 atlas_pixel = column_pixel + cellsXY * fogTile(slice_index);
+            vec4 medium = imageLoad(colorimg7, atlas_pixel);
+            vec3 tr = exp(-sigma * medium.w);
+            accumulated_radiance += transmittance * (1.0 - tr) * albedo * medium.rgb;
+            transmittance *= tr;
+            imageStore(colorimg7, atlas_pixel, vec4(accumulated_radiance, 1.0));
         }
         return;
     }
-    float T = 1.0;
-    for (int i = 0; i<fogSteps; i++) {
-        ivec2 q = p+cellsXY*fogTile(i);
-        vec4 medium = imageLoad(colorimg7, q);
+    float transmittance = 1.0;
+    for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
+        ivec2 atlas_pixel = column_pixel + cellsXY * fogTile(slice_index);
+        vec4 medium = imageLoad(colorimg7, atlas_pixel);
         float tr = exp(-medium.w);
-        L += T*(1.0-tr)*medium.rgb;
-        T *= tr;
-        imageStore(colorimg7, q, vec4(L, T));
+        accumulated_radiance += transmittance * (1.0 - tr) * medium.rgb;
+        transmittance *= tr;
+        imageStore(colorimg7, atlas_pixel, vec4(accumulated_radiance, transmittance));
     }
 }
