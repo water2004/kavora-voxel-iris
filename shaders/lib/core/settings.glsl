@@ -74,6 +74,11 @@
 #define KV_EMISSION 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0]
 #define KV_WET 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_PARALLAX
+#ifdef KV_PARALLAX
+const bool enable_parallax = true;
+#else
+const bool enable_parallax = false;
+#endif
 #define KV_HEIGHT 0.25 // [0.025 0.05 0.075 0.1 0.125 0.15 0.2 0.25 0.3 0.35 0.4 0.5]
 #define KV_PARALLAX_SHADOW 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
 #define KV_PARALLAX_SIDE 0.62 // [0.0 0.2 0.4 0.62 0.8 1.0]

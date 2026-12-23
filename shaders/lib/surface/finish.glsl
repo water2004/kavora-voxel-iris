@@ -15,49 +15,49 @@ struct DryMaterial {
 DryMaterial dryMaterial(int id, vec3 linearAlbedo) {
     // x = perceptual roughness, y = dielectric F0, z = porosity
     vec3 m = vec3(0.83, 0.041, 0.55);
-    if (id == 2) m = vec3(0.62, 0.030, 0.20); // leaves
-    else if (id == 3) m = vec3(0.88, 0.033, 0.80); // turf
-    else if (id == 4 || id == 5) m = vec3(0.08, 0.041, 0.0);
-    else if (id == 6) m = vec3(0.20, 0.018, 0.0); // ice
-    else if (id == 7) m = vec3(0.78, 0.024, 0.65);
-    else if (id == 8) m = vec3(0.94, 0.041, 1.0);
-    else if (id == 9) m = vec3(0.49, 0.040, 0.13);
-    else if (id == 10) m = vec3(0.70, 0.030, 0.32);
-    else if (id == 11) m = vec3(0.375, 0.042, 0.10); // polished stone
-    else if (id == 13) m = vec3(0.65, 0.036, 0.43); // milled timber
-    else if (id == 14) m = vec3(0.06, 0.0204, 0.0);
-    else if (id == 15) m = vec3(0.46, 0.045, 0.0);
-    else if (id == 16) m = vec3(0.73, 0.036, 0.36); // actor fallback
-    else if (id == 17) m = vec3(0.96, 0.033, 0.92); // earth
-    else if (id == 18) m = vec3(0.94, 0.034, 0.80); // cloth
-    else if (id == 19) m = vec3(0.90, 0.034, 0.71); // bark
-    else if (id == 23) m = vec3(0.74, 0.049, 0.37); // patina
-    else if (id == 24) m = vec3(0.21, 0.067, 0.01); // decorative crystal
-    else if (id == 25) m = vec3(0.22, 0.043, 0.03); // glazed tile
-    else if (id == 26) m = vec3(0.27, 0.052, 0.01); // obsidian
-    else if (id == 27) m = vec3(0.81, 0.043, 0.67); // fired brick
-    else if (id == 28) m = vec3(0.80, 0.041, 0.62); // concrete
-    else if (id == 30) m = vec3(0.17, 0.029, 0.02); // gel
-    else if (id == 31) m = vec3(0.87, 0.044, 0.86); // sandstone
-    else if (id == 12 || id == 20 || id == 21 || id == 22 || id == 29) {
+    if (id == MAT_LEAVES) m = vec3(0.62, 0.030, 0.20); // leaves
+    else if (id == MAT_GRASS_BLOCK) m = vec3(0.88, 0.033, 0.80); // turf
+    else if (id == MAT_TINTED_GLASS || id == MAT_CLEAR_GLASS) m = vec3(0.08, 0.041, 0.0);
+    else if (id == MAT_ICE) m = vec3(0.20, 0.018, 0.0); // ice
+    else if (id == MAT_SNOW) m = vec3(0.78, 0.024, 0.65);
+    else if (id == MAT_SAND) m = vec3(0.94, 0.041, 1.0);
+    else if (id == MAT_UNUSED) m = vec3(0.49, 0.040, 0.13);
+    else if (id == MAT_FOLIAGE) m = vec3(0.70, 0.030, 0.32);
+    else if (id == MAT_POLISHED_STONE) m = vec3(0.375, 0.042, 0.10); // polished stone
+    else if (id == MAT_WOOD) m = vec3(0.65, 0.036, 0.43); // milled timber
+    else if (id == MAT_WATER) m = vec3(0.06, 0.0204, 0.0);
+    else if (id == MAT_LAVA) m = vec3(0.46, 0.045, 0.0);
+    else if (id == MAT_ENTITY) m = vec3(0.73, 0.036, 0.36); // actor fallback
+    else if (id == MAT_SOIL) m = vec3(0.96, 0.033, 0.92); // earth
+    else if (id == MAT_CLOTH) m = vec3(0.94, 0.034, 0.80); // cloth
+    else if (id == MAT_BARK) m = vec3(0.90, 0.034, 0.71); // bark
+    else if (id == MAT_PATINA) m = vec3(0.74, 0.049, 0.37); // patina
+    else if (id == MAT_CRYSTAL) m = vec3(0.21, 0.067, 0.01); // decorative crystal
+    else if (id == MAT_GLAZED_TILE) m = vec3(0.22, 0.043, 0.03); // glazed tile
+    else if (id == MAT_OBSIDIAN) m = vec3(0.27, 0.052, 0.01); // obsidian
+    else if (id == MAT_BRICK) m = vec3(0.81, 0.043, 0.67); // fired brick
+    else if (id == MAT_CONCRETE) m = vec3(0.80, 0.041, 0.62); // concrete
+    else if (id == MAT_GEL) m = vec3(0.17, 0.029, 0.02); // gel
+    else if (id == MAT_SANDSTONE) m = vec3(0.87, 0.044, 0.86); // sandstone
+    else if (id == MAT_IRON || id == MAT_GOLD || id == MAT_COPPER || id == MAT_EXPOSED_COPPER || id == MAT_NETHERITE) {
         // Linear conductor colour with a small art-texture contribution.
-        vec3 conductor = id == 20 ? vec3(0.98, 0.75, 0.34) : id == 21 || id == 22 ?
-                vec3(0.94, 0.64, 0.54) : id == 29 ? vec3(0.28, 0.25, 0.26) : vec3(0.56, 0.57, 0.58);
-        float r = id == 20 ? 0.23 : id == 21 ? 0.285 : id == 22 ? 0.49 : id == 29 ? 0.395 : 0.32;
+        vec3 conductor = id == MAT_GOLD ? vec3(0.98, 0.75, 0.34) : id == MAT_COPPER || id == MAT_EXPOSED_COPPER ?
+                vec3(0.94, 0.64, 0.54) : id == MAT_NETHERITE ? vec3(0.28, 0.25, 0.26) : vec3(0.56, 0.57, 0.58);
+        float r = id == MAT_GOLD ? 0.23 : id == MAT_COPPER ? 0.285 : id == MAT_EXPOSED_COPPER ? 0.49 : id == MAT_NETHERITE ? 0.395 : 0.32;
         // Worn edges and oxidation in the block texture affect coverage as
         // well as the conductor colour. Values are artistic material priors.
         float brightness = luminance(linearAlbedo);
-        float mean = id == 20 ? 0.66 : id == 21 ? 0.28 : id == 22 ? 0.32 : id == 29 ? 0.075 : 0.68;
+        float mean = id == MAT_GOLD ? 0.66 : id == MAT_COPPER ? 0.28 : id == MAT_EXPOSED_COPPER ? 0.32 : id == MAT_NETHERITE ? 0.075 : 0.68;
         float relief = clamp(brightness/mean-1.0, -0.7, 0.5);
-        float metal = id == 22 ? 0.48 : 0.94;
+        float metal = id == MAT_EXPOSED_COPPER ? 0.48 : 0.94;
         vec3 tint = min(vec3(0.998), mix(conductor, linearAlbedo, 0.51)*(1.0+0.31*relief));
         vec3 f0 = mix(vec3(0.043), tint, metal);
-        return DryMaterial(f0, saturate(KV_ROUGHNESS*(r-0.11*relief)), metal, id == 22 ? 0.12 : 0.0);
+        return DryMaterial(f0, saturate(KV_ROUGHNESS*(r-0.11*relief)), metal, id == MAT_EXPOSED_COPPER ? 0.12 : 0.0);
     }
     // A small amount of finish variation follows the source texture at
     // its sampled mip level. No noise tied to the camera or atlas size.
     float grain = smoothstep(0.09, 0.48, luminance(linearAlbedo))-0.5;
-    if (id == 11 || id == 13 || id == 25 || id == 26) m.x -= 0.10*grain;
+    if (id == MAT_POLISHED_STONE || id == MAT_WOOD || id == MAT_GLAZED_TILE || id == MAT_OBSIDIAN) m.x -= 0.10*grain;
     return DryMaterial(vec3(m.y), saturate(m.x*KV_ROUGHNESS), 0.0, m.z);
 }
 

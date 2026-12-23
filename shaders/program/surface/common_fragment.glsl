@@ -1,6 +1,5 @@
 #include "/lib/core/view.glsl"
 uniform sampler2D gtexture;
-uniform vec4 entityColor;
 
 in vec2 texture_uv, block_and_sky_light;
 in vec4 vertex_color;
@@ -22,9 +21,15 @@ vec3 compute_flat_face_normal() {
 void compute_uv_steps(out vec2 uv_step_x, out vec2 uv_step_y) {
     uv_step_x = dFdx(texture_uv);
     uv_step_y = dFdy(texture_uv);
-#ifdef KV_UPSCALE
     // Keep the source texture footprint tied to the resolved pixel grid.
     uv_step_x *= sceneScale().x;
     uv_step_y *= sceneScale().y;
-#endif
+}
+
+// Iris provides entity damage flashes separately from the per-vertex tint.
+// Terrain passes zero overlay and reserves vertex alpha for occlusion.
+vec4 apply_surface_tint(vec4 base, vec4 tint, vec4 overlay) {
+    vec4 color = base * tint;
+    color.rgb = mix(color.rgb, overlay.rgb, overlay.a);
+    return color;
 }

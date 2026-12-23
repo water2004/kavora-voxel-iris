@@ -1,3 +1,4 @@
+#include "/lib/surface/lab_pbr.glsl"
 // Materials captured by the shadow stream. All coordinates refer to the
 // current resource pack's atlas, including animated and non-square sprites.
 uniform sampler2D blockAtlas, blockNormals, blockSpecular;
@@ -104,7 +105,7 @@ bool traceWorld(vec3 p, vec3 d, float reach, out OpticalHit h) {
         int id = cellId(data.x);
         if (id == MAT_FOLIAGE || crystal(id) || coral(id)) {
             if (crossHit(c, data, p, d, enter, min(leave, reach), h)) return true;
-        } else if (enter > 0.0 && data.x != 0u && kind != KV_WATER && id != MAT_GLASS && id != MAT_STAINED) {
+        } else if (enter > 0.0 && data.x != 0u && kind != KV_WATER && id != MAT_TINTED_GLASS && id != MAT_CLEAR_GLASS) {
             float t = enter;
             vec3 face = n;
             bool hit = true;
@@ -127,16 +128,9 @@ vec3 hitRadiance(OpticalHit h, vec3 d, bool water, float depth) {
     float ao = 1.0;
     vec3 n = h.face;
     if (h.mip >= 0.0) {
-        int level = min(int(round(h.mip)), textureQueryLevels(blockSpecular)-1);
-        ivec2 size = textureSize(blockSpecular, level);
-        spec = texelFetch(blockSpecular, clamp(ivec2(h.uv*size), ivec2(0), size-1), level);
-        vec3 normal = textureLod(blockNormals, h.uv, h.mip).xyz;
-        vec2 xy = (normal.xy*255.0-128.0)/127.0;
-        if (dot(xy, xy)<1.04) {
-            xy *= KV_NORMAL;
-            n = safeUnit(h.tangent*xy.x+h.bitangent*xy.y+h.face*sqrt(max(0.001, 1.0-dot(xy, xy))));
-            ao = normal.b;
-        }
+        spec = sample_specular_map(blockSpecular, h.uv, h.mip);
+        vec3 normal_sample = textureLod(blockNormals, h.uv, h.mip).rgb;
+        n = decode_surface_normal(normal_sample, mat3(h.tangent, h.bitangent, h.face), ao);
     }
     Receiver hit = Receiver(h.point, h.face, n, h.base, spec, cellId(h.cell.x), ao, 1.0,
         skyAccess(h.cell), cellGlow(h.cell.x), 0.0, depth, h.maskFill, vec4(0.0));

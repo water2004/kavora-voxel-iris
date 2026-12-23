@@ -81,8 +81,8 @@ vec3 transmission(uint packed_cell) {
     if (material_id == MAT_LEAVES) return vec3(0.42, 0.61, 0.34);
     if (material_id == MAT_FOLIAGE) return vec3(0.84, 0.91, 0.77);
     if (material_id == MAT_WATER) return vec3(0.76, 0.89, 0.95);
-    if (material_id == MAT_GLASS) return mix(vec3(0.1), cellColor(packed_cell), 0.82);
-    if (material_id == MAT_STAINED || material_id == MAT_ICE) return vec3(0.94);
+    if (material_id == MAT_TINTED_GLASS) return mix(vec3(0.1), cellColor(packed_cell), 0.82);
+    if (material_id == MAT_CLEAR_GLASS || material_id == MAT_ICE) return vec3(0.94);
     if (material_id >= 40 || cellGlow(packed_cell) > 0.0) return vec3(0.68);
     return vec3(0.0);
 }

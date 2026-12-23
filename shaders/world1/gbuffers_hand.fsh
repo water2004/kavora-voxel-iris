@@ -1,4 +1,3 @@
 #version 430 core
 #define KV_END
-#define KV_HAND
-#include "/program/surface/opaque.fsh"
+#include "/program/surface/actor_opaque.fsh"

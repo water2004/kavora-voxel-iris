@@ -179,7 +179,7 @@ vec3 interfaceRadiance(vec3 hdr, vec3 p, vec3 d, vec3 normal, int id, float open
         if (geometry.y>0.92) wetDir.y = min(-0.002, wetDir.y);
         wet = sceneRay(p-0.01*geometry, normalize(wetDir), openness, true, sigma, hdr, inside?0.0:backDistance, wetTravel);
     } else {
-        float density = id == MAT_GLASS ? max(0.58, glass.a) : glass.a;
+        float density = id == MAT_TINTED_GLASS ? max(0.58, glass.a) : glass.a;
         wet *= mix(vec3(1.0), glass.rgb*glass.rgb, density);
         wet += glass.rgb*glass.rgb*density*(0.18*skyIrradiance()*openness+0.2*cellFlux(p));
     }

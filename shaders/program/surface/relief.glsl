@@ -1,9 +1,3 @@
-#ifdef KV_PARALLAX
-#if defined(KV_TERRAIN) && !defined(KV_TRANSPARENT)
-#define KV_TRACE_RELIEF
-#endif
-#endif
-#ifdef KV_TRACE_RELIEF
 // Trace the columns of the selected height mip. XY is measured in cells,
 // Z in depths below the nominal face. Keep the ray continuous at a seam,
 // wrapping only the lookup into the same sprite, never the adjacent atlas.
@@ -41,13 +35,11 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool 
     }
     return false;
 }
-#endif
 
 vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibility, out float pomDist) {
     side = vec3(0.0);
     visibility = 1.0;
     pomDist = 0.0;
-#ifdef KV_TRACE_RELIEF
     if (isFoliage(material_id) || dot(tbn[0], tbn[0]) < 0.5) return st;
     vec3 v = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * tbn;
     if (v.z >= 0.0) return st;
@@ -93,6 +85,4 @@ vec2 relief(vec2 st, mat3 tbn, vec2 dx, vec2 dy, out vec3 side, out float visibi
         }
     }
     return (vec2(tile.xy)+coord)/vec2(textureSize(normals, mip));
-#endif
-    return st;
 }
