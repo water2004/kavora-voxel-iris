@@ -1,4 +1,4 @@
-#include "/lib/light/held_lights.glsl"
+#include "/lib/light/daylight.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
 
@@ -16,7 +16,7 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
 }
 
 void main() {
-    ivec3 probe_cell = gridInvocation();
+    ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = gridBase() + probe_cell;
     vec3 center = vec3(cell) + 0.5;
     uvec2 voxel = worldLoad(cell);

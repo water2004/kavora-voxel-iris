@@ -2,7 +2,7 @@
 #include "/lib/light/lattice.glsl"
 #include "/lib/water/medium.glsl"
 bool refreshProbe(ivec3 cell) {
-    ivec3 previous_probe = cell - ivec3(floor(eyePoint() - viewDeltaCells())) + gridSize / 2;
+    ivec3 previous_probe = cell - ivec3(floor(eyePoint() - camera_displacement())) + gridSize / 2;
     int mask = KV_GI_INTERVAL - 1;
     int phase = (cell.y + ((cell.z + cellOrigin().z) >> 4)) & mask;
     return frameCounter <= 1 || !inGrid(previous_probe) || windowMoved() || phase == (frameCounter & mask)
@@ -74,11 +74,11 @@ vec3 gatherRay(ivec3 cell, uvec2 origin_voxel, vec3 ray_direction, vec3 sky, vec
         int face = face_normal.x != 0.0 ? 0 : face_normal.y != 0.0 ? 1 : 2;
         int side = int(face_normal[face] < 0.0);
         vec3 ambient = sky * mix(sky_access, sky_access * sky_access, 0.45) * (0.65 + 0.35 * face_normal.y);
-        ivec3 previous_probe = adjacent - ivec3(floor(eyePoint() - viewDeltaCells())) + gridSize / 2;
+        ivec3 previous_probe = adjacent - ivec3(floor(eyePoint() - camera_displacement())) + gridSize / 2;
         if (KV_GI_FEEDBACK > 0.0 && frameCounter > 1 && inGrid(previous_probe)) {
             vec3 previous = energy(filteredLobe(3 * gridIndex(previous_probe) + face)[side]);
             ambient = mix(ambient, previous,
-                          KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - (eyePoint() - viewDeltaCells())));
+                          KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - (eyePoint() - camera_displacement())));
         }
         vec3 flux = ambient + KV_LAMPS * lampIrradiance(adjacent, face_normal);
         float cosine = max(0.0, dot(face_normal, submerged ? refractedSun(light_direction) : light_direction));
@@ -107,7 +107,7 @@ vec3 gatherRay(ivec3 cell, uvec2 origin_voxel, vec3 ray_direction, vec3 sky, vec
 }
 
 void main() {
-    ivec3 probe_cell = gridInvocation();
+    ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = gridBase() + probe_cell;
     int base = draftBase + 3 * draftIndex(cell);
     if (!refreshProbe(cell)) return;

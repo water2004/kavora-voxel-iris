@@ -84,7 +84,7 @@ uint lightMask(ivec3 cell) {
 // Share the angular integration between face-connected samples in the same
 // medium. Do not cross a wall or a colored pane to find a brighter estimate.
 void main() {
-    ivec3 probe_cell = gridInvocation();
+    ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = gridBase() + probe_cell;
     int base = 3 * gridIndex(probe_cell);
     uvec2 here = worldLoad(cell);

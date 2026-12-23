@@ -74,7 +74,7 @@ CloudNeighborhood gather_cloud_samples(float scene_distance) {
 }
 
 vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distance) {
-    vec3 camera_motion = cameraPosition - previousCameraPosition;
+    vec3 camera_motion = camera_displacement();
     bool settled = dot(camera_motion, camera_motion) < 1.0e-6 && abs(simulationDelta) < 0.001;
     if (!fresh.supported || (!settled && fresh.maximum_sample.a <= 0.0001) || length(camera_motion) >= 12.0
         || cloudRelight != 0 || !temporal_sampling_enabled || frameCounter <= 1)

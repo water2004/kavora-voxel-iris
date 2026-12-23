@@ -1,4 +1,4 @@
-#include "/lib/light/field.glsl"
+#include "/lib/light/lamp_cache.glsl"
 // Mark neighbors of crowded tiles for a continuous transition from
 // per-pixel visibility to cached incident energy.
 void main() {

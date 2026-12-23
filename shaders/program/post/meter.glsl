@@ -52,7 +52,7 @@ void main() {
 
     // Smoothly adapt exposure over time (faster when darkening than brightening; freeze during lightning flashes).
     float next_ev = target_ev;
-    if (frameCounter > 1 && length(cameraPosition - previousCameraPosition) < 12.0) {
+    if (frameCounter > 1 && length(camera_displacement()) < 12.0) {
         float prev_ev = exposure.x;
         float adapt_rate = target_ev > prev_ev ? 2.12 : 4.35;
         next_ev = lightningBoltPosition.w > 0.0 ? prev_ev : mix(target_ev, prev_ev, exp(-frameTime * adapt_rate));

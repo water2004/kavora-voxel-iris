@@ -3,10 +3,6 @@
 #include "/lib/core/cell.glsl"
 #include "/lib/sky/climate.glsl"
 uniform usampler3D voxelScene, voxelBounds;
-bool worldContains(ivec3 cell) {
-    return resident(cell, extent);
-}
-
 uvec2 worldLoad(ivec3 cell) {
     if (!worldContains(cell)) return uvec2(0u, 0xffffffffu);
     return uvec2(texelFetch(voxelScene, cell, 0).r, texelFetch(voxelBounds, cell, 0).r);
@@ -28,7 +24,7 @@ uint worldKind(uvec2 voxel) {
     if (all(greaterThan(axes, uvec3(0u)))) {
         if (any(equal(span, ivec3(0))) && int(span.x < 8) + int(span.y < 8) + int(span.z < 8) >= 2) return KV_THIN;
         if (all(greaterThan(span, ivec3(0))) && any(lessThan(span, ivec3(8))))
-            return voxel.x >> 28u != 0u && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
+            return cellGlow(voxel.x) > 0.0 && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
     }
     return KV_SOLID;
 }

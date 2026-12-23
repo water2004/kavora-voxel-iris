@@ -1,6 +1,5 @@
 #include "/program/surface/common_vertex.glsl"
-#define KV_RECORD_LAMPS
-#include "/lib/world/directory.glsl"
+#include "/lib/world/record_lamps.glsl"
 #include "/lib/surface/vegetation.glsl"
 
 // Iris uses vaPosition + chunkOffset to get the vertex's camera-relative position (world axes, origin at camera),

@@ -67,7 +67,7 @@ void detailList(ivec3 base, int tile) {
             uvec2 voxel = worldLoad(cell);
             vec3 distance_to_tile = max(abs(lampCenter(cell - base, worldKind(voxel)) - 4.0) - 4.0, vec3(0.0));
             if (lampIntensity(worldEmission(voxel), dot(distance_to_tile, distance_to_tile)) <= 0.0) continue;
-            if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(lampIndex(cell));
+            if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(world_slot_index(cell));
             light_count++;
         }
     }
@@ -143,7 +143,7 @@ void main() {
     if (lane == 0u) detailList(base, TILE_WORDS * tile);
     for (int cell_y = 0; cell_y < 8; cell_y++) {
         ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
-        int slot = lampIndex(cell);
+        int slot = world_slot_index(cell);
         uvec2 distant;
         lampData[slot] = directAt(cell, base, distant);
         lampData[distantBase + slot] = distant;

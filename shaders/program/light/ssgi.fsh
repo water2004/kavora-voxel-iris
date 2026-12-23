@@ -203,7 +203,7 @@ void main() {
     vec3 camera_space_pos = (gbufferModelView * vec4(pos_relative_to_camera, 1.0)).xyz;
     vec3 trace_normal_cam = safeUnit(mat3(gbufferModelView) * trace_normal_world);
 
-    vec3 camera_move = cameraPosition - previousCameraPosition;
+    vec3 camera_move = camera_displacement();
     bool has_valid_history = frameCounter > 1 && length(camera_move) < 12.0;
     vec4 current_ssgi = gather_bounce(camera_space_pos, trace_normal_cam, dist_to_camera, camera_move,
                                       has_valid_history, range_fade);

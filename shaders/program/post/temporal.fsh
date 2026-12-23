@@ -1,5 +1,6 @@
 #include "/lib/core/scene_depth.glsl"
-#include "/lib/light/field.glsl"
+#include "/lib/world/directory.glsl"
+#include "/lib/light/held_lights.glsl"
 #include "/lib/cloud/state.glsl"
 uniform sampler2D colortex3, colortex7, colortex8, colortex9, colortex10, colortex11;
 #include "/program/post/motion.glsl"

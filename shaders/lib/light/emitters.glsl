@@ -236,7 +236,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         vec3 transmittance = vec3(1.0);
         if ((status.x & lamp_bit) == 0u && cell != receiver) {
             if (secondary) {
-                transmittance = unpackUnorm4x8(distantLight(lampIndex(receiver)).x).rgb;
+                transmittance = unpackUnorm4x8(distantLight(world_slot_index(receiver)).x).rgb;
             } else {
                 // Estimate the shadow's contrast before tracing. A bright
                 // specular response can dominate even on a dark conductor.

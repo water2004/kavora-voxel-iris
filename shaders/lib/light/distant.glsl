@@ -84,7 +84,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
             }
     if (moltenDistance < radius * radius) {
         float estimated_distance = max(0.77, 12.075 * (1.0 - blockLight) - 0.205);
-        sum += lampFlux(15) * lampIntensity(1.0, estimated_distance * estimated_distance);
+        sum += lampFlux(MAT_LAVA) * lampIntensity(1.0, estimated_distance * estimated_distance);
     } else if (nearest >= radius * radius)
         return fallback;
     vec3 direct = independent + sum * smoothstep(0.0, 0.12, blockLight);

@@ -31,14 +31,14 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
     if (parallax_depth > 0.0) current_pos += ray_dir * parallax_depth;
 
     // Position relative to the previous frame's camera.
-    vec3 prev_pos = is_sky ? ray_dir : current_pos + (cameraPosition - previousCameraPosition);
+    vec3 prev_pos = is_sky ? ray_dir : current_pos + camera_displacement();
     bool is_directional = is_sky;
 #ifdef KV_OVERWORLD
     // Cloud pixels encode inverse distance in negative surface_tag (< -1.0);
     // unwind cloud wind drift so clouds reproject cleanly without smearing.
     if (is_sky && surface_tag < SKY_TAG) {
         vec3 cloud_relative = ray_dir * cloud_distance(surface_tag);
-        prev_pos = cloud_relative + cameraPosition - previousCameraPosition;
+        prev_pos = cloud_relative + camera_displacement();
         prev_pos.xz -= cloudAdvection(cameraPosition.y + cloud_relative.y) * simulationDelta;
         is_directional = false;
     }

@@ -100,7 +100,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     ivec2 render_size = textureSize(colortex7, 0);
     vec2 previous_uv = motion.historyUV;
     float motion_pixels = length(motion.pixels);
-    float camera_travel = length(cameraPosition - previousCameraPosition);
+    float camera_travel = length(camera_displacement());
     // Camera metres alone cannot measure the footprint of a distant rod.
     // Translation only matters through projected velocity and parallax.
     float motion_weight = smoothstep(0.035, 0.82, motion_pixels);

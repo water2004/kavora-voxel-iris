@@ -1,6 +1,6 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
-#include "/lib/light/held_lights.glsl"
+#include "/lib/light/daylight.glsl"
 #include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
 #include "/lib/light/emitters.glsl"

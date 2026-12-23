@@ -1,9 +1,11 @@
 #ifndef KV_WORLD_DIRECTORY
 #define KV_WORLD_DIRECTORY
 #include "/lib/core/cell.glsl"
+#include "/lib/core/storage.glsl"
 // One directory shared by shadow capture, visible terrain and the receivers.
 // Each 16 m section names 64 bricks. Vertex duplicates are idempotent.
 // The two masks count occupied cells, never vertices or fragments.
+const int local_brick_count = cellCount / (4 * 4 * 4);
 const ivec3 sections = ivec3(32, 16, 32);
 const int sectionCount = sections.x * sections.y * sections.z;
 struct LampBrick {
@@ -15,8 +17,8 @@ struct LampBrick {
 // collisions by comparing both words, including cropped model faces.
 const uint maskCount = 4096u;
 layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
-    uvec2 pointSources[16384];
-    uint changes[16384];
+    uvec2 pointSources[local_brick_count];
+    uint changes[local_brick_count];
     uvec2 activeBricks[sectionCount];
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // centre, extent, inspected, mean emissive mask
@@ -60,10 +62,6 @@ float spriteMaskFill(uvec2 rect) {
         if (entry.xy == rect) return uintBitsToFloat(entry.w);
     }
     return 0.0;
-}
-
-float opticalLevel(int id, float game) {
-    return defaultMask(id) > 0.0 ? maskLevel(id) : nativeLevel(id, game);
 }
 
 // The same unmodified atlas rectangle can be shared by many blocks.
@@ -156,58 +154,33 @@ RegionalLamp read_lamp(int brick_index, int cell_index, uint representative) {
     return RegionalLamp(lamp_material(lamp_code), float(lamp_code >> 20u), tint);
 }
 
-#ifdef KV_RECORD_LAMPS
-float requestMask(vec2 mid, vec2 uv) {
-    uvec2 rect = uvec2(packUnorm2x16(mid), packUnorm2x16(2.0 * abs(mid - uv)));
-    if (any(equal(rect, uvec2(0u)))) return 0.0;
-    uint first = maskSlot(rect);
-    for (uint slot_index = 0u; slot_index < 8u; slot_index++) {
-        uint slot = (first + slot_index) & (maskCount - 1u);
-        uvec4 entry = spriteMasks[slot];
-        if (entry.xy == rect) return uintBitsToFloat(entry.w);
-        if (entry.x != 0u && entry.x != rect.x) continue;
-        uint previous_x = atomicCompSwap(spriteMasks[slot].x, 0u, rect.x);
-        if (previous_x != 0u && previous_x != rect.x) continue;
-        uint previous_y = atomicCompSwap(spriteMasks[slot].y, 0u, rect.y);
-        if (previous_y == 0u || previous_y == rect.y) return 0.0;
-    }
-    return 0.0;
+int brickIndex(ivec3 cell) {
+    ivec3 brick = cell >> 2;
+    return flatten(brick.xzy, extent.xz / 4);
 }
 
-// Sample inside the face, at a level no coarser than its shorter side.
-// Only unmapped emitters need atlas colour in the regional directory.
-vec3 lampPaint(sampler2D atlas, vec2 mid, vec2 uv, vec3 tint) {
-    vec2 span = 2.0 * abs(mid - uv) * textureSize(atlas, 0);
-    float lod = clamp(floor(log2(max(1.0, min(span.x, span.y)))) - 1.0, 0.0, float(textureQueryLevels(atlas) - 1));
-    vec2 uv_radius = 0.5 * abs(mid - uv);
-    vec4 sum = vec4(0.0);
-    for (int sample_index = 0; sample_index < 4; sample_index++) {
-        vec4 sample_color =
-            textureLod(atlas, mid + uv_radius * (2.0 * vec2(sample_index & 1, sample_index >> 1) - 1.0), lod);
-        sum += vec4(sample_color.rgb, 1.0) * sample_color.a;
-    }
-    return sum.rgb / max(sum.a, 1e-5) * tint;
+int worldTakeBit(inout uvec2 mask) {
+    int mask_word = mask.x == 0u ? 1 : 0;
+    int bit_index = 32 * mask_word + findLSB(mask[mask_word]);
+    mask[mask_word] &= mask[mask_word] - 1u;
+    return bit_index;
 }
 
-void recordLamp(ivec3 block, int id, uint level, vec3 paint) {
-    if (level == 0u) return;
-    ivec3 section_offset = (block >> 4) - sectionOrigin();
-    if (!resident(section_offset, sections)) return;
-    int page = sectionIndex(section_offset);
-    int brick_offset = offsetIndex((block >> 2) & 3);
-    atomicOr(activeBricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
-    if (defaultMask(id) > 0.0) atomicOr(extraBricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
-    int brick_index = page * 64 + brick_offset;
-    uint slot = regionalSlot(brick_index);
-    int index = offsetIndex(block & 3);
-    if (index < 32)
-        atomicOr(directory[slot + 1u], 1u << index);
-    else
-        atomicOr(directory[slot + 2u], 1u << (index - 32));
-    uint hash = lampHash(lampTag(brick_index, index));
-    uint lamp_code = encode_lamp(id, level, paint);
-    atomicMax(directory[slot], lamp_code);
-    atomicMax(directory[tagSlot(hash)], (lamp_code << 8u) | (hash >> 18u));
+ivec3 worldTakePoint(inout uvec2 mask, ivec3 cell) {
+    return (cell & ~3) + worldOffset4(worldTakeBit(mask));
 }
-#endif
+
+uvec2 worldPointMask(ivec3 cell) {
+    return worldContains(cell) ? pointSources[brickIndex(cell)] : uvec2(0);
+}
+
+ivec3 wrapped_world_cell(ivec3 cell) {
+    return (cell + cellOrigin()) & (extent - 1);
+}
+
+int world_slot_index(ivec3 cell) {
+    ivec3 slot = wrapped_world_cell(cell);
+    return flatten(slot.xzy, extent.xz);
+}
+
 #endif

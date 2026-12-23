@@ -35,6 +35,15 @@ bool resident(ivec3 voxel_pos, ivec3 grid_size) {
     return all(lessThan(uvec3(voxel_pos), uvec3(grid_size)));
 }
 
+bool worldContains(ivec3 cell) {
+    return resident(cell, extent);
+}
+
+uniform ivec3 previousCameraPositionInt;
+bool windowMoved() {
+    return cell_origin_at(previousCameraPositionInt) != cellOrigin();
+}
+
 // Packs one voxel's material, glow level, and 6-bit RGB color into a 32-bit uint for atomicMax capture:
 //   bits 28..31: glow level (0..15, highest priority so lights beat non-glowing overlays)
 //   bit  27:     presence flag (distinguishes occupied cell from empty air)

@@ -22,6 +22,10 @@ uniform ivec2 eyeBrightnessSmooth;
 // Split high-precision camera world position: cameraPositionInt + cameraPositionFract = exact world pos.
 uniform ivec3 cameraPositionInt;
 uniform vec3 cameraPositionFract;
+
+vec3 camera_displacement() {
+    return cameraPosition - previousCameraPosition;
+}
 uniform float far;
 uniform float nightVision;
 uniform vec4 lightningBoltPosition;

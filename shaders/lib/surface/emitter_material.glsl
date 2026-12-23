@@ -16,10 +16,10 @@ float defaultMask(int id) {
     return 0.0;
 }
 
-float nativeLevel(int id, float game) {
+float nativeLevel(int id, float vanilla_level) {
     if (coral(id)) return 0.0;
     if (crystal(id)) return float(id - MAT_SMALL_BUD + 1 + (id >= MAT_LARGE_BUD ? 1 : 0));
-    return clamp(game, 0.0, 15.0);
+    return clamp(vanilla_level, 0.0, 15.0);
 }
 
 bool panelLight(int id) {
@@ -29,6 +29,10 @@ bool panelLight(int id) {
 
 float maskLevel(int id) {
     return crystal(id) ? float(id - MAT_SMALL_BUD + 8) : 9.0;
+}
+
+float opticalLevel(int material_id, float vanilla_level) {
+    return defaultMask(material_id) > 0.0 ? maskLevel(material_id) : nativeLevel(material_id, vanilla_level);
 }
 
 // Returns the emitted RGB light color for each mapped glowing block ID (see block.properties).

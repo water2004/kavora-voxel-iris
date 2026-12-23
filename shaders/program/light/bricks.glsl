@@ -1,4 +1,5 @@
-#include "/lib/light/field.glsl"
+#include "/lib/world/scene.glsl"
+#include "/lib/world/directory.glsl"
 shared uint masks[2];
 shared uint change;
 void main() {
@@ -7,7 +8,7 @@ void main() {
     if (lane == 0u) change = 0u;
     barrier();
     ivec3 cell = 4 * ivec3(gl_WorkGroupID) + worldOffset4(int(lane));
-    uint index = previousBase + 2u * uint(lampIndex(cell));
+    uint index = previousBase + 2u * uint(world_slot_index(cell));
     uvec2 voxel = worldLoad(cell);
     if (worldEmission(voxel) > 0.0 && cellId(voxel.x) != MAT_LAVA) atomicOr(masks[lane >> 5u], 1u << (lane & 31u));
     if (frameCounter <= 1 || voxel != directoryPair(index)) atomicOr(change, 1u);

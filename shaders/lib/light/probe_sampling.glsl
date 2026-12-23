@@ -52,7 +52,7 @@ ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_a
         ivec3 cell = base_cell + cell_offset;
         uint kind = worldKind(worldLoad(cell));
         if (kind == KV_SOLID || kind == KV_UNKNOWN) continue;
-        lamps += cosineResponse(distantLight(lampIndex(cell)), surface_normal) * weight;
+        lamps += cosineResponse(distantLight(world_slot_index(cell)), surface_normal) * weight;
         valid_weight += weight;
         bounce += irradianceAt(cell, surface_normal, sky_access) * weight;
     }

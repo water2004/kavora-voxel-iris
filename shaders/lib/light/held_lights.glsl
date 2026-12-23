@@ -1,4 +1,21 @@
-#include "/lib/light/daylight.glsl"
+#ifndef KV_HELD_LIGHTS
+#define KV_HELD_LIGHTS
+#include "/lib/core/cell.glsl"
+uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
+// Inventory contents persist in spectator mode even though the hands and
+// the player have left the scene. Gate every light consumer at the source.
+uniform bool isSpectator;
+float held_light_level(int hand) {
+    if (isSpectator || KV_HELD <= 0.0) return 0.0;
+    int id = hand == 0 ? heldItemId : heldItemId2;
+    int vanilla_level = hand == 0 ? heldBlockLightValue : heldBlockLightValue2;
+    return opticalLevel(id, float(vanilla_level)) / 15.0;
+}
+
+bool has_moving_lights() {
+    return held_light_level(0) > 0.0 || held_light_level(1) > 0.0;
+}
+
 uniform vec3 heldBlockLightColor, heldBlockLightColor2;
 
 const float HELD_LIGHT_RADIUS = 0.083;
@@ -29,3 +46,4 @@ bool held_light_at(int hand, vec3 receiver, out HeldLight light) {
     light.direction = light.to_light * inversesqrt(max(0.000001, light.distance_squared));
     return true;
 }
+#endif

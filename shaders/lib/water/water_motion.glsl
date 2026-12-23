@@ -71,7 +71,7 @@ vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
     vec3 angular_error =
         (1.0 - distance_ratio)
         * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative,
-                    orthogonal(cameraPosition - previousCameraPosition, view_direction), wave_motion);
+                    orthogonal(camera_displacement(), view_direction), wave_motion);
     vec3 jacobian[2];
     for (int axis_index = 0; axis_index < 2; axis_index++) {
         vec3 axis_step = axis_index == 0 ? vec3(1, 0, 0) : vec3(0, 0, 1);
