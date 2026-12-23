@@ -1,7 +1,6 @@
 #ifndef KV_DAYLIGHT
 #define KV_DAYLIGHT
 #include "/lib/core/cell.glsl"
-#include "/lib/surface/finish.glsl"
 #include "/lib/sky/sky_air.glsl"
 #include "/lib/sky/climate.glsl"
 #include "/lib/light/field.glsl"

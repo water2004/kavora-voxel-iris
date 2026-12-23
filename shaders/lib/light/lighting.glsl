@@ -1,6 +1,7 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
-#include "/lib/light/mobile.glsl"
+#include "/lib/light/held_lights.glsl"
+#include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/distant.glsl"
@@ -51,37 +52,33 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     if (direct_view && !matte)
         mirror_energy = sharpFraction(integrated_lobe, base_reflectance, length(surface.position), roughness);
     vec3 broad_specular_fraction = 1.0 - min(vec3(1.0), mirror_energy / max(energy, vec3(1e-5)));
-    vec3 lamp_highlight, ambient;
     ivec3 emitter_cell = source.emission_level > 0.0 && source.id != MAT_ENTITY
                              ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
                              : ivec3(-1);
-    vec3 lamps =
-        diffuseField(surface.position, emitter_cell, face_normal, surface.sky_access, surface.block_light,
-                     highlight, material.albedo, broad_specular_fraction, secondary, lamp_highlight, ambient);
-    vec3 sun_highlight, transmission;
-    vec3 sun =
-        incidentLight(surface.position, face_normal, source.id, surface.sky_access, surface.height_visibility,
-                      material.scattering, water_depth, highlight, secondary, sun_highlight, transmission);
+    LocalLighting local = local_lighting(surface, emitter_cell, highlight, material.albedo,
+                                         broad_specular_fraction, secondary);
+    SunLighting sun = sunlight(surface, source.id, material.scattering, water_depth, highlight,
+                               secondary ? 1 : KV_SHADOW_TAPS);
 
     // Mirror energy is reserved for a later reflection query. Counting
     // the same energy here would brighten smooth surfaces twice.
     vec3 reflected_energy =
         material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
     vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
-    ambient *= surface.ambient_occlusion;
+    vec3 ambient = local.ambient * surface.ambient_occlusion;
     ambient = ambient * (1.0 - screen_gi.a * KV_SSGI_AO) + screen_gi.rgb * KV_SSGI_STRENGTH;
     if (source.id == MAT_FOLIAGE) {
         ambient *= plantExposure(cellSpace(surface.position));
     }
     if (source.id == MAT_FOLIAGE && water_depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
-    vec3 diffuse_radiance = KV_EMISSION * material.emission + diffuse * (ambient + sun + lamps + 0.0035);
+    vec3 diffuse_radiance = KV_EMISSION * material.emission + diffuse * (ambient + sun.diffuse + local.diffuse + 0.0035);
     vec3 outgoing = diffuse_radiance + energy * ambient;
-    vec3 camera = diffuse_radiance + sun_highlight + lamp_highlight + (energy - mirror_energy) * ambient;
+    vec3 camera = diffuse_radiance + sun.specular + local.specular + (energy - mirror_energy) * ambient;
     if (source.id == MAT_LAVA && !material.has_specular_map) {
         outgoing = molten(material.albedo);
         camera = outgoing;
         mirror_energy = vec3(0.0);
     }
-    return Shading(outgoing, camera, mirror_energy, transmission, roughness, material.wet_film);
+    return Shading(outgoing, camera, mirror_energy, sun.transmission, roughness, material.wet_film);
 }
 #endif

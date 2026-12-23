@@ -1,3 +1,6 @@
+#include "/lib/surface/finish.glsl"
+#include "/lib/surface/lab_pbr.glsl"
+
 // The rasterizer and the voxel tracer supply the same inputs. Normals
 // use world axes. Positions are in blocks relative to the current camera.
 struct Surface {
@@ -21,7 +24,7 @@ struct MaterialSample {
 };
 
 struct SurfaceMaterial {
-    DryMaterial finish;
+    SurfaceFinish finish;
     vec3 albedo;
     vec3 emission;
     float wet_film;
@@ -44,12 +47,34 @@ vec3 surface_emission(MaterialSample source, vec3 albedo) {
     return luminousPaint(albedo, source.emission_level, panelLight(source.id));
 }
 
+
+// Decode the map once. A smoothness-only map keeps the material's dielectric F0.
 SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {
     vec3 albedo = source.base_color * source.base_color;
-    float wet_film;
-    DryMaterial finish =
-        finishAt(source.id, albedo, source.specular_map, surface.face_normal, surface.sky_access, wet_film);
-    float scattering = max(0.0, (source.specular_map.b * 255.0 - 65.0) / 190.0);
-    return SurfaceMaterial(finish, albedo, surface_emission(source, albedo), wet_film, scattering,
-                           hasSpec(source.specular_map));
+    SurfaceFinish finish = default_finish(source.id, albedo);
+    vec4 specular = source.specular_map;
+    bool mapped = has_specular_map(specular);
+    if (mapped) {
+        uint code = uint(round(specular.g * 255.0));
+        if (code >= 230u) finish.f0 = metalF0(code, albedo);
+        else if (code == 0u && specular.r > 0.0) {
+            if (finish.metallic > 0.0) finish.f0 = vec3(0.041);
+        } else finish.f0 = vec3(specular.g);
+        finish.metallic = float(code >= 230u);
+        finish.roughness = 1.0 - specular.r;
+        finish.porosity = specular.b <= 0.251 ? specular.b * 3.984 : 0.0;
+    } else if (source.id == MAT_POLISHED_STONE || source.id == MAT_WOOD
+               || source.id == MAT_GLAZED_TILE || source.id == MAT_OBSIDIAN) {
+        float grain = smoothstep(0.09, 0.48, luminance(albedo)) - 0.5;
+        finish.roughness -= 0.10 * grain;
+    }
+    finish.roughness = saturate(KV_ROUGHNESS * finish.roughness);
+
+    // Wetting affects both reflected and emitted colour. Evaluate emission last.
+    float wet_film = saturate(wetness * KV_WET * smoothstep(0.8, 0.99, surface.sky_access)
+                              * max(0.0, surface.face_normal.y));
+    albedo *= 1.0 - 0.46 * wet_film * finish.porosity;
+    finish.roughness = mix(finish.roughness, 0.08, wet_film * (1.0 - 0.7 * finish.porosity));
+    float scattering = max(0.0, (specular.b * 255.0 - 65.0) / 190.0);
+    return SurfaceMaterial(finish, albedo, surface_emission(source, albedo), wet_film, scattering, mapped);
 }

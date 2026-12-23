@@ -1,34 +1,46 @@
-#include "/lib/light/mobile.glsl"
+#include "/lib/light/held_lights.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
+
+vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
+    vec3 direction = keyDir();
+    if (kind == KV_WATER) {
+        float path;
+        return waterSunlight(center, direction, refractedSun(direction), waterAttenuation(viewerClimate()), path);
+    }
+    if (kind == KV_SOLID || skyAccess(voxel) <= 0.0) return vec3(0.0);
+    vec3 eye_offset = center - eyePoint();
+    vec3 transmission = shadowAt(eye_offset, direction, 1);
+    if (direction.y > 0.04 && peak(transmission) > 0.01) transmission *= cloudShadow(eye_offset);
+    return transmission;
+}
 
 void main() {
     ivec3 probe_cell = gridInvocation();
     ivec3 cell = gridBase() + probe_cell;
-    uvec2 data = worldLoad(cell);
-    float open = skyAccess(data);
-    vec3 trans = vec3(0.0);
-    vec3 cell_center = vec3(cell) + 0.5;
-    if (worldKind(data) == KV_WATER) {
-        float path;
-        vec3 sigma = waterAttenuation(viewerClimate());
-        trans = waterSunlight(cell_center, keyDir(), refractedSun(keyDir()), sigma, path);
-    } else if (open > 0.0 && worldKind(data) != KV_SOLID) {
-        vec3 dir = keyDir();
-        trans = shadowAt(cell_center - eyePoint(), dir, 1);
-        if (dir.y > 0.04 && any(greaterThan(trans, vec3(0.01)))) {
-            trans *= cloudShadow(cell_center - eyePoint());
-        }
-    }
+    vec3 center = vec3(cell) + 0.5;
+    uvec2 voxel = worldLoad(cell);
+    uint kind = worldKind(voxel);
+    vec3 transmission = probe_sunlight(center, voxel, kind);
     uvec2 entry = lampAt(cell);
-    if (has_moving_lights() && worldKind(data) != KV_UNKNOWN && worldKind(data) != KV_SOLID) {
-        vec3 first = vec3(0.0);
-        vec3 unused = vec3(0.0);
-        vec3 mobile = movingLight(cell_center, vec3(0.0), true, diffuseOnly(), unused, first);
-        vec3 local = energy(entry.y);
-        entry = packDirect(trans, local + mobile, first + lampMoment(entry) * luminance(local));
+    if (kind != KV_UNKNOWN && kind != KV_SOLID && has_moving_lights()) {
+        // Probes store mean incident energy and its directional first moment.
+        // Preserve the stationary field and add each hand once, before packing.
+        vec3 stationary = energy(entry.y);
+        vec3 held_energy = vec3(0.0);
+        vec3 held_moment = vec3(0.0);
+        for (int hand = 0; hand < 2; hand++) {
+            HeldLight light;
+            if (!held_light_at(hand, center, light)) continue;
+            vec3 incoming = light.radiance * lampSegment(center, light.to_light, ivec3(-1));
+            held_energy += incoming * 0.25;
+            held_moment += light.direction * (luminance(incoming) * 0.25);
+        }
+        entry = packDirect(transmission, stationary + held_energy,
+                           held_moment + lampMoment(entry) * luminance(stationary));
     } else {
-        entry.x = (entry.x & 0xff000000u) | packUnorm4x8(vec4(trans, 0.0));
+        // The high byte carries the existing lamp moment.
+        entry.x = (entry.x & 0xff000000u) | packUnorm4x8(vec4(transmission, 0.0));
     }
     probeData[directBase + gridIndex(probe_cell)] = entry;
 }

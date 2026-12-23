@@ -6,10 +6,15 @@ uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 // Inventory contents persist in spectator mode even though the hands and
 // the player have left the scene. Gate every light consumer at the source.
 uniform bool isSpectator;
+float held_light_level(int hand) {
+    if (isSpectator || KV_HELD <= 0.0) return 0.0;
+    int id = hand == 0 ? heldItemId : heldItemId2;
+    int vanilla_level = hand == 0 ? heldBlockLightValue : heldBlockLightValue2;
+    return opticalLevel(id, float(vanilla_level)) / 15.0;
+}
+
 bool has_moving_lights() {
-    if (isSpectator || KV_HELD <= 0.0) return false;
-    return opticalLevel(heldItemId, float(heldBlockLightValue)) > 0.0
-           || opticalLevel(heldItemId2, float(heldBlockLightValue2)) > 0.0;
+    return held_light_level(0) > 0.0 || held_light_level(1) > 0.0;
 }
 
 // Three contiguous planes of uvec2 pairs. Draft probes scroll in world

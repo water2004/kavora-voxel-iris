@@ -214,18 +214,19 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (!nextLamp(cursor, tile, count, receiver_position, cell, lamp_bit)) break;
         if ((status.y & lamp_bit) != 0u || cell == owner) continue;
         uvec2 emitter = worldLoad(cell);
-        vec3 to_light = lampCenter(cell, worldKind(emitter)) - receiver_position;
+        uint kind = worldKind(emitter);
+        vec3 to_light = lampCenter(cell, kind) - receiver_position;
         float distance_squared = dot(to_light, to_light);
         float weight = mix(nearLampWeight(distance_squared), 1.0, detail);
         float intensity =
-            weight * lampIntensity(worldEmission(emitter), distance_squared, worldKind(emitter) == KV_SOLID);
+            weight * lampIntensity(worldEmission(emitter), distance_squared, kind == KV_SOLID);
         if (intensity <= 0.0) continue;
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
         if (light_cosine <= 0.001) continue;
         vec3 highlight = vec3(0.0);
         if (specular_lobe.alpha2 > 0.0) {
-            float emitter_radius = emitterRadius(worldKind(emitter));
+            float emitter_radius = emitterRadius(kind);
             float angular_radius_squared =
                 emitter_radius * emitter_radius / (distance_squared + emitter_radius * emitter_radius);
             highlight = max(0.0, dot(specular_lobe.normal, light_direction))
@@ -244,11 +245,10 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
                 float contribution = peak_radiance / (peak_radiance + background);
                 bool only_cubes = (cube_only_mask & lamp_bit) != 0u;
                 transmittance = lampVisibility(receiver_position, to_light, light_direction, cell,
-                                               worldKind(emitter), only_cubes, contribution);
+                                               kind, only_cubes, contribution);
             }
         }
         if (!secondary && cell != receiver && distance_squared < 100.0 && peak(transmittance) > 0.01) {
-            uint kind = worldKind(emitter);
             float halfExtent = kind == KV_SOLID ? 0.5 : max(emitterRadius(kind), 0.2);
             float halfSpan =
                 halfExtent / max(abs(light_direction.x), max(abs(light_direction.y), abs(light_direction.z)));

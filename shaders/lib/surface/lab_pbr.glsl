@@ -22,4 +22,29 @@ vec3 decode_surface_normal(vec3 sample_rgb, mat3 texture_to_world, out float amb
     float height = sqrt(max(0.001, 1.0 - dot(slope, slope)));
     return safeUnit(texture_to_world * vec3(slope, height));
 }
+
+// Complex IOR at normal incidence. The albedo tints the reflected
+// radiance of a conductor. Unassigned metal codes use the custom F0.
+vec3 metalF0(uint code, vec3 tint) {
+    const vec3 refractive_indices[8] =
+        vec3[8](vec3(2.9114, 2.9497, 2.5845), vec3(0.18299, 0.42108, 1.3734), vec3(1.3456, 0.96521, 0.61722),
+                vec3(3.1071, 3.1812, 2.3230), vec3(0.27105, 0.67693, 1.3164), vec3(1.91, 1.83, 1.44),
+                vec3(2.3757, 2.0847, 1.8453), vec3(0.15943, 0.14512, 0.13547));
+    const vec3 extinction_coefficients[8] =
+        vec3[8](vec3(3.0893, 2.9318, 2.767), vec3(3.4242, 2.3459, 1.7704), vec3(7.4746, 6.3995, 5.3031),
+                vec3(3.3314, 3.3291, 3.135), vec3(3.6092, 2.6248, 2.2921), vec3(3.51, 3.4, 3.18),
+                vec3(4.2655, 3.7153, 3.1365), vec3(3.9291, 3.19, 2.3808));
+    if (code > 237u) return tint;
+    vec3 refractive_index = refractive_indices[code - 230u],
+         extinction_coefficient = extinction_coefficients[code - 230u];
+    return tint
+           * ((refractive_index - 1.0) * (refractive_index - 1.0) + extinction_coefficient * extinction_coefficient)
+           / ((refractive_index + 1.0) * (refractive_index + 1.0)
+              + extinction_coefficient * extinction_coefficient);
+}
+
+bool has_specular_map(vec4 specular_sample) {
+    return any(greaterThan(specular_sample.rgb, vec3(0.0))) || (specular_sample.a > 0.0 && specular_sample.a < 1.0);
+}
+
 #endif

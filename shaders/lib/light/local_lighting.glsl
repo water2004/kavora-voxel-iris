@@ -1,40 +1,70 @@
-vec3 diffuseField(vec3 camera_relative_position, ivec3 emitter_cell, vec3 face_normal, float sky_access,
-                  float block_light, Highlight highlight, vec3 albedo, vec3 broad_specular_fraction, bool secondary,
-                  out vec3 specular, out vec3 incoming) {
-    vec3 voxel_position = cellSpace(camera_relative_position) + face_normal * 0.026;
-    ivec3 receiver = ivec3(floor(voxel_position));
-    float grid_weight = lampCoverage(camera_relative_position);
-    float ambient_access = is_overworld ? sky_access : 1.0;
-    incoming = ambientSky(face_normal, ambient_access);
-    vec3 regional_light = grid_weight < 1.0 ? regionalLighting(camera_relative_position + face_normal * 0.026,
-                                                               emitter_cell, face_normal, block_light)
-                                            : vec3(0.0);
-    vec3 local = regional_light;
-    specular = vec3(0.0);
-    if (grid_weight > 0.0) {
-        float ambient_occlusion;
-        vec3 bounce;
-        vec3 distant = sampleLight(cellSpace(camera_relative_position) + face_normal * 0.499, face_normal,
-                                   ambient_access, bounce, ambient_occlusion)
-                           .rgb;
-        incoming = mix(incoming, bounce * ambient_occlusion, grid_weight);
-        vec3 direct = localRadiance(voxel_position, emitter_cell, face_normal, distant,
-                                    lampTail(highlight, broad_specular_fraction), albedo,
-                                    0.01 + peak(incoming * albedo), secondary, specular);
-        vec3 unused_light = vec3(0.0);
-        // The traced lobe sees the luminous geometry. Hand lights have no
-        // matching world geometry and keep the complete highlight.
-        specular *= broad_specular_fraction;
-        if (!secondary)
-            direct += movingLight(voxel_position, face_normal, false, highlight, specular, unused_light);
-        else if (has_moving_lights()) {
-            ivec3 cell = receiver - gridBase();
-            if (inGrid(cell))
-                direct += max(vec3(0.0), lampIrradiance(receiver, face_normal)
-                                             - cosineResponse(lampAt(receiver), face_normal));
-        }
-        local = mix(regional_light, direct, grid_weight);
-        specular *= grid_weight * KV_LAMPS;
+vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, float radius) {
+    vec3 axis = abs(light_direction.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 sample_tangent = normalize(cross(light_direction, axis)) * (0.5 * radius);
+    vec3 sample_bitangent = cross(light_direction, sample_tangent);
+    vec3 transmittance = vec3(0.0);
+    for (int corner_index = 0; corner_index < 4; corner_index++) {
+        vec3 sampleDelta = delta + ((corner_index & 1) != 0 ? sample_tangent : -sample_tangent)
+                           + (corner_index >= 2 ? sample_bitangent : -sample_bitangent);
+        transmittance += lampSegment(receiver_position, sampleDelta, ivec3(-1));
     }
-    return local * KV_LAMPS;
+    return transmittance * 0.25;
+}
+
+struct LocalLighting {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+};
+
+LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight highlight, vec3 albedo,
+                             vec3 broad_fraction, bool secondary) {
+    vec3 normal = surface.face_normal;
+    float grid_weight = lampCoverage(surface.position);
+    float sky_access = is_overworld ? surface.sky_access : 1.0;
+    vec3 ambient = ambientSky(normal, sky_access);
+    vec3 regional = vec3(0.0);
+    if (grid_weight < 1.0) {
+        regional = regionalLighting(surface.position + normal * 0.026, emitter_cell, normal, surface.block_light);
+    }
+    if (grid_weight <= 0.0) return LocalLighting(ambient, regional * KV_LAMPS, vec3(0.0));
+
+    vec3 voxel_position = cellSpace(surface.position);
+    vec3 receiver = voxel_position + normal * 0.026;
+    ProbeLighting probes = sample_probes(voxel_position + normal * 0.499, normal, sky_access);
+    ambient = mix(ambient, probes.indirect, grid_weight);
+    vec3 specular;
+    vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, lampTail(highlight, broad_fraction),
+                                albedo, 0.01 + peak(ambient * albedo), secondary, specular);
+    // Static lamps also appear in traced reflections. Held lights have no
+    // matching world geometry, so retain their entire highlight.
+    specular *= broad_fraction;
+    if (secondary) {
+        ivec3 cell = ivec3(floor(receiver));
+        ivec3 probe = cell - gridBase();
+        if (inGrid(probe) && has_moving_lights()) {
+            vec3 stationary = cosineResponse(lampAt(cell), normal);
+            vec3 combined = cosineResponse(directProbe(gridIndex(probe)), normal);
+            direct += max(vec3(0.0), mix(stationary, combined, gridCoverage(probe)) - stationary);
+        }
+    } else {
+        vec3 held_diffuse = vec3(0.0);
+        for (int hand = 0; hand < 2; hand++) {
+            HeldLight light;
+            if (!held_light_at(hand, receiver, light)) continue;
+            float cosine = dot(normal, light.direction);
+            if (cosine <= 0.0) continue;
+            vec3 visibility = held_visibility(receiver, light.to_light, light.direction, HELD_LIGHT_RADIUS);
+            vec3 incoming = light.radiance * visibility;
+            held_diffuse += incoming * cosine;
+            if (highlight.alpha2 > 0.0) {
+                float radius_squared = HELD_LIGHT_RADIUS * HELD_LIGHT_RADIUS;
+                float angular_radius_squared = radius_squared / (light.distance_squared + radius_squared);
+                specular += incoming * max(0.0, dot(highlight.normal, light.direction))
+                          * ggx(highlight, light.direction, angular_radius_squared);
+            }
+        }
+        direct += held_diffuse;
+    }
+    return LocalLighting(ambient, mix(regional, direct, grid_weight) * KV_LAMPS, specular * (grid_weight * KV_LAMPS));
 }
