@@ -1,178 +1,143 @@
-#ifdef KV_END
-const bool inEnd = true;
-#else
-const bool inEnd = false;
-#endif
-
-bool editedBrick(ivec3 p) {
-    return worldContains(p) && changes[brickIndex(p)] != 0u;
+bool brick_was_edited(ivec3 cell_position) {
+    return worldContains(cell_position) && changes[brickIndex(cell_position)] != 0u;
 }
 
-// Compact cubic reconstruction. The four diagonal corner products are
-// small and positive. Renormalize the remaining five bilinear footprints.
-vec3 historyCubic(vec2 uv) {
-    vec2 res = vec2(viewWidth, viewHeight);
-    vec2 p = uv*res-0.5;
-    vec2 f = fract(p);
-    vec2 u = floor(p)+0.5;
-    vec2 w0 = -0.5*f*(1.0-f)*(1.0-f);
-    vec2 w3 = -0.5*f*f*(1.0-f);
-    vec2 w2 = f*(0.5+f*(2.0-1.5*f));
-    vec2 wm = 1.0-w0-w3;
-    vec2 at = (u+w2/wm)/res;
-    vec2 a = (u-1.0)/res, b = (u+2.0)/res;
-    // Interpolate in square-root light to avoid growing a halo by
-    // repeatedly spreading a bright subpixel impulse into dark neighbours.
-    // Decode before accumulating: colortex10, exposure and bloom remain linear.
-    vec2 k = w2/wm;
-    vec4 weights = vec4(1.0-k.x, k.x, k.x, 1.0-k.x)*vec4(k.y, k.y, 1.0-k.y, 1.0-k.y);
-    vec2 center = u/res+0.5/res;
-    vec3 mid = vec3(dot(weights, sqrt(max(textureGather(colortex10, center, 0), 0.0))),
-                    dot(weights, sqrt(max(textureGather(colortex10, center, 1), 0.0))),
-                    dot(weights, sqrt(max(textureGather(colortex10, center, 2), 0.0))));
-    vec3 c = mid*(wm.x*wm.y)
-        + wm.y*(w0.x*sqrt(max(textureLod(colortex10, vec2(a.x, at.y), 0.0).rgb, 0.0))
-              + w3.x*sqrt(max(textureLod(colortex10, vec2(b.x, at.y), 0.0).rgb, 0.0)))
-        + wm.x*(w0.y*sqrt(max(textureLod(colortex10, vec2(at.x, a.y), 0.0).rgb, 0.0))
-              + w3.y*sqrt(max(textureLod(colortex10, vec2(at.x, b.y), 0.0).rgb, 0.0)));
-    c = max(vec3(0.0), c/(1.0-(w0.x+w3.x)*(w0.y+w3.y)));
-    return c*c;
-}
+#include "/lib/temporal/history_filter.glsl"
 
-
-vec3 accumulate_color(ivec2 p, vec4 current, Reprojection motion, float coverage) {
-    ivec2 screen = textureSize(colortex7, 0);
-    vec2 oldUV = motion.historyUV;
-    float velocity = length(motion.pixels);
-    float translation = length(cameraPosition-previousCameraPosition);
+vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, float coverage) {
+    ivec2 render_size = textureSize(colortex7, 0);
+    vec2 previous_uv = motion.historyUV;
+    float motion_pixels = length(motion.pixels);
+    float camera_travel = length(cameraPosition - previousCameraPosition);
     // Camera metres alone cannot measure the footprint of a distant rod.
     // Translation only matters through projected velocity and parallax.
-    float moving = smoothstep(0.035, 0.82, velocity);
-    vec3 lo = current.rgb, hi = lo;
-    bool pureSky = motion.sky;
-    bool allWater = motion.liquid;
-    vec3 mean = vec3(0.0);
-    float weight = 0.0;
-    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-        vec4 pix = texelFetch(colortex7, clamp(p+ivec2(i, j), ivec2(0), screen-1), 0);
-        vec3 tap = pix.rgb;
-        pureSky = pureSky && is_sky_tag(pix.w);
-        allWater = allWater && is_water_tag(pix.w);
-        lo = min(lo, tap);
-        hi = max(hi, tap);
-        vec2 d = vec2(i, j)+jitter(frameCounter);
-        float w = exp2(-4.5*dot(d, d))/(1.0+0.5*luminance(tap));
-        mean += w*tap;
-        weight += w;
+    float motion_weight = smoothstep(0.035, 0.82, motion_pixels);
+    vec3 min_color = current_sample.rgb, max_color = min_color;
+    bool only_sky = motion.sky;
+    bool only_water = motion.liquid;
+    vec3 weighted_color = vec3(0.0);
+    float total_weight = 0.0;
+    for (int offset_x = -1; offset_x <= 1; offset_x++) for (int offset_y = -1; offset_y <= 1; offset_y++) {
+        vec4 neighbor = texelFetch(colortex7, clamp(pixel + ivec2(offset_x, offset_y), ivec2(0), render_size - 1), 0);
+        vec3 neighbor_color = neighbor.rgb;
+        only_sky = only_sky && is_sky_tag(neighbor.w);
+        only_water = only_water && is_water_tag(neighbor.w);
+        min_color = min(min_color, neighbor_color);
+        max_color = max(max_color, neighbor_color);
+        vec2 sample_offset = vec2(offset_x, offset_y) + jitter(frameCounter);
+        float sample_weight = exp2(-4.5 * dot(sample_offset, sample_offset)) / (1.0 + 0.5 * luminance(neighbor_color));
+        weighted_color += sample_weight * neighbor_color;
+        total_weight += sample_weight;
     }
     // End sky pixels are integrated at the display centre. Reusing
     // a static direction would drag the planet and its moving rings.
     // Retain ordinary subpixel coverage along real raster silhouettes.
-    if (inEnd && pureSky && coverage == 0.0) {
-        return current.rgb;
+    if (is_end && only_sky && coverage == 0.0) {
+        return current_sample.rgb;
     }
-    vec3 color = mix(current.rgb, mean/weight, 0.93*moving);
-    if (frameCounter>1 && translation<12.0 && motion.inFront && all(lessThan(abs(oldUV-0.5), vec2(0.5)))) {
-        vec3 prev = moving>0.01 ? historyCubic(oldUV) : textureLod(colortex10, oldUV, 0.0).rgb;
-        // A rotation produces the same flow at different depths. A depth
-        // discontinuity invalidates history only when parallax separates it.
-        if (any(isnan(prev)) || any(isinf(prev))) prev = current.rgb;
-        float z = motion.sky ? 1e4 : max(length(motion.previous), 0.1);
-        // Classify the nearest sample. Filtering signed depth tags would
-        // otherwise mix moving entities with static surfaces or the sky.
-        float tag = nearest_history(colortex10, oldUV).a;
-        bool wasActor = tag < FORWARD_HISTORY;
-        bool wasSky = tag<0.0 && !wasActor;
-        float prevZ = wasActor ? max(0.1, ACTOR_HISTORY-tag) : wasSky ? 1e4 : max(tag, 0.1);
-        float depthError = motion.sky != wasSky ? 1.0 : abs(prevZ-z)/z;
-        float focal = 0.5*float(screen.y)/length(gbufferProjectionInverse[1].xyz);
-        float parallax = translation*abs(1.0/z-1.0/prevZ)*focal;
-        float separated = smoothstep(0.02, 0.09, depthError)*smoothstep(0.05, 0.90, parallax);
-        float keep = 1.0-separated;
-        // Test the old receiver as well, so breaking a block immediately
-        // uncovers its background. Adjacent pages retain strict clipping
-        // on the edit frame for changes in indirect and cast light.
-        bool localEdit = false;
-        if (!motion.sky && frameCounter>1) {
-            ivec3 receiver = ivec3(floor(eye+motion.position));
-            ivec3 prior = ivec3(floor(eye+normalize(motion.position)*prevZ));
-            localEdit = editedBrick(receiver) || (!wasSky && editedBrick(prior));
-            if (localEdit && depthError>0.025) keep = 0.0;
-        }
-        // A hand source can light a stationary wall while the view turns.
-        // Use the current neighbourhood to bound this radiance change.
-        float response = hasMovingLights && !motion.sky ? 1.0-smoothstep(2.0, 14.0, z) : 0.0;
-        keep *= 1.0-0.35*response;
-        if (motion.actor != wasActor) keep = 0.0;
-        else if (motion.actor) keep *= (motion.tracked ? 0.94 : 0.24)*(1.0-smoothstep(0.025, 0.12, depthError));
+    vec3 color = mix(current_sample.rgb, weighted_color / total_weight, 0.93 * motion_weight);
 
-        // A moving translucent foreground can unveil detail much faster
-        // than the motion of the background. Read coverage at the prior
-        // position of the background. Require some camera translation
-        // before treating a change in cloud coverage as parallax.
-#if defined(KV_OVERWORLD) && defined(KV_CLOUDS) && KV_DEBUG == 0
-        float reveal = smoothstep(0.018, 0.24, translation);
-        if (reveal>0.0 && isEyeInWater != 1 && !motion.actor && !wasActor && coverage == 0.0) {
-            vec4 oldCloud = textureLod(colortex11, oldUV, 0.0);
-            vec4 cloud = textureLod(colortex9, uv, 0.0);
-            float a = abs(oldCloud.a-cloud.a);
-            float L = luminance(oldCloud.rgb);
-            float M = luminance(cloud.rgb);
-            float delta = max(a, 0.31*abs(L-M)/(0.045+L+M));
-            float reactive = reveal*smoothstep(0.018, 0.14, delta);
-            float reuse = 0.0;
-            if (reactive>0.0 && !motion.liquid && current.w != GLASS_TAG &&
-                (!motion.sky || pureSky) && wasSky == motion.sky) {
-                // The old pixel already contains its cloud foreground. Preserve
-                // the terrain AA by transferring only its observable remainder.
-                float prior = 1.0-oldCloud.a;
-                float currentT = 1.0-cloud.a;
-                float ratio = currentT/max(prior, 0.04);
-                vec3 adjusted = cloud.rgb+ratio*max(vec3(0.0), prev-oldCloud.rgb);
-                float valid = smoothstep(0.09, 0.38, prior)*(1.0-smoothstep(1.28, 2.20, ratio));
-                float parallax = moving*(1.0-smoothstep(0.25, 1.0, velocity));
-                reuse = 0.88*valid*(1.0-0.15*parallax);
-                prev = mix(prev, clamp(adjusted, lo, hi), reactive*valid);
-            }
-            keep *= 1.0-reactive*(1.0-reuse);
-        }
-#endif
-        // Parallel subpixel edges can vanish from the entire 3x3 footprint
-        // at one jitter phase. The current range is not a bound on integrated
-        // coverage. A stationary optical path can also integrate coverage
-        // inside a water surface. Keep the hard clip at its outline.
-        vec3 bounded = clamp(prev, lo, hi);
-        bool geometry = !motion.actor && !wasActor && !motion.liquid && (!pureSky || !wasSky);
-        if (localEdit) geometry = false;
-        float support = geometry ? (1.0-separated)/(1.0+0.5*velocity) : 0.0;
-        if (motion.pom>0.0 && translation>1e-4) {
-            float pomSlip = smoothstep(0.0005, 0.015, translation)*smoothstep(0.012, 0.06, abs(prevZ-z));
-            support *= 1.0-pomSlip;
-            keep *= 1.0-0.45*pomSlip;
-        }
-        float stableWater = allWater && !localEdit && !wasActor && !wasSky
-            ? (1.0-moving)*motion.optical*(1.0-smoothstep(0.005, 0.025, depthError)) : 0.0;
-        support = max(support, stableWater);
-        support *= 1.0-response;
-        bounded = mix(bounded, prev, support);
-        float contrast = abs(luminance(bounded-color))/(0.06+luminance(color)+luminance(bounded));
-        keep *= mix(0.926, mix(0.85, 0.68, smoothstep(1.0, 28.0, velocity)), moving);
-        keep /= 1.0+0.86*moving*contrast*(1.0-support);
-        // The cloud pass already accumulates subpixel history. Do not
-        // accumulate it twice at full strength. Keep silhouette AA.
-        if (pureSky && current.a < -1.0) keep *= 0.65;
-        if (motion.liquid) {
-            float shift = translation*float(screen.y)/z;
-            float retention = mix(0.70, mix(0.63, 0.24, smoothstep(5.0, 16.0, shift)), moving);
-            keep *= motion.optical*mix(retention, 1.0, stableWater);
-        }
-        if (tag == FORWARD_HISTORY || coverage>0.0) {
-            // Previous layer depth may belong to the background. Only reuse
-            // locally supported colors, never a trail over a newly clear pixel.
-            bounded = clamp(prev, lo, hi);
-            keep *= tag == FORWARD_HISTORY && coverage>0.0 ? 1.0-coverage : 0.0;
-        }
-        color = mix(color, bounded, keep*KV_TAA_HISTORY);
+    // A camera cut or a newly visible pixel has no usable previous sample.
+    bool inside_screen = all(lessThan(abs(previous_uv - 0.5), vec2(0.5)));
+    if (frameCounter <= 1 || camera_travel >= 12.0 || !motion.inFront || !inside_screen) return color;
+
+    vec3 previous_color = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv) : textureLod(colortex10, previous_uv, 0.0).rgb;
+    // A rotation produces the same flow at different depths. A depth
+    // discontinuity invalidates history only when parallax separates it.
+    if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
+    float expected_distance = motion.sky ? 1e4 : max(length(motion.previous), 0.1);
+    // Classify the nearest sample. Filtering signed depth tags would
+    // otherwise mix moving entities with static surfaces or the sky.
+    float history_tag = nearest_history(colortex10, previous_uv).a;
+    bool previous_actor = history_tag < FORWARD_HISTORY;
+    bool previous_sky = history_tag < 0.0 && !previous_actor;
+    float previous_distance = previous_actor ? max(0.1, ACTOR_HISTORY - history_tag) : previous_sky ? 1e4 : max(history_tag, 0.1);
+    float distance_error = motion.sky != previous_sky ? 1.0 : abs(previous_distance - expected_distance) / expected_distance;
+    float focal_length_pixels = 0.5 * float(render_size.y) / length(gbufferProjectionInverse[1].xyz);
+    float parallax_pixels = camera_travel * abs(1.0 / expected_distance - 1.0 / previous_distance) * focal_length_pixels;
+    float disocclusion = smoothstep(0.02, 0.09, distance_error) * smoothstep(0.05, 0.90, parallax_pixels);
+    float history_weight = 1.0 - disocclusion;
+    // Test the old receiver as well, so breaking a block immediately
+    // uncovers its background. Adjacent pages retain strict clipping
+    // on the edit frame for changes in indirect and cast light.
+    bool near_edit = false;
+    if (!motion.sky) {
+        ivec3 current_cell = ivec3(floor(eye + motion.position));
+        ivec3 previous_cell = ivec3(floor(eye + normalize(motion.position) * previous_distance));
+        near_edit = brick_was_edited(current_cell) || (!previous_sky && brick_was_edited(previous_cell));
+        if (near_edit && distance_error > 0.025) history_weight = 0.0;
     }
+    // A hand source can light a stationary wall while the view turns.
+    // Use the current neighbourhood to bound this radiance change.
+    float moving_light_influence = hasMovingLights && !motion.sky ? 1.0 - smoothstep(2.0, 14.0, expected_distance) : 0.0;
+    history_weight *= 1.0 - 0.35 * moving_light_influence;
+    if (motion.actor != previous_actor) history_weight = 0.0;
+    else if (motion.actor) history_weight *= (motion.tracked ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
+
+    // A moving translucent foreground can unveil detail much faster
+    // than the motion of the background. Read coverage at the prior
+    // position of the background. Require some camera translation
+    // before treating a change in cloud coverage as parallax.
+    float cloud_reveal = smoothstep(0.018, 0.24, camera_travel);
+    if (render_clouds && cloud_reveal > 0.0 && isEyeInWater != 1 && !motion.actor && !previous_actor && coverage == 0.0) {
+        vec4 previous_cloud = textureLod(colortex11, previous_uv, 0.0);
+        vec4 cloud = textureLod(colortex9, uv, 0.0);
+        float opacity_change = abs(previous_cloud.a - cloud.a);
+        float previous_luminance = luminance(previous_cloud.rgb);
+        float current_luminance = luminance(cloud.rgb);
+        float cloud_change = max(opacity_change, 0.31 * abs(previous_luminance - current_luminance) / (0.045 + previous_luminance + current_luminance));
+        float cloud_response = cloud_reveal * smoothstep(0.018, 0.14, cloud_change);
+        float cloud_reuse = 0.0;
+        if (cloud_response > 0.0 && !motion.liquid && current_sample.w != GLASS_TAG &&
+            (!motion.sky || only_sky) && previous_sky == motion.sky) {
+            // The old pixel already contains its cloud foreground. Preserve
+            // the terrain AA by transferring only its observable remainder.
+            float previous_transmittance = 1.0 - previous_cloud.a;
+            float current_transmittance = 1.0 - cloud.a;
+            float transmittance_ratio = current_transmittance / max(previous_transmittance, 0.04);
+            vec3 adjusted_history = cloud.rgb + transmittance_ratio * max(vec3(0.0), previous_color - previous_cloud.rgb);
+            float cloud_confidence = smoothstep(0.09, 0.38, previous_transmittance) * (1.0 - smoothstep(1.28, 2.20, transmittance_ratio));
+            float cloud_parallax = motion_weight * (1.0 - smoothstep(0.25, 1.0, motion_pixels));
+            cloud_reuse = 0.88 * cloud_confidence * (1.0 - 0.15 * cloud_parallax);
+            previous_color = mix(previous_color, clamp(adjusted_history, min_color, max_color), cloud_response * cloud_confidence);
+        }
+        history_weight *= 1.0 - cloud_response * (1.0 - cloud_reuse);
+    }
+    // Parallel subpixel edges can vanish from the entire 3x3 footprint
+    // at one jitter phase. The current range is not a bound on integrated
+    // coverage. A stationary optical path can also integrate coverage
+    // inside a water surface. Keep the hard clip at its outline.
+    vec3 clipped_history = clamp(previous_color, min_color, max_color);
+    bool stable_geometry = !motion.actor && !previous_actor && !motion.liquid && (!only_sky || !previous_sky);
+    if (near_edit) stable_geometry = false;
+    float unclipped_weight = stable_geometry ? (1.0 - disocclusion) / (1.0 + 0.5 * motion_pixels) : 0.0;
+    if (motion.pom > 0.0 && camera_travel > 1e-4) {
+        float parallax_slip = smoothstep(0.0005, 0.015, camera_travel) * smoothstep(0.012, 0.06, abs(previous_distance - expected_distance));
+        unclipped_weight *= 1.0 - parallax_slip;
+        history_weight *= 1.0 - 0.45 * parallax_slip;
+    }
+    float stable_water = only_water && !near_edit && !previous_actor && !previous_sky
+        ? (1.0 - motion_weight) * motion.optical * (1.0 - smoothstep(0.005, 0.025, distance_error)) : 0.0;
+    unclipped_weight = max(unclipped_weight, stable_water);
+    unclipped_weight *= 1.0 - moving_light_influence;
+    clipped_history = mix(clipped_history, previous_color, unclipped_weight);
+    float contrast = abs(luminance(clipped_history - color)) / (0.06 + luminance(color) + luminance(clipped_history));
+    history_weight *= mix(0.926, mix(0.85, 0.68, smoothstep(1.0, 28.0, motion_pixels)), motion_weight);
+    history_weight /= 1.0 + 0.86 * motion_weight * contrast * (1.0 - unclipped_weight);
+    // The cloud pass already accumulates subpixel history. Do not
+    // accumulate it twice at full strength. Keep silhouette AA.
+    if (only_sky && current_sample.a < SKY_TAG) history_weight *= 0.65;
+    if (motion.liquid) {
+        float water_shift_pixels = camera_travel * float(render_size.y) / expected_distance;
+        float water_retention = mix(0.70, mix(0.63, 0.24, smoothstep(5.0, 16.0, water_shift_pixels)), motion_weight);
+        history_weight *= motion.optical * mix(water_retention, 1.0, stable_water);
+    }
+    if (history_tag == FORWARD_HISTORY || coverage > 0.0) {
+        // Previous layer depth may belong to the background. Only reuse
+        // locally supported colors, never a trail over a newly clear pixel.
+        clipped_history = clamp(previous_color, min_color, max_color);
+        history_weight *= history_tag == FORWARD_HISTORY && coverage > 0.0 ? 1.0 - coverage : 0.0;
+    }
+    color = mix(color, clipped_history, history_weight * KV_TAA_HISTORY);
     return color;
 }

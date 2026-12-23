@@ -34,16 +34,6 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
     }
 
     bool is_underwater = isEyeInWater != 0;
-#ifdef KV_OVERWORLD
-    const bool is_overworld = true;
-#else
-    const bool is_overworld = false;
-#endif
-#ifdef KV_END
-    const bool is_end = true;
-#else
-    const bool is_end = false;
-#endif
 
     // Golden-hour / twilight warmth window around sunrise and sunset in clear Overworld weather.
     float sun_height = sunDir().y;

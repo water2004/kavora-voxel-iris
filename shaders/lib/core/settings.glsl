@@ -1,6 +1,24 @@
 #ifndef KAVORA_SETTINGS
 #define KAVORA_SETTINGS
 
+// Each world entry supplies exactly one dimension. Ordinary shading
+// decisions use constants. Only unavailable resources need preprocessing.
+#ifdef KV_OVERWORLD
+const bool is_overworld = true;
+#else
+const bool is_overworld = false;
+#endif
+#ifdef KV_END
+const bool is_end = true;
+#else
+const bool is_end = false;
+#endif
+#ifdef KV_NETHER
+const bool is_nether = true;
+#else
+const bool is_nether = false;
+#endif
+
 #if defined(SR_ENABLE) && SR_ENABLE == 1 && SR_CONFIG_SCHEMA_VERSION >= 3
 #define KV_SR 1
 #if SR_SHOULD_APPLY_SCALE == 1
@@ -21,6 +39,11 @@
 #define KV_AURORA_MODE 1 // [0 1 2 3]
 #define KV_AURORA 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
 #define KV_CLOUDS
+#ifdef KV_CLOUDS
+const bool render_clouds = is_overworld;
+#else
+const bool render_clouds = false;
+#endif
 #define KV_CLOUD_SEED 158912 // [0 158912 249441 322937 762719 998701]
 #define KV_CLOUD_QUALITY 1 // [0 1 2]
 #define KV_WIND 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0 4.0]

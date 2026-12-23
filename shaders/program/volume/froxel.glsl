@@ -8,16 +8,6 @@
 #include "/lib/post/fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender=vec2(1.0,0.75);
-#ifdef KV_NETHER
-const bool inNether = true;
-#else
-const bool inNether = false;
-#endif
-#ifdef KV_END
-const bool inEnd = true;
-#else
-const bool inEnd = false;
-#endif
 #ifdef KV_OVERWORLD
 #define secondsNow cloudClock
 #else
@@ -107,7 +97,7 @@ MediumLight mediumLight(vec3 p, vec3 ray, float g, bool water) {
         vec3 k = mix(1.0-f, f, vec3(offset));
         float w = k.x*k.y*k.z;
         float nearby = type == 0u ? 0.0 : veil;
-        float farOpen = inNether ? 0.0 : (inEnd ? 1.0 : float(eyeBrightnessSmooth.y)/240.0);
+        float farOpen = is_nether ? 0.0 : (is_end ? 1.0 : float(eyeBrightnessSmooth.y)/240.0);
         float open = mix(farOpen, type == KV_AIR ? farOpen : skyAccess(v), nearby);
         m.fill += w;
         m.nearby += w*nearby;
@@ -127,7 +117,7 @@ MediumLight mediumLight(vec3 p, vec3 ray, float g, bool water) {
             // Integrate the incoming field with the phase function, not the surface cosine.
             m.indirect += w*(1.0-fine)*KV_LAMPS*outerIrradiance(cell, 3.0*g*ray);
             m.lamps += (w*(1.0-fine))*probeLamp(lampAt(cell), ray, g);
-            background += w*(1.0-fine)*(inEnd ? 1.0 : open);
+            background += w*(1.0-fine)*(is_end ? 1.0 : open);
         }
     }
 #ifdef KV_END
@@ -219,7 +209,7 @@ vec3 submergedSource(vec3 p, vec3 ray, uvec2 v, float width) {
     vec3 trans = waterSunlight(p, light, below, waterAttenuation(viewerClimate()), path);
     float mu = clamp(dot(ray, below), -1.0, 1.0);
     float lobe = mix(hg(mu, 0.47), hg(mu, 0.78), 0.24);
-    float gain = inEnd || inNether ? 1.0 : beamGain(p, light, below, path, width*(ray.xz-ray.y*below.xz/below.y));
+    float gain = is_end || is_nether ? 1.0 : beamGain(p, light, below, path, width*(ray.xz-ray.y*below.xz/below.y));
     vec3 sun = atmosphericBeam()*trans*lobe*gain*vec3(1.24, 1.65, 1.47);
     MediumLight lightField = mediumLight(p, ray, g, true);
     return KV_SHAFTS*sun+lightField.indirect+KV_LAMPS*lightField.lamps;
@@ -269,23 +259,23 @@ void main() {
         imageStore(colorimg7, index, vec4(incident, b-a));
         return;
     }
-    float g = inNether ? 0.18 : 0.45;
+    float g = is_nether ? 0.18 : 0.45;
     MediumLight field = mediumLight(p, ray, g, false);
     if (field.fill <= 0.0) {
         imageStore(colorimg7, index, vec4(0.0));
         return;
     }
     float path = (b-a)*field.fill;
-    if (inNether) {
+    if (is_nether) {
         vec4 medium = cinderAir(world);
         vec3 local = 0.052*KV_FOG_INDIRECT*field.indirect+0.13*KV_FOG_LAMPS*KV_LAMPS*field.lamps;
         imageStore(colorimg7, index, vec4(medium.rgb+local, KV_FOG*medium.w*path));
         return;
     }
     float open = field.open, nearby = field.nearby;
-    vec4 dust = inEnd ? endDust(world, ray, b-a) : vec4(0.0);
+    vec4 dust = is_end ? endDust(world, ray, b-a) : vec4(0.0);
     vec4 climate = viewerClimate();
-    float extinction = KV_FOG*(inEnd ? dust.a : extinctionAt(world, climate, open));
+    float extinction = KV_FOG*(is_end ? dust.a : extinctionAt(world, climate, open));
     vec3 lightDir = keyDir();
     float mu = dot(ray, lightDir);
     vec3 trans = vec3(open);
@@ -308,10 +298,10 @@ void main() {
     } else trans = vec3(0.0);
     vec3 beam = atmosphericBeam();
     float lobe = mix(hg(mu, g), hg(mu, 0.81), 0.16);
-    float lowSun = inEnd ? 0.0 : (1.0-smoothstep(0.2, 0.78, sunDir().y))*smoothstep(0.02, 0.18, sunDir().y)*(1.0-rainStrength);
+    float lowSun = is_end ? 0.0 : (1.0-smoothstep(0.2, 0.78, sunDir().y))*smoothstep(0.02, 0.18, sunDir().y)*(1.0-rainStrength);
     lobe = mix(lobe, mix(hg(mu, 0.51), hg(mu, 0.75), 0.35), lowSun);
     float beamPath = exp(-max(0.0, extinction-0.001)*mix(12.0, 5.2, lowSun)/max(0.075, lightDir.y));
-    vec3 radiance = (KV_SHAFTS*lobe*beamPath)*beam*trans*(inEnd ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), lowSun));
+    vec3 radiance = (KV_SHAFTS*lobe*beamPath)*beam*trans*(is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), lowSun));
     radiance = (radiance+KV_FOG_INDIRECT*field.indirect)*hazeTint(climate)+KV_FOG_LAMPS*KV_LAMPS*field.lamps;
     imageStore(colorimg7, index, vec4(0.91*radiance+dust.rgb, extinction*path));
 }
