@@ -1,62 +1,62 @@
 #include "/lib/cloud/source.glsl"
-// Shared primary and secondary cloud integrator. Inputs are camera-relative
-// in XZ; altitude, material and incident optical depths are view-independent.
+// Camera and reflection rays share this integrator. Horizontal positions
+// are camera-relative. Heights are absolute metres above world zero.
 #include "/lib/cloud/cloud_material.glsl"
 #include "/lib/cloud/cirrus.glsl"
 uniform sampler3D opticalTex;
 
-vec2 opticalDepth(int level, vec2 p, float k) {
-    vec3 coord = vec3(cloudGridXZ(level, p), clamp(k, 1.0, 127.0)+float(level*128))/vec3(256.0, 256.0, 512.0);
-    vec2 depth = periodic3D(opticalTex, coord).rg;
-    return vec2(48.0, 192.0)*depth*depth;
+vec2 opticalDepth(int level, vec2 horizontal_position, float height_cell) {
+    vec3 grid_uv = vec3(cloudGridXZ(level, horizontal_position), clamp(height_cell, 1.0, 127.0) + float(level * 128)) / vec3(256.0, 256.0, 512.0);
+    vec2 depth = periodic3D(opticalTex, grid_uv).rg;
+    return vec2(48.0, 192.0) * depth * depth;
 }
 
 // Schneider, Nubis Cubed (2023), notes p. 125 and VoxelCloudSampler.cg.
 // RG store curled wisps, BA billows. All channels encode erosion.
 // Return (visible extinction, intrinsic density). Softening the near
 // clip must not change the sunDir() and sky paths at a fixed world point.
-vec2 detailDensity(vec4 v, vec3 p, float t) {
-    float profile = v.r;
-    if (profile<0.001) return vec2(0.0);
-    float kind = saturate(v.b/profile);
-    float water = saturate(v.g/profile);
-    vec3 point = vec3(p.xz+cloudPhase.xz, p.y);
-    float lod = log2(1.0+t*0.00058);
+vec2 detailDensity(vec4 cloud_material, vec3 sample_position, float sample_distance) {
+    float profile = cloud_material.r;
+    if (profile < 0.001) return vec2(0.0);
+    float kind = saturate(cloud_material.b / profile);
+    float water = saturate(cloud_material.g / profile);
+    vec3 point = vec3(sample_position.xz + cloudPhase.xz, sample_position.y);
+    float mip_level = log2(1.0 + sample_distance * 0.00058);
     // The skew tilts filaments with the prevailing shear. Whole turns
     // per kilometre keep the wrapped XZ material phase continuous.
-    vec3 km = point*0.001;
-    vec3 coord = mat3(7.0, -3.0, 1.0, 3.0, 7.0, 2.0, -1.67, -1.42, 7.46)*km;
-    vec3 large = vec3(cloudGridXZ(0, p.xz)*(1.0/256.0), km.z);
-    vec3 phase = mat3(6.0, -5.0, 2.0, 5.0, 6.0, 5.0, -0.8, 0.8, 2.1)*large;
-    vec3 u = abs(2.0*fract(phase)-1.0);
-    coord += 0.30*(u*u*(3.0-2.0*u)-0.5);
-    vec4 n = billow(coord, max(0.0, lod-0.39));
-    float rootP = sqrt(profile);
-    float extra = smoothstep(0.16, 0.34, profile)*(1.0-smoothstep(0.7, 1.7, lod));
-    float wisp = mix(n.r, n.g, mix(profile, rootP, extra));
-    float billow = 0.3*mix(n.b, n.a, sqrt(rootP));
+    vec3 position_km = point * 0.001;
+    vec3 noise_uv = mat3(7.0, -3.0, 1.0, 3.0, 7.0, 2.0, -1.67, -1.42, 7.46) * position_km;
+    vec3 large = vec3(cloudGridXZ(0, sample_position.xz) * (1.0 / 256.0), position_km.z);
+    vec3 phase = mat3(6.0, -5.0, 2.0, 5.0, 6.0, 5.0, -0.8, 0.8, 2.1) * large;
+    vec3 folded_phase = abs(2.0 * fract(phase) - 1.0);
+    noise_uv += 0.30 * (folded_phase * folded_phase * (3.0 - 2.0 * folded_phase) - 0.5);
+    vec4 noise_channels = billow(noise_uv, max(0.0, mip_level - 0.39));
+    float profile_root = sqrt(profile);
+    float extra = smoothstep(0.16, 0.34, profile) * (1.0 - smoothstep(0.7, 1.7, mip_level));
+    float wisp = mix(noise_channels.r, noise_channels.g, mix(profile, profile_root, extra));
+    float billow = 0.3 * mix(noise_channels.b, noise_channels.a, sqrt(profile_root));
 
-    float erosion = min(0.999, mix(wisp, billow, kind)*mix(1.13, 1.86, kind));
-    float fine = saturate((profile-erosion)/max(0.00001, 1.0-erosion));
-    float scale = water*water;
+    float erosion = min(0.999, mix(wisp, billow, kind) * mix(1.13, 1.86, kind));
+    float fine = saturate((profile - erosion) / max(0.00001, 1.0 - erosion));
+    float scale = water * water;
     scale *= scale;
     float exponent = mix(0.3, 0.6, max(0.00001, scale));
-    float intrinsic = pow(fine*scale, exponent);
-    if (t >= 150.0) return vec2(intrinsic);
-    float range = saturate((t-50.0)*0.01);
-    vec2 f = abs(2.0*abs(2.0*n.ga-1.0)-1.0);
-    f *= f;
-    float detail = mix(1.0-f.x*f.x, f.y, kind);
-    erosion = mix(detail, erosion, 0.9+0.1*range);
-    fine = saturate((profile-erosion)/max(0.00001, 1.0-erosion));
-    float visible = pow(fine*scale, exponent*mix(0.5, 1.0, range))*mix(0.666, 1.0, range);
-    return vec2(visible*mix(0.25, 1.0, saturate((t-10.0)/110.0)), intrinsic);
+    float intrinsic = pow(fine * scale, exponent);
+    if (sample_distance >= 150.0) return vec2(intrinsic);
+    float range = saturate((sample_distance - 50.0) * 0.01);
+    vec2 fine_noise = abs(2.0 * abs(2.0 * noise_channels.ga - 1.0) - 1.0);
+    fine_noise *= fine_noise;
+    float detail = mix(1.0 - fine_noise.x * fine_noise.x, fine_noise.y, kind);
+    erosion = mix(detail, erosion, 0.9 + 0.1 * range);
+    fine = saturate((profile - erosion) / max(0.00001, 1.0 - erosion));
+    float visible = pow(fine * scale, exponent * mix(0.5, 1.0, range)) * mix(0.666, 1.0, range);
+    return vec2(visible * mix(0.25, 1.0, saturate((sample_distance - 10.0) / 110.0)), intrinsic);
 }
 
-vec2 columnAt(vec3 p, int level, float r, float k) {
-    vec2 depth = opticalDepth(level, p.xz, k);
-    float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], r);
-    if (level<3 && blend>0.0) depth = mix(depth, opticalDepth(level+1, p.xz, k), blend);
+vec2 columnAt(vec3 sample_position, int level, float horizontal_distance, float height_cell) {
+    vec2 depth = opticalDepth(level, sample_position.xz, height_cell);
+    float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], horizontal_distance);
+    if (level < 3 && blend > 0.0) depth = mix(depth, opticalDepth(level + 1, sample_position.xz, height_cell), blend);
     return depth;
 }
 
@@ -68,190 +68,192 @@ struct Incident {
 // The broad sun lobe, forward peak and weak return lobe form a
 // normalized angular mixture. The weights and gains below are calibrated
 // for the sky irradiance units of this renderer.
-Incident incident(vec3 d) {
+Incident incident(vec3 ray_direction) {
     vec3 sun = cloudLight();
-    float mu = clamp(dot(d, sun), -1.0, 1.0);
-    float wide = 0.96*pow(1.04-0.4*mu, -1.5);
-    float silver = 0.3916*pow(1.6084-1.56*mu, -1.5);
-    float backward = 0.84*pow(1.16+0.8*mu, -1.5);
+    float light_cosine = clamp(dot(ray_direction, sun), -1.0, 1.0);
+    float wide = 0.96 * pow(1.04 - 0.4 * light_cosine, -1.5);
+    float silver = 0.3916 * pow(1.6084 - 1.56 * light_cosine, -1.5);
+    float backward = 0.84 * pow(1.16 + 0.8 * light_cosine, -1.5);
     // Redistribute the single-scattering lobe without adding flux.
-    float peak = 0.19*KV_SILVER_LINING;
-    float phase = 0.07957747*((0.91-peak)*wide+peak*silver+0.09*backward);
-    vec3 upper = airLight(4)*KV_SKY;
+    float peak = 0.19 * KV_SILVER_LINING;
+    float phase = 0.07957747 * ((0.91 - peak) * wide + peak * silver + 0.09 * backward);
+    vec3 upper = airLight(4) * KV_SKY;
     // Map the g=.2 HG lobe from its back and forward extrema onto
     // the calibrated secondary scattering gain.
-    float secondary = 1.76+0.46*(wide-0.55555556)*0.75789474;
-    vec3 bounce = ALBEDO*(0.80*airDiffuse()+directLight()*max(0.0, keyDir().y));
+    float secondary = 1.76 + 0.46 * (wide - 0.55555556) * 0.75789474;
+    vec3 bounce = ALBEDO * (0.80 * airDiffuse() + directLight() * max(0.0, keyDir().y));
     return Incident(airLight(7), airLight(8),
-                    upper, 0.4*bounce, phase, exp2(-4.8*(1.0-mu)), saturate(mu/0.9), secondary);
+                    upper, 0.4 * bounce, phase, exp2(-4.8 * (1.0 - light_cosine)), saturate(light_cosine / 0.9), secondary);
 }
 
-vec2 sunDensity(vec3 q, float t) {
-    if (q.y <= CLOUD_BASE || q.y >= CLOUD_BASE+CLOUD_EXTENT) return vec2(0.0);
-    float r = length(q.xz);
-    vec4 mass = materialAt(cloudLevel(r), q.xz, heightCell(q.y), r);
-    return vec2(detailDensity(mass, q, max(t, 150.0)).y, mass.g);
+vec2 sunDensity(vec3 sample_position, float sample_distance) {
+    if (sample_position.y <= CLOUD_BASE || sample_position.y >= CLOUD_BASE + CLOUD_EXTENT) return vec2(0.0);
+    float horizontal_distance = length(sample_position.xz);
+    vec4 mass = materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y), horizontal_distance);
+    return vec2(detailDensity(mass, sample_position, max(sample_distance, 150.0)).y, mass.g);
 }
 
-vec3 sourceFunction(Incident light, vec3 p, int level, float radius, float k, float rho,
-                    float profile, float inward, float t, bool reflection) {
-    vec2 column = columnAt(p, level, radius, k);
-    float tau = column.x;
+vec3 sourceFunction(Incident light, vec3 sample_position, int level, float radius, float height_cell, float density,
+                    float profile, float inward, float sample_distance, bool reflection) {
+    vec2 column = columnAt(sample_position, level, radius, height_cell);
+    float optical_depth = column.x;
     if (reflection) {
-        tau += cloud_extinction()*CLOUD_NEAR_SUN*profile;
+        optical_depth += cloud_extinction() * CLOUD_NEAR_SUN * profile;
     } else {
         // Nubis Cubed notes p. 129. The exact short-path quadrature is
         // our fit to high resolution paths through independent plumes.
         // Both estimates integrate a constant field over exactly 48 m.
         vec3 sun = cloudLight();
-        vec2 local = vec2(rho, profile);
+        vec2 local = vec2(density, profile);
         vec2 segment;
         if (cloudQuality == 0) {
-            vec2 mid = sunDensity(p+24.0*sun, t);
-            segment = 8.0*local+24.0*mid+16.0*mid.yy;
+            vec2 middle_sample = sunDensity(sample_position + 24.0 * sun, sample_distance);
+            segment = 8.0 * local + 24.0 * middle_sample + 16.0 * middle_sample.yy;
         } else {
-            vec2 first = sunDensity(p+14.0*sun, t);
-            vec2 second = sunDensity(p+37.0*sun, t);
-            segment = 6.0*local+19.0*first+23.0*second;
+            vec2 first = sunDensity(sample_position + 14.0 * sun, sample_distance);
+            vec2 second = sunDensity(sample_position + 37.0 * sun, sample_distance);
+            segment = 6.0 * local + 19.0 * first + 23.0 * second;
         }
-        tau += cloud_extinction()*segment.x;
+        optical_depth += cloud_extinction() * segment.x;
 
         // When the sun is high, the sky and sun paths nearly coincide.
         // Correct the overhead integral by the local high-frequency residual.
-        float delta = mix(14.0*(rho-profile), segment.x-segment.y, saturate(sun.y));
-        column.y = max(0.0, column.y+cloud_extinction()*delta);
+        float delta = mix(14.0 * (density - profile), segment.x - segment.y, saturate(sun.y));
+        column.y = max(0.0, column.y + cloud_extinction() * delta);
     }
-    float height = saturate((p.y-CLOUD_BASE)/CLOUD_EXTENT);
+    float height = saturate((sample_position.y - CLOUD_BASE) / CLOUD_EXTENT);
     vec3 beam = mix(light.beamLow, light.beamHigh, height);
     // Our correction for the difference between the low frequency P*W
     // integral and the nonlinear, eroded density near the interface.
-    tau *= 1.54;
-    vec3 power = beam*(1.34*light.single*exp(-tau));
+    optical_depth *= 1.54;
+    vec3 power = beam * (1.34 * light.single * exp(-optical_depth));
     // Page 142. Scattering is progressively more probable inside
     // the profile. Deep, sunward paths attenuate as slowly as exp(-.05 t).
-    float decay = mix(0.25, 0.05, light.alignment*inward);
-    float multi = profile*exp(-decay*tau);
-    float gain = KV_CLOUD_SCATTERING*1.25*light.multiple*mix(0.74, 1.0, light.alignment);
-    power += beam*(gain*multi);
+    float decay = mix(0.25, 0.05, light.alignment * inward);
+    float multiple_scattering = profile * exp(-decay * optical_depth);
+    float gain = KV_CLOUD_SCATTERING * 1.25 * light.multiple * mix(0.74, 1.0, light.alignment);
+    power += beam * (gain * multiple_scattering);
     // Page 150. The sky integral already includes the spectrum of the
     // atmosphere. Apply the overhead column before adding ground return.
-    float sky = exp(-mix(0.112, 0.049, rainStrength)*column.y);
+    float sky = exp(-mix(0.112, 0.049, rainStrength) * column.y);
     // A fit to the thick-deck limit of two-stream transmission.
     // The linear term is 3/4*(1-g) with g=.85. Suppress the thin path
     // already represented by the directed and forward lobes.
     float deck = deckFraction();
     float path = column.y;
-    float diffuse = (1.0-exp(-0.22*path))/(1.0+0.1125*path);
-    power += light.beamHigh*(KV_CLOUD_SCATTERING*deck*max(0.0, cloudLight().y)*0.19*diffuse);
-    power += light.sky*(sqrt(max(0.0, 1.0-profile))*sky);
-    return power+KV_CLOUD_BOUNCE*light.ground*(1.0-0.63*profile);
+    float diffuse = (1.0 - exp(-0.22 * path)) / (1.0 + 0.1125 * path);
+    power += light.beamHigh * (KV_CLOUD_SCATTERING * deck * max(0.0, cloudLight().y) * 0.19 * diffuse);
+    power += light.sky * (sqrt(max(0.0, 1.0 - profile)) * sky);
+    return power + KV_CLOUD_BOUNCE * light.ground * (1.0 - 0.63 * profile);
 }
 
 // Returns premultiplied in-scatter and opacity. Distance is an extinction
 // centroid, not the midpoint of the deck. Empty pixels have distance zero.
-vec4 traceInterior(vec3 d, float reach, vec2 jitter, bool reflection, out float meanRange) {
-    meanRange = 0.0;
-    float y = cameraPosition.y;
-    if (reach <= 0.0) return vec4(0.0);
-    vec3 direction = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(d, vec3(0.0)));
+// March the near cloud grids. Each sample contributes its radiance and
+// a distance weighted by opacity for reprojection behind moving terrain.
+vec4 traceInterior(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
+    mean_distance = 0.0;
+    float camera_height = cameraPosition.y;
+    if (max_distance <= 0.0) return vec4(0.0);
+    vec3 axis_sign = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(ray_direction, vec3(0.0)));
     // A clamped reciprocal is safe for conservative empty steps, but can
     // fabricate an intersection or truncate one in a horizontal slab.
-    vec3 invD = 1.0/max(abs(d), vec3(0.000001));
-    float t = 0.0, end = reach;
-    if (d.y != 0.0) {
-        float a = (CLOUD_BASE-y)/d.y;
-        float b = (CLOUD_BASE+CLOUD_EXTENT-y)/d.y;
-        t = max(0.0, min(a, b));
-        end = min(reach, max(a, b));
-    } else if (y<CLOUD_BASE || y>CLOUD_BASE+CLOUD_EXTENT) return vec4(0.0);
-    if (t >= end) return vec4(0.0);
-    float horizontal = length(d.xz);
-    float invH = 1.0/max(0.000001, horizontal);
-    Incident light = incident(d);
+    vec3 inverse_speed = 1.0 / max(abs(ray_direction), vec3(0.000001));
+    float ray_distance = 0.0, exit_distance = max_distance;
+    if (ray_direction.y != 0.0) {
+        float base_crossing = (CLOUD_BASE - camera_height) / ray_direction.y;
+        float top_crossing = (CLOUD_BASE + CLOUD_EXTENT - camera_height) / ray_direction.y;
+        ray_distance = max(0.0, min(base_crossing, top_crossing));
+        exit_distance = min(max_distance, max(base_crossing, top_crossing));
+    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT) return vec4(0.0);
+    if (ray_distance >= exit_distance) return vec4(0.0);
+    float horizontal_speed = length(ray_direction.xz);
+    float inverse_horizontal_speed = 1.0 / max(0.000001, horizontal_speed);
+    Incident light = incident(ray_direction);
     vec3 energy = vec3(0.0);
-    float tr = 1.0, moment = 0.0;
-    float foot = cloudQuality == 2 ? 1.75 : cloudQuality == 1 ? 3.85 : 4.60;
-    float scale = (cloudQuality == 2 ? 0.00435 : cloudQuality == 1 ? 0.0095 : 0.0108)/viewMagnification();
+    float transmittance = 1.0, distance_moment = 0.0;
+    float minimum_step = cloudQuality == 2 ? 1.75 : cloudQuality == 1 ? 3.85 : 4.60;
+    float step_scale = (cloudQuality == 2 ? 0.00435 : cloudQuality == 1 ? 0.0095 : 0.0108) / viewMagnification();
     // From high altitude a projected step can span a complete thin
     // voxel and its interpolation footprint. Bound the vertical fall
     // per interval by two of the shortest Y cells. Keep the same ray
     // sequence whether the background is open sky or a mountain.
-    float fall = min(CLOUD_RANGE*max(0.0, -d.y), max(0.0, y-CLOUD_BASE));
-    scale = min(scale, (24.0-foot*abs(d.y))/max(1.0, fall));
-    float stop = light.forward>0.87?0.00045:0.004;
-    float slope = reflection ? 0.017 : scale;
+    float fall = min(CLOUD_RANGE * max(0.0, -ray_direction.y), max(0.0, camera_height - CLOUD_BASE));
+    step_scale = min(step_scale, (24.0 - minimum_step * abs(ray_direction.y)) / max(1.0, fall));
+    float transmittance_cutoff = light.forward > 0.87?0.00045:0.004;
+    float slope = reflection ? 0.017 : step_scale;
     // At smaller slopes the sqrt law can dominate. There we can still
     // avoid sampling empty space, but retain the exact reference steps.
     bool geometric = reflection || (slope >= 0.00128);
     // Nubis Cubed notes pp. 172, 174. Jitter only the sample.
     // Use the larger phase to bound all skipped samples in the blend.
     float bound = max(jitter.x, jitter.y);
-    vec2 ratios = slope/(1.0+slope*vec2(bound, jitter.y));
+    vec2 ratios = slope / (1.0 + slope * vec2(bound, jitter.y));
     // log2(1+b), expanded before adding 1 to avoid losing significant
     // bits of the small slope over hundreds of consecutive steps.
-    float growth = 1.44269504089*slope*(1.0-slope*(0.5-slope*(1.0/3.0-0.25*slope)));
-    float inverseGrowth = 1.0/max(growth, 0.00001);
-    for (int i = 0; i<4096 && t<end; i++) {
+    float growth = 1.44269504089 * slope * (1.0 - slope * (0.5 - slope * (1.0 / 3.0 - 0.25 * slope)));
+    float inverse_growth = 1.0 / max(growth, 0.00001);
+    for (int step_index = 0; step_index < 4096 && ray_distance < exit_distance; step_index++) {
         // Reference (2023 notes p. 174) remains available for measurement.
         // Increase the interval when a step falls below the projected
         // sample footprint. Limit the last one at a foreground occluder.
-        float width = max(1.0, 0.08*sqrt(t));
-        if (reflection) width = 4.0+t*0.017;
-        else width = max(width, foot+scale*t);
-        float ds = min(end-t, width);
-        float phase = mix(jitter.x, jitter.y, smoothstep(200.0, 250.0, t));
-        float at = t+ds*phase;
-        vec3 p = vec3(d.x*at, y+d.y*at, d.z*at);
-        float radius = at*horizontal;
+        float width = max(1.0, 0.08 * sqrt(ray_distance));
+        if (reflection) width = 4.0 + ray_distance * 0.017;
+        else width = max(width, minimum_step + step_scale * ray_distance);
+        float step_length = min(exit_distance - ray_distance, width);
+        float phase = mix(jitter.x, jitter.y, smoothstep(200.0, 250.0, ray_distance));
+        float sample_distance = ray_distance + step_length * phase;
+        vec3 sample_position = vec3(ray_direction.x * sample_distance, camera_height + ray_direction.y * sample_distance, ray_direction.z * sample_distance);
+        float radius = sample_distance * horizontal_speed;
         int cascade = cloudLevel(radius);
-        float k = heightCell(p.y);
+        float height_cell = heightCell(sample_position.y);
         // Query the actual stratified sample. Positive clearance certifies
         // both a zero contribution here and an unoccupied interval ahead.
-        float clear = emptyStep(cascade, p.xz, k, invD, direction);
-        if (cascade<3 && clear>0.0) {
+        float empty_distance = emptyStep(cascade, sample_position.xz, height_cell, inverse_speed, axis_sign);
+        if (cascade < 3 && empty_distance > 0.0) {
             // Start testing the next torus slightly before the exact
             // join to cover float roundoff at kilometre distances.
-            float join = CLOUD_JOIN[cascade]-0.004;
+            float join = CLOUD_JOIN[cascade] - 0.004;
             if (radius >= join)
-                clear = min(clear, emptyStep(cascade+1, p.xz, k, invD, direction));
-            else clear = min(clear, (join-radius)*invH);
-            clear = min(clear, (CLOUD_END[cascade]-radius)*invH);
+                empty_distance = min(empty_distance, emptyStep(cascade + 1, sample_position.xz, height_cell, inverse_speed, axis_sign));
+            else empty_distance = min(empty_distance, (join - radius) * inverse_horizontal_speed);
+            empty_distance = min(empty_distance, (CLOUD_END[cascade] - radius) * inverse_horizontal_speed);
         }
-        if (clear>0.0) {
+        if (empty_distance > 0.0) {
             // Preserve the original jittered sequence in empty space.
             // With ds=a+b*t the displacement of sample n relative to
             // sample 0 is ds*(1+b*phase)*((1+b)^n-1)/b. Leave the last
             // five centimetres uncertified to cover rounding over long rays.
-            if (clear>2.0*width && geometric) {
+            if (empty_distance > 2.0 * width && geometric) {
                 // At a phase change the last discarded sample can be
                 // later by up to (bound-phase) widths at the origin,
                 // in addition to the geometric growth already counted.
-                float safe = clear-0.05;
-                if (t<250.0) safe -= (bound-phase)*width;
-                float ratio = t<250.0 ? ratios.x : ratios.y;
-                float n = ceil(log2(1.0+safe*ratio/width)*inverseGrowth);
-                float skip = (exp2(n*growth)-1.0)*(width/slope);
-                t += max(ds, skip);
-            } else t += ds;
+                float safe_distance = empty_distance - 0.05;
+                if (ray_distance < 250.0) safe_distance -= (bound - phase) * width;
+                float ratio = ray_distance < 250.0 ? ratios.x : ratios.y;
+                float skipped_steps = ceil(log2(1.0 + safe_distance * ratio / width) * inverse_growth);
+                float skip_distance = (exp2(skipped_steps * growth) - 1.0) * (width / slope);
+                ray_distance += max(step_length, skip_distance);
+            } else ray_distance += step_length;
             continue;
         }
-        t += ds;
-        vec4 mass = materialAt(cascade, p.xz, k, radius);
-        if (mass.r<0.001) continue;
-        vec2 density = reflection ? vec2(mass.g) : detailDensity(mass, p, at);
-        float rho = density.x;
-        if (rho<0.0005) continue;
-        float absorbed = tr*(1.0-exp(-cloud_extinction()*ds*rho));
-        vec3 source = sourceFunction(light, p, cascade, radius, k, density.y, mass.g, mass.a, at, reflection);
-        energy += absorbed*source;
-        moment += absorbed*at;
-        tr -= absorbed;
-        if (tr<stop) break;
+        ray_distance += step_length;
+        vec4 mass = materialAt(cascade, sample_position.xz, height_cell, radius);
+        if (mass.r < 0.001) continue;
+        vec2 density = reflection ? vec2(mass.g) : detailDensity(mass, sample_position, sample_distance);
+        float visible_density = density.x;
+        if (visible_density < 0.0005) continue;
+        float absorbed = transmittance * (1.0 - exp(-cloud_extinction() * step_length * visible_density));
+        vec3 source = sourceFunction(light, sample_position, cascade, radius, height_cell, density.y, mass.g, mass.a, sample_distance, reflection);
+        energy += absorbed * source;
+        distance_moment += absorbed * sample_distance;
+        transmittance -= absorbed;
+        if (transmittance < transmittance_cutoff) break;
     }
-    float alpha = 1.0-tr;
-    if (alpha<0.0001) return vec4(0.0);
-    meanRange = moment/alpha;
-    return vec4(airPerspective(energy/alpha, d, meanRange)*alpha, alpha);
+    float alpha = 1.0 - transmittance;
+    if (alpha < 0.0001) return vec4(0.0);
+    mean_distance = distance_moment / alpha;
+    return vec4(airPerspective(energy / alpha, ray_direction, mean_distance) * alpha, alpha);
 }
 
 uniform sampler3D outerTex;
@@ -259,76 +261,77 @@ uniform sampler3D outerTex;
 // Keep marching the original ray beyond the detailed rings. The two
 // representations overlap between 21 and 24 km. Only a true sky ray
 // can travel past the sentinel used by the half-float depth guides.
-vec4 traceCumulus(vec3 d, float reach, vec2 jitter, bool reflection, out float meanRange) {
-    float horizontal = length(d.xz);
-    float invH = 1.0/max(0.00001, horizontal);
-    float y = cameraPosition.y;
-    float nearReach = min(reach, CLOUD_END.w*invH);
-    vec4 nearLayer = traceInterior(d, nearReach, jitter, reflection, meanRange);
-    if (nearLayer.a>0.992) return nearLayer;
-    float t = CLOUD_JOIN.w*invH;
-    float end = min(109000.0*invH, reach == CLOUD_SKY ? 115000.0 : reach);
-    if (d.y != 0.0) {
-        float a = (CLOUD_BASE-y)/d.y;
-        float b = (CLOUD_BASE+CLOUD_EXTENT-y)/d.y;
-        t = max(t, min(a, b));
-        end = min(end, max(a, b));
-    } else if (y<CLOUD_BASE || y>CLOUD_BASE+CLOUD_EXTENT) return nearLayer;
-    if (end <= t) return nearLayer;
-    Incident light = incident(d);
+// Beyond the last detailed grid, integrate the lower-resolution field.
+vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
+    float horizontal_speed = length(ray_direction.xz);
+    float inverse_horizontal_speed = 1.0 / max(0.00001, horizontal_speed);
+    float camera_height = cameraPosition.y;
+    float near_limit = min(max_distance, CLOUD_END.w * inverse_horizontal_speed);
+    vec4 near_layer = traceInterior(ray_direction, near_limit, jitter, reflection, mean_distance);
+    if (near_layer.a > 0.992) return near_layer;
+    float ray_distance = CLOUD_JOIN.w * inverse_horizontal_speed;
+    float exit_distance = min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
+    if (ray_direction.y != 0.0) {
+        float base_crossing = (CLOUD_BASE - camera_height) / ray_direction.y;
+        float top_crossing = (CLOUD_BASE + CLOUD_EXTENT - camera_height) / ray_direction.y;
+        ray_distance = max(ray_distance, min(base_crossing, top_crossing));
+        exit_distance = min(exit_distance, max(base_crossing, top_crossing));
+    } else if (camera_height < CLOUD_BASE || camera_height > CLOUD_BASE + CLOUD_EXTENT) return near_layer;
+    if (exit_distance <= ray_distance) return near_layer;
+    Incident light = incident(ray_direction);
     vec3 beam = mix(light.beamLow, light.beamHigh, 0.34);
     vec2 shift = cloudResidual[3].xy;
     vec2 origin = vec2((cloudWindow[3].xy>>1)&511);
-    float pitch = cloudResidual[3].w*0.5;
-    float tr = 1.0, moment = 0.0, irradiance = 0.0;
+    float pitch = cloudResidual[3].w * 0.5;
+    float transmittance = 1.0, distance_moment = 0.0, irradiance = 0.0;
     float phase = jitter.y;
-    for (int i = 0; i<180 && t<end; i++) {
-        float ds = min(end-t, min(335.0+0.012*t, 148.0/max(0.001, abs(d.y))));
-        float at = t+ds*phase;
-        float z = y+at*d.y;
-        float k = heightCell(z);
-        vec2 grid = origin+(shift+d.xz*at)*pitch;
-        vec3 q = vec3(grid, clamp(k*0.125, 0.5, 15.5))/vec3(512.0, 512.0, 16.0);
-        vec2 v = periodic3D(outerTex, q).rg;
-        float a = smoothstep(CLOUD_JOIN.w, CLOUD_END.w, at*horizontal)*v.r;
-        float height = 8.0*(12.0+0.1875*k);
-        float absorb = tr*(1.0-pow(1.0-min(0.9999, a), ds/height));
-        moment += absorb*at;
-        irradiance += absorb*v.g/max(0.0001, v.r);
-        tr -= absorb;
-        t += ds;
-        if (tr<0.015) break;
+    for (int step_index = 0; step_index < 180 && ray_distance < exit_distance; step_index++) {
+        float step_length = min(exit_distance - ray_distance, min(335.0 + 0.012 * ray_distance, 148.0 / max(0.001, abs(ray_direction.y))));
+        float sample_distance = ray_distance + step_length * phase;
+        float sample_height = camera_height + sample_distance * ray_direction.y;
+        float height_cell = heightCell(sample_height);
+        vec2 grid = origin + (shift + ray_direction.xz * sample_distance) * pitch;
+        vec3 outer_uv = vec3(grid, clamp(height_cell * 0.125, 0.5, 15.5)) / vec3(512.0, 512.0, 16.0);
+        vec2 outer_sample = periodic3D(outerTex, outer_uv).rg;
+        float outer_opacity = smoothstep(CLOUD_JOIN.w, CLOUD_END.w, sample_distance * horizontal_speed) * outer_sample.r;
+        float height = 8.0 * (12.0 + 0.1875 * height_cell);
+        float absorb = transmittance * (1.0 - pow(1.0 - min(0.9999, outer_opacity), step_length / height));
+        distance_moment += absorb * sample_distance;
+        irradiance += absorb * outer_sample.g / max(0.0001, outer_sample.r);
+        transmittance -= absorb;
+        ray_distance += step_length;
+        if (transmittance < 0.015) break;
     }
-    float opacity = 1.0-tr;
-    if (opacity<0.0001) return nearLayer;
-    float sun = irradiance/opacity;
-    float range = moment/opacity;
-    vec3 color = light.sky*(0.46+0.54*sun)+light.ground*0.6+
-               beam*(0.033+(0.095+0.81*light.single)*sun);
-    float amount = (1.0-nearLayer.a)*opacity*(1.0-smoothstep(68000.0, 108000.0, range*horizontal));
-    float alpha = nearLayer.a+amount;
-    meanRange = min(CLOUD_SKY, (nearLayer.a*meanRange+amount*range)/max(0.00001, alpha));
-    return vec4(nearLayer.rgb+amount*airPerspective(color, d, range), alpha);
+    float opacity = 1.0 - transmittance;
+    if (opacity < 0.0001) return near_layer;
+    float sun = irradiance / opacity;
+    float range = distance_moment / opacity;
+    vec3 color = light.sky * (0.46 + 0.54 * sun) + light.ground * 0.6+
+               beam * (0.033 + (0.095 + 0.81 * light.single) * sun);
+    float amount = (1.0 - near_layer.a) * opacity * (1.0 - smoothstep(68000.0, 108000.0, range * horizontal_speed));
+    float alpha = near_layer.a + amount;
+    mean_distance = min(CLOUD_SKY, (near_layer.a * mean_distance + amount * range) / max(0.00001, alpha));
+    return vec4(near_layer.rgb + amount * airPerspective(color, ray_direction, range), alpha);
 }
 
-vec4 traceDecks(vec3 d, float reach, vec2 jitter, bool reflection, out float meanRange) {
-    vec4 water = traceCumulus(d, reach, jitter, reflection, meanRange);
-    if (water.a>0.999 && d.y>0.0) return water;
-    float t;
-    vec4 ice = iceVeil(d, reach, t);
-    if (ice.a <= 0.0) return water;
-    bool behind = meanRange>0.0 && t>meanRange;
-    vec4 sum = behind ? water+(1.0-water.a)*ice : ice+(1.0-ice.a)*water;
-    float iceWeight = ice.a*(behind?1.0-water.a:1.0);
-    meanRange = min(CLOUD_SKY, mix(meanRange, t, iceWeight/max(0.0001, sum.a)));
-    return sum;
+vec4 traceDecks(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
+    vec4 liquid_clouds = traceCumulus(ray_direction, max_distance, jitter, reflection, mean_distance);
+    if (liquid_clouds.a > 0.999 && ray_direction.y > 0.0) return liquid_clouds;
+    float ice_distance;
+    vec4 ice_clouds = iceVeil(ray_direction, max_distance, ice_distance);
+    if (ice_clouds.a <= 0.0) return liquid_clouds;
+    bool behind = mean_distance > 0.0 && ice_distance > mean_distance;
+    vec4 combined = behind ? liquid_clouds + (1.0 - liquid_clouds.a) * ice_clouds : ice_clouds + (1.0 - ice_clouds.a) * liquid_clouds;
+    float ice_weight = ice_clouds.a * (behind?1.0 - liquid_clouds.a:1.0);
+    mean_distance = min(CLOUD_SKY, mix(mean_distance, ice_distance, ice_weight / max(0.0001, combined.a)));
+    return combined;
 }
 
 // Weight the haze by the cloud opacity just as the pipeline weights
 // the unoccluded background by its complementary transmittance.
-vec4 traceClouds(vec3 d, float reach, vec2 jitter, bool reflection, out float meanRange) {
-    vec4 layer = traceDecks(d, reach, jitter, reflection, meanRange);
-    if (layer.a<0.0001) return layer;
-    layer.rgb = layer.a*beyondFroxels(layer.rgb/layer.a, d, meanRange, cameraPosition.y, reflection);
+vec4 traceClouds(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
+    vec4 layer = traceDecks(ray_direction, max_distance, jitter, reflection, mean_distance);
+    if (layer.a < 0.0001) return layer;
+    layer.rgb = layer.a * beyondFroxels(layer.rgb / layer.a, ray_direction, mean_distance, cameraPosition.y, reflection);
     return layer;
 }
