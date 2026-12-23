@@ -1,10 +1,5 @@
 #include "/lib/core/dimensions.glsl"
 #include "/lib/cloud/state.glsl"
-#ifdef KV_TEMPORAL_SAMPLING
-const float temporalEnabled = 1.0;
-#else
-const float temporalEnabled = 0.0;
-#endif
 // Water is the front endpoint. Glass is composed after its opaque background.
 float cloudEndpoint(vec2 tc) {
     vec3 p;
@@ -14,7 +9,7 @@ float cloudEndpoint(vec2 tc) {
 vec2 cloudOffset() {
     // Shift the ray lattice, not the world grid. Reconstruct uses the
     // same offset. No temporal dither if the player has disabled TAA.
-    return temporalEnabled>0.5 ? 0.84*(fract(vec2(0.754877666, 0.569840291)*float(frameCounter&63)+0.5)-0.5) : vec2(0.0);
+    return temporal_sampling_enabled ? 0.84*(fract(vec2(0.754877666, 0.569840291)*float(frameCounter&63)+0.5)-0.5) : vec2(0.0);
 }
 
 float acceptEndpoint(float stop, vec2 meta) {

@@ -127,7 +127,9 @@ const bool enable_parallax = false;
 #endif
 #endif
 #if defined(KV_SR_JITTER) || defined(KV_PACK_TAA)
-#define KV_TEMPORAL_SAMPLING 1
+const bool temporal_sampling_enabled = true;
+#else
+const bool temporal_sampling_enabled = false;
 #endif
 #define KV_BLOOM 0.08 // [0.0 0.02 0.04 0.06 0.08 0.1 0.15 0.2]
 #define KV_AUTO_EXPOSURE

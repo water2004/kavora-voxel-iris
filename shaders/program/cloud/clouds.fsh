@@ -19,7 +19,7 @@ void main() {
 
     float spatial_noise = hash12(floor(gl_FragCoord.xy));
     float temporal_noise = fract(spatial_noise + 0.618033989 * float(frameCounter & 63));
-    vec2 ray_jitter = temporalEnabled > 0.5 ? 0.07 + 0.86 * vec2(temporal_noise, spatial_noise) : vec2(0.5);
+    vec2 ray_jitter = temporal_sampling_enabled ? 0.07 + 0.86 * vec2(temporal_noise, spatial_noise) : vec2(0.5);
 
     float cloud_dist = 0.0;
 #ifdef KV_CLOUDS

@@ -3,11 +3,11 @@ uniform sampler2D shadowRanks;
 
 // Blue-noise sample offsets advance independently of the 8-phase camera.
 // Unsigned wraparound keeps precision independent of session length.
-vec2 shadowShift(ivec2 p, bool temporal) {
-    vec2 rank = texelFetch(shadowRanks, p%textureSize(shadowRanks, 0), 0).rg;
-    vec2 shift = (rank*255.0+0.5)/256.0;
-    uvec2 stepper = uint(frameCounter)*uvec2(0xc13fa9a9u, 0x91e10da5u);
-    return temporal ? fract(shift+vec2(stepper>>8)*(1.0/16777216.0)) : shift;
+vec2 shadowShift(ivec2 pixel) {
+    vec2 rank = texelFetch(shadowRanks, pixel%textureSize(shadowRanks, 0), 0).rg;
+    vec2 shift = (rank * 255.0 + 0.5) / 256.0;
+    uvec2 stepper = uint(frameCounter) * uvec2(0xc13fa9a9u, 0x91e10da5u);
+    return temporal_sampling_enabled ? fract(shift + vec2(stepper>>8) * (1.0 / 16777216.0)) : shift;
 }
 // One bit per position on the light. Keep the sample set identical across
 // packet traversal, transmissive materials and ray queries.
@@ -21,33 +21,33 @@ struct LampBeam {
     float budget;
 };
 
-vec3 lampRay(LampBeam beam, int i) {
+vec3 lampRay(LampBeam beam, int sample_index) {
     // Traverse the original (1,3,5) lattice in steps of three modulo 13.
     // Prefixes span all axes and adding a tap never moves its predecessors.
-    vec3 u = fract(beam.phase+float(i)*(vec3(3.0, 9.0, 2.0)/float(LAMP_SAMPLES)));
-    return beam.delta+beam.radius*(2.0*u-1.0);
+    vec3 unit_sample = fract(beam.phase + float(sample_index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
+    return beam.delta + beam.radius * (2.0 * unit_sample - 1.0);
 }
 
-float lampWeight(LampBeam beam, int i) { return min(1.0, beam.budget-float(i)); }
+float lampWeight(LampBeam beam, int sample_index) { return min(1.0, beam.budget - float(sample_index)); }
 
 // Fade only the outer part of each light before crossing a crowded tile.
 // Close emitters keep the same receiver-space evaluation at every density.
-float crowdCoverage(int tile, vec3 p, int budget) {
-    uint mask = lights[tile+1];
+float crowdCoverage(int tile, vec3 receiver_position, int budget) {
+    uint mask = lights[tile + 1];
     if (mask == 0u) return 0.0;
-    if (lights[tile]>uint(budget)) return 1.0;
-    vec3 local = fract(p*0.125)*8.0-4.0;
+    if (lights[tile] > uint(budget)) return 1.0;
+    vec3 tile_offset = fract(receiver_position * 0.125) * 8.0 - 4.0;
     float weight = 0.0;
     while (mask != 0u) {
-        int i = findLSB(mask);
-        mask &= mask-1u;
-        vec3 delta = vec3(i%3, (i/9)%3, (i/3)%3)-1.0;
-        vec3 v = max(abs(local-8.0*delta)-4.0, vec3(0.0));
-        float dist2 = dot(v, v);
-        if (dist2 >= 25.0) continue;
-        int other = lightTile(p+8.0*delta);
-        float density = smoothstep(0.5*float(budget), float(budget+1), float(lights[other]));
-        weight = max(weight, density*(1.0-smoothstep(0.0, 25.0, dist2)));
+        int neighbor_index = findLSB(mask);
+        mask &= mask - 1u;
+        vec3 neighbor_offset = vec3(neighbor_index%3, (neighbor_index / 9)%3, (neighbor_index / 3)%3) - 1.0;
+        vec3 distance_to_tile = max(abs(tile_offset - 8.0 * neighbor_offset) - 4.0, vec3(0.0));
+        float distance_squared = dot(distance_to_tile, distance_to_tile);
+        if (distance_squared >= 25.0) continue;
+        int other = lightTile(receiver_position + 8.0 * neighbor_offset);
+        float density = smoothstep(0.5 * float(budget), float(budget + 1), float(lights[other]));
+        weight = max(weight, density * (1.0 - smoothstep(0.0, 25.0, distance_squared)));
     }
     return weight;
 }
@@ -55,52 +55,56 @@ float crowdCoverage(int tile, vec3 p, int budget) {
 // Rays to the four corners of a square emitter. A full cube projects to
 // at least the light's width in both transverse axes. Its projected bounds
 // therefore clip a rectangle anchored at one or more of those corners.
-vec2 projectedOccluder(vec3 p, vec3 delta, vec3 box, int axis, vec2 corner, float radius) {
-    int x = (axis+1)%3, y = (axis+2)%3;
-    vec3 a = box-p;
-    vec3 b = a+1.0;
-    float front = max(0.0001, min(a[axis]/delta[axis], b[axis]/delta[axis]));
-    float back = max(front, max(a[axis]/delta[axis], b[axis]/delta[axis]));
-    vec2 hi = mix(-vec2(a[x], a[y]), vec2(b[x], b[y]), lessThan(corner, vec2(0.0)));
-    vec2 edge = max(hi/front, hi/back)+corner*vec2(delta[x], delta[y]);
-    return clamp(0.5+0.5*edge/radius, 0.0, 1.0);
+vec2 projectedOccluder(vec3 receiver_position, vec3 to_light, vec3 block_min, int axis, vec2 corner, float radius) {
+    int width_axis = (axis + 1)%3, height_axis = (axis + 2)%3;
+    vec3 relative_min = block_min - receiver_position;
+    vec3 relative_max = relative_min + 1.0;
+    float front = max(0.0001, min(relative_min[axis] / to_light[axis], relative_max[axis] / to_light[axis]));
+    float back = max(front, max(relative_min[axis] / to_light[axis], relative_max[axis] / to_light[axis]));
+    vec2 lower = vec2(relative_min[width_axis], relative_min[height_axis]);
+    vec2 upper = vec2(relative_max[width_axis], relative_max[height_axis]);
+    vec2 corner_extent = mix(-lower, upper, lessThan(corner, vec2(0.0)));
+    vec2 edge = max(corner_extent / front, corner_extent / back) + corner * vec2(to_light[width_axis], to_light[height_axis]);
+    return clamp(0.5 + 0.5 * edge / radius, 0.0, 1.0);
 }
 
 // Exact area of the complement of four corner rectangles. Sweep along U
 // between the sorted rectangle edges and subtract the union along V.
 float apertureArea(vec4 widths, vec4 heights) {
-    vec4 u = vec4(widths.xy, 1.0-widths.zw);
-    vec4 b = vec4(min(u.xy, u.zw), max(u.xy, u.zw));
-    vec4 c = vec4(min(b.xz, b.yw), max(b.xz, b.yw));
-    vec4 cuts = vec4(c.x, min(c.y, c.z), max(c.y, c.z), c.w);
-    float area = 0.0, x0 = 0.0;
-    for (int i = 0; i <= 4; i++) {
-        float x1 = i<4 ? cuts[i] : 1.0;
-        float mid = 0.5*(x0+x1);
-        vec4 h = heights*vec4(lessThan(vec4(mid, mid, 1.0-mid, 1.0-mid), widths));
-        area += max(0.0, 1.0-max(h.x, h.z)-max(h.y, h.w))*(x1-x0);
-        x0 = x1;
+    vec4 edges = vec4(widths.xy, 1.0 - widths.zw);
+    vec4 sorted_pairs = vec4(min(edges.xy, edges.zw), max(edges.xy, edges.zw));
+    vec4 sorted_halves = vec4(min(sorted_pairs.xz, sorted_pairs.yw), max(sorted_pairs.xz, sorted_pairs.yw));
+    vec4 sorted_edges = vec4(sorted_halves.x, min(sorted_halves.y, sorted_halves.z), max(sorted_halves.y, sorted_halves.z), sorted_halves.w);
+    float area = 0.0, strip_start = 0.0;
+    for (int strip = 0; strip <= 4; strip++) {
+        float strip_end = strip < 4 ? sorted_edges[strip] : 1.0;
+        float midpoint = 0.5 * (strip_start + strip_end);
+        vec4 blocked_heights = heights * vec4(lessThan(vec4(midpoint, midpoint, 1.0 - midpoint, 1.0 - midpoint), widths));
+        float from_bottom = max(blocked_heights.x, blocked_heights.z);
+        float from_top = max(blocked_heights.y, blocked_heights.w);
+        area += max(0.0, 1.0 - from_bottom - from_top) * (strip_end - strip_start);
+        strip_start = strip_end;
     }
     return area;
 }
 
 // A fully classified hull has no cutouts, water or partial geometry.
 // Find the first whole occluder without carrying general hit state.
-bool cubeRay(vec3 p, vec3 d, ivec3 target, out vec3 box) {
-    ivec3 cell = ivec3(floor(p));
-    ivec3 s = 2*ivec3(greaterThanEqual(d, vec3(0.0)))-1;
-    vec3 inv = vec3(s)/max(abs(d), vec3(1e-20));
-    ivec3 edge = max(s, ivec3(0));
+bool cubeRay(vec3 ray_origin, vec3 ray_direction, ivec3 target, out vec3 box) {
+    ivec3 cell = ivec3(floor(ray_origin));
+    ivec3 cell_step = 2 * ivec3(greaterThanEqual(ray_direction, vec3(0.0))) - 1;
+    vec3 inverse_direction = vec3(cell_step) / max(abs(ray_direction), vec3(1e-20));
+    ivec3 exit_face = max(cell_step, ivec3(0));
     // A 14 m light radius plus subcell offsets crosses at most 26 planes.
-    for (int i = 0; i<27; i++) {
+    for (int crossing = 0; crossing < 27; crossing++) {
         if (cell == target) break;
-        if (worldKind(worldLoad(cell)) == 2u) {
+        if (worldKind(worldLoad(cell)) == KV_SOLID) {
             box = vec3(cell);
             return true;
         }
-        precise vec3 t = (vec3(cell+edge)-p)*inv;
-        float m = min(t.x, min(t.y, t.z));
-        cell += ivec3(lessThanEqual(t, vec3(m)))*s;
+        precise vec3 face_distances = (vec3(cell + exit_face) - ray_origin) * inverse_direction;
+        float nearest_face_distance = min(face_distances.x, min(face_distances.y, face_distances.z));
+        cell += ivec3(lessThanEqual(face_distances, vec3(nearest_face_distance))) * cell_step;
     }
     return false;
 }
@@ -109,42 +113,37 @@ bool cubeRay(vec3 p, vec3 d, ivec3 target, out vec3 box) {
 // interior of the source for arbitrary silhouettes, including gaps entirely
 // surrounded by opaque edges. Shift the lattice with the same blue noise
 // as the solar disk, so the sample boundaries cannot project as stripes.
-vec3 apertureLight(vec3 p, vec3 delta, ivec3 cell, float radius, bool dry, float contribution) {
-#ifdef KV_TEMPORAL_SAMPLING
-    const bool temporal = true;
-#else
-    const bool temporal = false;
-#endif
-    vec2 shift = shadowShift(ivec2(gl_FragCoord.xy), temporal);
+vec3 apertureLight(vec3 receiver_position, vec3 to_light, ivec3 cell, float radius, float contribution) {
+    vec2 shift = shadowShift(ivec2(gl_FragCoord.xy));
     // Spend the full budget on strong local lights, highlights, and frames
     // without temporal integration. Never use the first few hits to decide.
     float budget = float(LAMP_SAMPLES);
-    if (temporal && frameCounter>1)
+    if (temporal_sampling_enabled && frameCounter > 1)
         budget = mix(5.0, budget, smoothstep(0.0, 1.0, contribution));
-    LampBeam beam = LampBeam(p, delta, radius, vec3(shift, fract(shift.x+shift.y)), int(ceil(budget)), budget);
+    LampBeam beam = LampBeam(receiver_position, to_light, radius, vec3(shift, fract(shift.x + shift.y)), int(ceil(budget)), budget);
     vec3 sum = vec3(0.0);
-    for (int i = 0; i<beam.samples; i++)
-        sum += lampWeight(beam, i)*lampSegment(beam.origin, lampRay(beam, i), cell);
-    return sum/budget;
+    for (int sample_index = 0; sample_index < beam.samples; sample_index++)
+        sum += lampWeight(beam, sample_index) * lampSegment(beam.origin, lampRay(beam, sample_index), cell);
+    return sum / budget;
 }
 
-vec3 lampVisibility(vec3 p, vec3 delta, vec3 d, ivec3 cell, uint type, bool cubes, bool dry, float contribution) {
+vec3 lampVisibility(vec3 receiver_position, vec3 to_light, vec3 light_direction, ivec3 cell, uint type, bool only_cubes, float contribution) {
     float radius = emitterRadius(type);
-    if (!cubes) return apertureLight(p, delta, cell, radius, dry, contribution);
-    vec3 ad = abs(d);
-    int axis = ad.x>max(ad.y, ad.z) ? 0 : ad.y>ad.z ? 1 : 2;
+    if (!only_cubes) return apertureLight(receiver_position, to_light, cell, radius, contribution);
+    vec3 absolute_direction = abs(light_direction);
+    int axis = absolute_direction.x > max(absolute_direction.y, absolute_direction.z) ? 0 : absolute_direction.y > absolute_direction.z ? 1 : 2;
     vec4 width = vec4(0.0), height = vec4(0.0);
-    for (int j = 0; j<4; j++) {
-        vec2 corner = 2.0*vec2(j>>1, j&1)-1.0;
-        vec3 dir = delta;
-        dir[(axis+1)%3] += radius*corner.x;
-        dir[(axis+2)%3] += radius*corner.y;
-        dir = normalize(dir);
+    for (int corner_index = 0; corner_index < 4; corner_index++) {
+        vec2 corner = 2.0 * vec2(corner_index>>1, corner_index&1) - 1.0;
+        vec3 corner_ray = to_light;
+        corner_ray[(axis + 1)%3] += radius * corner.x;
+        corner_ray[(axis + 2)%3] += radius * corner.y;
+        corner_ray = normalize(corner_ray);
         vec3 box;
-        if (cubeRay(p, dir, cell, box)) {
-            vec2 size = projectedOccluder(p, delta, box, axis, corner, radius);
-            width[j] = size.x;
-            height[j] = size.y;
+        if (cubeRay(receiver_position, corner_ray, cell, box)) {
+            vec2 size = projectedOccluder(receiver_position, to_light, box, axis, corner, radius);
+            width[corner_index] = size.x;
+            height[corner_index] = size.y;
         }
     }
     return vec3(apertureArea(width, height));
@@ -159,7 +158,7 @@ struct LampCursor {
     uvec2 points;
 };
 
-bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 p, out ivec3 cell, out uint bit) {
+bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_position, out ivec3 cell, out uint bit) {
     if (count <= DETAIL_LIMIT) {
         if (cursor.index == count) return false;
         bit = 1u<<cursor.index;
@@ -169,78 +168,84 @@ bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 p, out ivec3 ce
     bit = 0u;
     while ((cursor.points.x|cursor.points.y) == 0u) {
         if ((cursor.bricks.x|cursor.bricks.y) == 0u) return false;
-        ivec3 base = ivec3(floor(p))&~7;
-        cursor.brick = base+4*(worldOffset4(worldTakeBit(cursor.bricks))-1);
-        vec3 v = max(abs(vec3(cursor.brick)+2.0-p)-2.0, vec3(0.0));
-        if (dot(v, v) >= NEAR_LAMP_RADIUS*NEAR_LAMP_RADIUS) continue;
+        ivec3 base = ivec3(floor(receiver_position))&~7;
+        cursor.brick = base + 4 * (worldOffset4(worldTakeBit(cursor.bricks)) - 1);
+        vec3 distance_to_brick = max(abs(vec3(cursor.brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
+        if (dot(distance_to_brick, distance_to_brick) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
         cursor.points = worldPointMask(cursor.brick);
     }
     cell = worldTakePoint(cursor.points, cursor.brick);
     return true;
 }
 
-vec3 localRadiance(vec3 p, ivec3 owner, vec3 n, vec3 distant, Highlight h, vec3 diffuse, float background, bool secondary, out vec3 specular) {
+vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 distant,
+                   Highlight specular_lobe, vec3 diffuse, float background,
+                   bool secondary, out vec3 specular) {
     specular = vec3(0.0);
-    int tile = lightTile(p);
+    int tile = lightTile(receiver_position);
     int count = int(lights[tile]);
     if (count == 0) return distant;
-    ivec3 receiver = ivec3(floor(p));
-    bool dense = count>DETAIL_LIMIT;
-    float detail = secondary || dense ? 0.0 : 1.0-crowdCoverage(tile, p, DETAIL_LIMIT);
-    vec3 sum = distant*(1.0-detail);
+    ivec3 receiver = ivec3(floor(receiver_position));
+    bool dense = count > DETAIL_LIMIT;
+    float detail = secondary || dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
+    vec3 sum = distant * (1.0 - detail);
     LampCursor cursor = LampCursor(0, uvec2(0), ivec3(0), uvec2(0));
-    if (dense) cursor.bricks = uvec2(lights[tile+2], lights[tile+3]);
+    if (dense) cursor.bricks = uvec2(lights[tile + 2], lights[tile + 3]);
     uvec2 status = uvec2(0u);
-    uvec2 shapeMasks = uvec2(0u);
-    ivec3 q = receiver-gridBase();
-    if (!dense && inGrid(q)) {
-        int b = 3*gridIndex(q);
-        status = filteredLobe(b)>>24;
-        shapeMasks = filteredLobe(b+1)>>24;
+    uint cube_only_mask = 0u;
+    ivec3 probe_cell = receiver - gridBase();
+    if (!dense && inGrid(probe_cell)) {
+        int first_lobe = 3 * gridIndex(probe_cell);
+        status = filteredLobe(first_lobe)>>24;
+        cube_only_mask = filteredLobe(first_lobe + 1).x >> 24;
     }
     for (; ; ) {
         ivec3 cell;
-        uint bit;
-        if (!nextLamp(cursor, tile, count, p, cell, bit)) break;
-        if ((status.y&bit) != 0u || cell == owner) continue;
+        uint lamp_bit;
+        if (!nextLamp(cursor, tile, count, receiver_position, cell, lamp_bit)) break;
+        if ((status.y&lamp_bit) != 0u || cell == owner) continue;
         uvec2 emitter = worldLoad(cell);
-        vec3 delta = lampCenter(cell, worldKind(emitter))-p;
-        float r2 = dot(delta, delta);
-        float weight = mix(nearLampWeight(r2), 1.0, detail);
-        float intensity = weight*lampIntensity(worldEmission(emitter), r2, worldKind(emitter) == KV_SOLID);
+        vec3 to_light = lampCenter(cell, worldKind(emitter)) - receiver_position;
+        float distance_squared = dot(to_light, to_light);
+        float weight = mix(nearLampWeight(distance_squared), 1.0, detail);
+        float intensity = weight * lampIntensity(worldEmission(emitter), distance_squared, worldKind(emitter) == KV_SOLID);
         if (intensity <= 0.0) continue;
-        vec3 d = delta*inversesqrt(max(0.0001, r2));
-        float factor = dot(n, d);
-        if (factor <= 0.001) continue;
+        vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
+        float light_cosine = dot(surface_normal, light_direction);
+        if (light_cosine <= 0.001) continue;
         vec3 highlight = vec3(0.0);
-        if (h.alpha2>0.0) {
-            float size = emitterRadius(worldKind(emitter));
-            float radius2 = size*size/(r2+size*size);
-            highlight = max(0.0, dot(h.normal, d))*ggx(h, d, radius2);
+        if (specular_lobe.alpha2 > 0.0) {
+            float emitter_radius = emitterRadius(worldKind(emitter));
+            float angular_radius_squared = emitter_radius * emitter_radius / (distance_squared + emitter_radius * emitter_radius);
+            highlight = max(0.0, dot(specular_lobe.normal, light_direction)) * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
-        vec3 source = worldTint(emitter)*intensity;
-        vec3 trans = vec3(1.0);
-        if ((status.x&bit) == 0u && cell != receiver) {
+        vec3 source = worldTint(emitter) * intensity;
+        vec3 transmittance = vec3(1.0);
+        if ((status.x&lamp_bit) == 0u && cell != receiver) {
             if (secondary) {
-                trans = unpackUnorm4x8(distantLight(lampIndex(receiver)).x).rgb;
+                transmittance = unpackUnorm4x8(distantLight(lampIndex(receiver)).x).rgb;
             } else {
                 // Estimate the shadow's contrast before tracing. A bright
                 // specular response can dominate even on a dark conductor.
-                vec3 lit = (factor*diffuse+highlight)*source*KV_LAMPS;
-                float peak = max(lit.x, max(lit.y, lit.z));
-                float contribution = peak/(peak+background);
-                trans = lampVisibility(p, delta, d, cell, worldKind(emitter), (shapeMasks.x&bit) != 0u, (shapeMasks.y&bit) != 0u, contribution);
+                vec3 lit = (light_cosine * diffuse + highlight) * source * KV_LAMPS;
+                float peak_radiance = max(lit.x, max(lit.y, lit.z));
+                float contribution = peak_radiance / (peak_radiance + background);
+                bool only_cubes = (cube_only_mask & lamp_bit) != 0u;
+                transmittance = lampVisibility(receiver_position, to_light, light_direction,
+                                               cell, worldKind(emitter), only_cubes, contribution);
             }
         }
-        if (!secondary && cell != receiver && r2<100.0 && peak(trans)>0.01) {
+        if (!secondary && cell != receiver && distance_squared < 100.0 && peak(transmittance) > 0.01) {
             uint kind = worldKind(emitter);
             float halfExtent = kind == KV_SOLID ? 0.5 : max(emitterRadius(kind), 0.2);
-            float halfSpan = halfExtent/max(abs(d.x), max(abs(d.y), abs(d.z)));
-            trans *= screenContactShadow(p-eyePoint(), n, d, min(sqrt(r2)-halfSpan-0.08, 1.25));
+            float halfSpan = halfExtent / max(abs(light_direction.x), max(abs(light_direction.y), abs(light_direction.z)));
+            float contact_range = min(sqrt(distance_squared) - halfSpan - 0.08, 1.25);
+            transmittance *= screenContactShadow(receiver_position - eyePoint(), surface_normal,
+                                                 light_direction, contact_range);
         }
-        source *= trans;
-        sum += source*factor;
-        specular += source*highlight;
+        source *= transmittance;
+        sum += source * light_cosine;
+        specular += source * highlight;
     }
     return sum;
 }

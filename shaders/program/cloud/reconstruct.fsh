@@ -62,7 +62,7 @@ void main() {
     vec3 viewDelta = cameraPosition-previousCameraPosition;
     bool settled = dot(viewDelta, viewDelta)<1.0e-6 && abs(simulationDelta)<0.001;
     if (sum>0.001 && (hi.a>0.0001 || settled) && length(viewDelta)<12.0 && cloudRelight == 0 &&
-            temporalEnabled>0.5 && frameCounter>1) {
+            temporal_sampling_enabled && frameCounter>1) {
         vec3 dir = worldRay(physical);
         vec3 before = dir*max(1.0, t)+viewDelta;
         vec2 wind = cloudAdvection(cameraPosition.y+dir.y*t);
