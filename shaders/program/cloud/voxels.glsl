@@ -4,9 +4,9 @@ uniform sampler3D thermals, thermal1, thermal2, thermal3;
 // Four mip levels are supplied separately because Iris raw textures have one level.
 vec4 thermalField(vec3 tc, float level) {
     if (level <= 0.0) return textureLod(thermals, tc, 0.0);
-    if (level<1.0) return mix(textureLod(thermals, tc, 0.0), textureLod(thermal1, tc, 0.0), level);
-    if (level<2.0) return mix(textureLod(thermal1, tc, 0.0), textureLod(thermal2, tc, 0.0), level-1.0);
-    if (level<3.0) return mix(textureLod(thermal2, tc, 0.0), textureLod(thermal3, tc, 0.0), level-2.0);
+    if (level < 1.0) return mix(textureLod(thermals, tc, 0.0), textureLod(thermal1, tc, 0.0), level);
+    if (level < 2.0) return mix(textureLod(thermal1, tc, 0.0), textureLod(thermal2, tc, 0.0), level - 1.0);
+    if (level < 3.0) return mix(textureLod(thermal2, tc, 0.0), textureLod(thermal3, tc, 0.0), level - 2.0);
     return textureLod(thermal3, tc, 0.0);
 }
 #ifdef OUTER
@@ -23,31 +23,31 @@ layout(r8) uniform writeonly image3D insideOut;
 // One thread per column, eight levels at a time. Only entering
 // bricks evaluate the fluid templates.
 
-uint randomBits(uint x) {
-    x ^= x>>16;
-    x *= 0x7feb352du;
-    x ^= x>>15;
-    x *= 0x846ca68bu;
-    return x^(x>>16);
+uint randomBits(uint hash_bits) {
+    hash_bits ^= hash_bits>>16;
+    hash_bits *= 0x7feb352du;
+    hash_bits ^= hash_bits>>15;
+    hash_bits *= 0x846ca68bu;
+    return hash_bits^(hash_bits>>16);
 }
 
 vec4 random4(uint key) {
-    return vec4((uvec4(key)>>uvec4(0, 8, 16, 24))&255u)/255.0;
+    return vec4((uvec4(key)>>uvec4(0, 8, 16, 24))&255u) / 255.0;
 }
 
 // One globally deterministic placement per power-of-two cell, with
 // independent seed streams for each family. The full horizontalScratch diagonal
 // plus centre jitter fits inside the explicitly visited 3 by 3 patch.
-void bank(ivec2 b, int shift, int first, int level, inout vec4 field[8], inout float inside[8]) {
+void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[8], inout float inside[8]) {
     int period = 1<<shift;
-    ivec2 cell = b>>shift;
-    vec2 point = vec2(b&(period-1))-0.5*float(period);
-    float bottom = cloudHeight((float(first)+0.5)*HEIGHT_SCALE);
-    float top = cloudHeight((float(first)+7.5)*HEIGHT_SCALE);
-    int family = shift-9;
-    if (family == 0 && bottom>560.0+KV_CUMULUS_ALTITUDE) return;
-    if (family == 1 && bottom>1500.0+KV_CUMULUS_ALTITUDE) return;
-    if (family == 2 && bottom>2200.0+KV_CUMULUS_ALTITUDE) return;
+    ivec2 cell = column_cell>>shift;
+    vec2 point = vec2(column_cell&(period - 1)) - 0.5 * float(period);
+    float bottom = cloudHeight((float(first) + 0.5) * HEIGHT_SCALE);
+    float top = cloudHeight((float(first) + 7.5) * HEIGHT_SCALE);
+    int family = shift - 9;
+    if (family == 0 && bottom > 560.0 + KV_CUMULUS_ALTITUDE) return;
+    if (family == 1 && bottom > 1500.0 + KV_CUMULUS_ALTITUDE) return;
+    if (family == 2 && bottom > 2200.0 + KV_CUMULUS_ALTITUDE) return;
     // A single uniform scale in world space leaves overhangs, pockets
     // and shear from the fluid simulation intact. XZ rotation and an
     // optional reflection in the cross-wind direction add variation.
@@ -57,49 +57,49 @@ void bank(ivec2 b, int shift, int first, int level, inout vec4 field[8], inout f
     const vec4 maxBase = vec4(238.0, 365.0, 392.0, 330.0);
     const vec4 minMoist = vec4(0.46, 0.14, 0.25, 0.44);
     const vec4 maxMoist = vec4(0.84, 0.57, 0.78, 0.90);
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-        ivec2 offset = ivec2(i, j);
-        uvec2 id = uvec2(cell+offset);
-        uint key = randomBits(id.x*0x9e3779b9u+id.y*0xb5297a4du+uint(shift)*193357u+cloudSeed);
-        vec4 a = random4(key);
-        vec2 q = point-float(period)*(vec2(offset)+0.73*(a.xy-0.5));
-        if (dot(q, q)>1.24*float(period*period)) continue;
-        vec4 m = random4(randomBits(key^0x3c6ef372u));
-        float base = mix(minBase[family], maxBase[family], m.x)+KV_CUMULUS_ALTITUDE;
-        int asset = family*8+int(randomBits(key^0xb3f661d9u)>>29);
+    for (int offset_y = -1; offset_y <= 1; offset_y++) for (int offset_x = -1; offset_x <= 1; offset_x++) {
+        ivec2 offset = ivec2(offset_x, offset_y);
+        uvec2 id = uvec2(cell + offset);
+        uint key = randomBits(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloudSeed);
+        vec4 placement_random = random4(key);
+        vec2 local_position = point - float(period) * (vec2(offset) + 0.73 * (placement_random.xy - 0.5));
+        if (dot(local_position, local_position) > 1.24 * float(period * period)) continue;
+        vec4 shape_random = random4(randomBits(key^0x3c6ef372u));
+        float base = mix(minBase[family], maxBase[family], shape_random.x) + KV_CUMULUS_ALTITUDE;
+        int asset = family * 8 + int(randomBits(key^0xb3f661d9u)>>29);
         vec4 box = CLOUD_BOX[asset];
-        float scale = mix(minScale[family], maxScale[family], a.w);
-        scale = min(scale, (CLOUD_BASE+CLOUD_EXTENT-base-16.0)/(box.z-box.w));
+        float scale = mix(minScale[family], maxScale[family], placement_random.w);
+        scale = min(scale, (CLOUD_BASE + CLOUD_EXTENT - base - 16.0) / (box.z - box.w));
         box *= scale;
-        float floorY = base-box.w;
-        if (top <= floorY || bottom >= floorY+box.z) continue;
-        float angle = 0.34906585+(m.y-0.5)*(family == 3 ? 1.31 : 4.73);
+        float floorY = base - box.w;
+        if (top <= floorY || bottom >= floorY + box.z) continue;
+        float angle = 0.34906585 + (shape_random.y - 0.5) * (family == 3 ? 1.31 : 4.73);
         vec2 axis = vec2(cos(angle), sin(angle));
-        vec2 uv = mat2(axis.x, -axis.y, axis.y, axis.x)*q/box.xy;
+        vec2 uv = mat2(axis.x, -axis.y, axis.y, axis.x) * local_position / box.xy;
         if (max(abs(uv.x), abs(uv.y)) >= 0.5) continue;
-        if (m.w<0.5) uv.y = -uv.y;
-        float threshold = mix(minMoist[family], maxMoist[family], a.z);
+        if (shape_random.w < 0.5) uv.y = -uv.y;
+        float threshold = mix(minMoist[family], maxMoist[family], placement_random.z);
         vec3 tile = vec3(asset&3, (asset>>2)&3, asset>>4);
         // Account for the horizontalScratch sample footprint before resampling
         // distant stamps. Keep trilinear taps inside this stamp at all mips.
-        float lod = clamp(log2(0.76*cloudResidual[level].z*max(96.0/box.x, 64.0/box.y)), 0.0, 3.0);
-        vec3 safe = vec3(4.0/96.0, 4.0/64.0, 4.0/96.0);
-        for (int s = 0; s<8; s++) {
-            float h = (cloudHeight((float(first+s)+0.5)*HEIGHT_SCALE)-floorY)/box.z;
-            if (h <= 0.0 || h >= 1.0) continue;
-            vec3 st = vec3(uv+0.5, h);
-            vec3 tc = (tile+clamp(st, safe, 1.0-safe))*vec3(0.25, 0.25, 0.5);
+        float lod = clamp(log2(0.76 * cloudResidual[level].z * max(96.0 / box.x, 64.0 / box.y)), 0.0, 3.0);
+        vec3 safe = vec3(4.0 / 96.0, 4.0 / 64.0, 4.0 / 96.0);
+        for (int slice_index = 0; slice_index < 8; slice_index++) {
+            float normalized_height = (cloudHeight((float(first + slice_index) + 0.5) * HEIGHT_SCALE) - floorY) / box.z;
+            if (normalized_height <= 0.0 || normalized_height >= 1.0) continue;
+            vec3 st = vec3(uv + 0.5, normalized_height);
+            vec3 tc = (tile + clamp(st, safe, 1.0 - safe)) * vec3(0.25, 0.25, 0.5);
             vec4 voxel = thermalField(tc, lod);
             float hull = voxel.r;
-            if (hull<0.002) continue;
-            inside[s] = max(inside[s], voxel.a*scale);
+            if (hull < 0.002) continue;
+            inside[slice_index] = max(inside[slice_index], voxel.a * scale);
             // Each atlas sample already stores P, P*W and P*K. Applying
             // the profile a second time here would remove fine shoulders.
-            float rh = threshold+(family>1?0.13:0.08)*(h-0.44);
-            vec4 cloud = vec4(voxel.rgb, hull*rh);
-            vec4 old = field[s];
-            float joined = max(old.r, hull)+0.19*min(old.r, hull)*(1.0-max(old.r, hull));
-            field[s] = (old*old.r+cloud*hull)*(joined/(old.r*old.r+hull*hull));
+            float rh = threshold + (family > 1?0.13:0.08) * (normalized_height - 0.44);
+            vec4 cloud = vec4(voxel.rgb, hull * rh);
+            vec4 old = field[slice_index];
+            float joined = max(old.r, hull) + 0.19 * min(old.r, hull) * (1.0 - max(old.r, hull));
+            field[slice_index] = (old * old.r + cloud * hull) * (joined / (old.r * old.r + hull * hull));
         }
     }
 }
@@ -109,33 +109,33 @@ void main() {
 #ifdef OUTER
     if (!farNew(id.xy)) return;
     int level = 3;
-    int first = id.z*8;
+    int first = id.z * 8;
     ivec2 cell = farCell(id.xy);
     ivec2 block = farBlock(cell);
 #else
     int level = id.z>>4;
     if (!cloudNew(id.xy, level)) return; // group uniform by eight-cell alignment
-    int first = (id.z&15)*8;
-    ivec2 cell = cloudWindow[level].xy+id.xy-128;
+    int first = (id.z&15) * 8;
+    ivec2 cell = cloudWindow[level].xy + id.xy - 128;
     ivec2 block = cloudBlock(cell, level);
 #endif
     vec4 field[8];
     float inside[8];
-    for (int i = 0; i<8; i++) {
-        field[i] = vec4(0.0);
-        inside[i] = 0.0;
+    for (int slice_index = 0; slice_index < 8; slice_index++) {
+        field[slice_index] = vec4(0.0);
+        inside[slice_index] = 0.0;
     }
     bank(block, 10, first, level, field, inside);
     bank(block, 11, first, level, field, inside);
     bank(block, 12, first, level, field, inside);
     bank(block, 9, first, level, field, inside);
-    for (int s = 0; s<8; s++) {
+    for (int slice_index = 0; slice_index < 8; slice_index++) {
 #ifdef OUTER
-        remoteData[flatten(ivec3(cell&511, first+s), ivec2(512))] = packUnorm4x8(field[s]);
+        remoteData[flatten(ivec3(cell&511, first + slice_index), ivec2(512))] = packUnorm4x8(field[slice_index]);
 #else
-        ivec3 texel = ivec3(cell&255, level*128+first+s);
-        imageStore(insideOut, texel, vec4(inside[s]));
-        imageStore(structureOut, texel, field[s]);
+        ivec3 texel = ivec3(cell&255, level * 128 + first + slice_index);
+        imageStore(insideOut, texel, vec4(inside[slice_index]));
+        imageStore(structureOut, texel, field[slice_index]);
 #endif
     }
 }

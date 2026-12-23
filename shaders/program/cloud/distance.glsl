@@ -14,40 +14,40 @@ const int CAP = 10;
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     if (!cloudDirty(id.z) && !cloudRefresh(id.z)) return;
-    int base = id.z*32;
+    int base = id.z * 32;
     uint column = 0u;
-    for (int k = 0; k<32; k++)
-        if (bricks[flatten(ivec3(id.xy, base+k), ivec2(64))] != 0u) column |= 1u<<k;
-    for (int k = 0; k<32; k++) {
-        int below = findMSB(column<<(31-k));
-        int above = findLSB(column>>k);
-        int d = min(31-below, above<0?CAP:above);
-        imageStore(clearance, ivec3(id.xy, base+k), vec4(min(CAP, d)/255.0));
+    for (int layer_index = 0; layer_index < 32; layer_index++)
+        if (bricks[flatten(ivec3(id.xy, base + layer_index), ivec2(64))] != 0u) column |= 1u<<layer_index;
+    for (int layer_index = 0; layer_index < 32; layer_index++) {
+        int below = findMSB(column<<(31 - layer_index));
+        int above = findLSB(column>>layer_index);
+        int empty_cells = min(31 - below, above < 0?CAP:above);
+        imageStore(clearance, ivec3(id.xy, base + layer_index), vec4(min(CAP, empty_cells) / 255.0));
     }
 }
 #else
-float neighbour(ivec3 id, int i) {
+float neighbour(ivec3 id, int neighbor_index) {
 #ifdef HORIZONTAL
-    id.x = (id.x+i)&63;
+    id.x = (id.x + neighbor_index)&63;
     return imageLoad(clearance, id).r;
 #else
-    id.y = (id.y+i)&63;
+    id.y = (id.y + neighbor_index)&63;
     return horizontal[flatten(id, ivec2(64))];
 #endif
 }
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     if (!cloudDirty(id.z>>5) && !cloudRefresh(id.z>>5)) return;
-    float d = neighbour(id, 0);
-    for (int i = 1; i<CAP; i++) {
-        float offset = float(i)/255.0;
-        if (d <= offset) break;
-        d = min(d, max(offset, min(neighbour(id, i), neighbour(id, -i))));
+    float empty_cells = neighbour(id, 0);
+    for (int neighbor_index = 1; neighbor_index < CAP; neighbor_index++) {
+        float offset = float(neighbor_index) / 255.0;
+        if (empty_cells <= offset) break;
+        empty_cells = min(empty_cells, max(offset, min(neighbour(id, neighbor_index), neighbour(id, -neighbor_index))));
     }
 #ifdef HORIZONTAL
-    horizontal[flatten(id, ivec2(64))] = d;
+    horizontal[flatten(id, ivec2(64))] = empty_cells;
 #else
-    imageStore(clearance, id, vec4(d));
+    imageStore(clearance, id, vec4(empty_cells));
 #endif
 }
 #endif

@@ -2,51 +2,51 @@
 uniform sampler3D materialTex;
 uniform sampler3D clearanceTex;
 
-vec4 fetchMaterial(int level, vec2 p, float k) {
-    return periodic3D(materialTex, cloudUVW(level, cloudGridXZ(level, p), k));
+vec4 fetchMaterial(int level, vec2 horizontal_position, float height_cell) {
+    return periodic3D(materialTex, cloudUVW(level, cloudGridXZ(level, horizontal_position), height_cell));
 }
 
-vec4 materialAt(int level, vec2 p, float k, float r) {
-    vec4 v = fetchMaterial(level, p, k);
-    float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], r);
-    if (level<3 && blend>0.0) v = mix(v, fetchMaterial(level+1, p, k), blend);
-    if (level == 3) v *= 1.0-blend;
-    return v;
+vec4 materialAt(int level, vec2 horizontal_position, float height_cell, float horizontal_distance) {
+    vec4 material_sample = fetchMaterial(level, horizontal_position, height_cell);
+    float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], horizontal_distance);
+    if (level < 3 && blend > 0.0) material_sample = mix(material_sample, fetchMaterial(level + 1, horizontal_position, height_cell), blend);
+    if (level == 3) material_sample *= 1.0 - blend;
+    return material_sample;
 }
 
 // The smooth density is the profile times the parcel's density
 // multiplier. Erosion and its nonlinear transfer apply only to detailed
 // samples (Schneider, Nubis Cubed, 2023, speaker notes pp. 90, 125).
-float bulkWater(vec4 v) {
-    return v.g;
+float bulkWater(vec4 material_sample) {
+    return material_sample.g;
 }
 
-float macroWater(vec3 p) {
-    if (p.y <= CLOUD_BASE || p.y >= CLOUD_BASE+CLOUD_EXTENT) return 0.0;
-    float r = length(p.xz);
-    if (r>CLOUD_RANGE) return 0.0;
-    return bulkWater(materialAt(cloudLevel(r), p.xz, heightCell(p.y), r));
+float macroWater(vec3 sample_position) {
+    if (sample_position.y <= CLOUD_BASE || sample_position.y >= CLOUD_BASE + CLOUD_EXTENT) return 0.0;
+    float horizontal_distance = length(sample_position.xz);
+    if (horizontal_distance > CLOUD_RANGE) return 0.0;
+    return bulkWater(materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y), horizontal_distance));
 }
 
 // Empty distance is measured between 4 x 4 x 4 *bricks*. The distance
 // transform gives a cube containing no occupied brick centres. Subtract
 // half a brick and the trilinear footprint, then intersect this smaller
 // box with the actual ray. Convert Y bounds through the inverse stretch.
-float emptyStep(int level, vec2 p, float k, vec3 invD, vec3 direction) {
-    vec3 g = vec3(cloudGridXZ(level, p), k)*0.25;
-    ivec3 brick = ivec3(floor(g));
-    ivec3 id = ivec3(brick.xy&63, clamp(brick.z, 0, 31)+level*32);
-    float distance = round(255.0*texelFetch(clearanceTex, id, 0).r);
-    if (distance<1.0) return 0.0;
+float emptyStep(int level, vec2 horizontal_position, float height_cell, vec3 inverse_direction, vec3 direction) {
+    vec3 brick_position = vec3(cloudGridXZ(level, horizontal_position), height_cell) * 0.25;
+    ivec3 brick = ivec3(floor(brick_position));
+    ivec3 id = ivec3(brick.xy&63, clamp(brick.z, 0, 31) + level * 32);
+    float distance = round(255.0 * texelFetch(clearanceTex, id, 0).r);
+    if (distance < 1.0) return 0.0;
     // At distance one a point can already lie within a neighbour's
     // interpolation footprint, even if the ray is heading away from it.
-    vec3 delta = fract(g)-0.5;
-    float halfSize = distance-0.626;
+    vec3 delta = fract(brick_position) - 0.5;
+    float halfSize = distance - 0.626;
     if (any(greaterThanEqual(abs(delta), vec3(halfSize)))) return 0.0;
-    vec3 face = 4.0*(halfSize-delta*direction.xzy);
-    vec2 d = face.xy*cloudResidual[level].z*invD.xz;
-    float bound = clamp(k+direction.y*face.z, 0.0, 128.0);
-    float y = abs(cloudHeight(bound)-cloudHeight(k))*invD.y;
-    if (bound <= 0.0 || bound >= 128.0) y = 1e8;
-    return max(0.0, min(min(d.x, d.y), y));
+    vec3 face = 4.0 * (halfSize - delta * direction.xzy);
+    vec2 horizontal_distances = face.xy * cloudResidual[level].z * inverse_direction.xz;
+    float bound = clamp(height_cell + direction.y * face.z, 0.0, 128.0);
+    float vertical_distance = abs(cloudHeight(bound) - cloudHeight(height_cell)) * inverse_direction.y;
+    if (bound <= 0.0 || bound >= 128.0) vertical_distance = 1e8;
+    return max(0.0, min(min(horizontal_distances.x, horizontal_distances.y), vertical_distance));
 }

@@ -16,32 +16,32 @@ const vec4 CLOUD_JOIN = vec4(1190.0, 3230.0, 8640.0, 21000.0);
 const vec4 CLOUD_END = vec4(1650.0, 4260.0, 11520.0, 24000.0);
 
 float cloudHeight(float cell) {
-    return CLOUD_BASE+cell*(12.0+0.09375*cell);
+    return CLOUD_BASE + cell * (12.0 + 0.09375 * cell);
 }
 
 float heightCell(float height) {
-    float dy = max(0.0, height-CLOUD_BASE);
-    return 2.0*dy/(12.0+sqrt(144.0+0.375*dy));
+    float dy = max(0.0, height - CLOUD_BASE);
+    return 2.0 * dy / (12.0 + sqrt(144.0 + 0.375 * dy));
 }
 
-int cloudLevel(float r) {
-    return r<CLOUD_END.x ? 0 : r<CLOUD_END.y ? 1 : r<11520.0 ? 2 : 3;
+int cloudLevel(float horizontal_distance) {
+    return horizontal_distance < CLOUD_END.x ? 0 : horizontal_distance < CLOUD_END.y ? 1 : horizontal_distance < 11520.0 ? 2 : 3;
 }
 
 // Position relative to the eye in XZ, absolute altitude in Y. Sampling
 // wraps only the physical storage, never the world coordinates used to
 // populate it. Low bits are sufficient at the world border.
-vec2 cloudGridXZ(int level, vec2 p) {
+vec2 cloudGridXZ(int level, vec2 horizontal_position) {
     vec4 grid = cloudResidual[level];
-    return (p+grid.xy)*grid.w+vec2(cloudWindow[level].xy&255);
+    return (horizontal_position + grid.xy) * grid.w + vec2(cloudWindow[level].xy&255);
 }
 
-vec3 cloudUVW(int level, vec2 xz, float k) {
-    return vec3(xz, clamp(k, 0.5, 127.5)+float(level*128))/vec3(256.0, 256.0, 512.0);
+vec3 cloudUVW(int level, vec2 xz, float height_cell) {
+    return vec3(xz, clamp(height_cell, 0.5, 127.5) + float(level * 128)) / vec3(256.0, 256.0, 512.0);
 }
 
 bool cloudRefresh(int level) {
-    return cloudRelight != 0 || ((frameCounter-level)&responseMask) == 0;
+    return cloudRelight != 0 || ((frameCounter - level)&responseMask) == 0;
 }
 
 bool cloudDirty(int level) {
@@ -51,12 +51,12 @@ bool cloudDirty(int level) {
 bool cloudNew(ivec2 local, int level) {
     // local is the unsigned cell index in the NEW window. A previous
     // local coordinate outside the old window identifies the exposed L.
-    return any(greaterThanEqual(uvec2(local+cloudWindow[level].zw), uvec2(256)));
+    return any(greaterThanEqual(uvec2(local + cloudWindow[level].zw), uvec2(256)));
 }
 
 ivec2 cloudBlock(ivec2 cell, int level) {
     int stride = int(cloudResidual[level].z);
-    return cell*stride+(stride>>1);
+    return cell * stride + (stride>>1);
 }
 
 // In overcast conditions the gap between convection towers fills
@@ -67,43 +67,43 @@ float deckFraction() {
 }
 
 float layerWater(float front, float span) {
-    return front*(0.39-0.14*rainStrength+0.085*saturate(thunderStrength))*smoothstep(100.0, 480.0, span);
+    return front * (0.39 - 0.14 * rainStrength + 0.085 * saturate(thunderStrength)) * smoothstep(100.0, 480.0, span);
 }
 
-float convectiveGrowth(float k, vec2 state, vec4 mass) {
-    float h = smoothstep(15.0, 78.0, k);
-    float humidity = mix(state.x, state.y, 0.19+0.54*h);
-    return smoothstep(-0.17, 0.075, humidity-mass.w/max(0.001, mass.r));
+float convectiveGrowth(float height_cell, vec2 state, vec4 mass) {
+    float height_factor = smoothstep(15.0, 78.0, height_cell);
+    float humidity = mix(state.x, state.y, 0.19 + 0.54 * height_factor);
+    return smoothstep(-0.17, 0.075, humidity - mass.w / max(0.001, mass.r));
 }
 
 vec2 forecastOrigin() {
-    return vec2(uvec2(cloudSeed, cloudSeed>>16)&65535u)*(1.0/65536.0);
+    return vec2(uvec2(cloudSeed, cloudSeed>>16)&65535u) * (1.0 / 65536.0);
 }
 
 // Distant liquid uses the last snap origin. One column is twice as
 // wide as in the fourth ring. An eight-cell shift remains exact.
 ivec2 farCell(ivec2 local) {
-    return (cloudWindow[3].xy>>1)+local-256;
+    return (cloudWindow[3].xy>>1) + local - 256;
 }
 
 ivec2 farBlock(ivec2 cell) {
-    return (cell*2+1)*int(cloudResidual[3].z);
+    return (cell * 2 + 1) * int(cloudResidual[3].z);
 }
 
 bool farNew(ivec2 local) {
     ivec2 shift = cloudWindow[3].zw;
     // A saturated CPU shift may denote a much larger teleport.
     return any(greaterThanEqual(abs(shift), ivec2(256))) ||
-           any(greaterThanEqual(uvec2(local+(shift>>1)), uvec2(512)));
+           any(greaterThanEqual(uvec2(local + (shift>>1)), uvec2(512)));
 }
 
 // Fill only the portion of the sample not already occupied by a plume.
 // Keep the condensate and type premultiplied by the new coverage.
-void addDeck(inout vec4 field, vec4 air, float k, float front, float water) {
-    float z = cloudHeight(k)-air.z;
-    float inward = min(z, air.w-z);
-    float p = water*smoothstep(0.0, min(168.0, air.w*0.43), inward);
-    float layer = p*(1.0-field.r);
-    field.rgb += layer*vec3(1.0, 0.295+0.03*rainStrength+0.025*saturate(thunderStrength), 0.075+0.26*air.g);
-    field.a = max(field.a, front*clamp(inward/128.0, 0.0, 1.0));
+void addDeck(inout vec4 field, vec4 air, float height_cell, float front, float water) {
+    float height_above_base = cloudHeight(height_cell) - air.z;
+    float inward = min(height_above_base, air.w - height_above_base);
+    float deck_water = water * smoothstep(0.0, min(168.0, air.w * 0.43), inward);
+    float layer = deck_water * (1.0 - field.r);
+    field.rgb += layer * vec3(1.0, 0.295 + 0.03 * rainStrength + 0.025 * saturate(thunderStrength), 0.075 + 0.26 * air.g);
+    field.a = max(field.a, front * clamp(inward / 128.0, 0.0, 1.0));
 }

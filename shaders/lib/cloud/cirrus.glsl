@@ -227,8 +227,8 @@ IceBank icePopulation(vec4 bounds, vec3 ray_direction, float curvature, bool upp
     // as the vanishingly short incoming half enters the integration.
     int arcs = descends && rises ? 2 : 1;
     IceBank gas = noIce();
-    for (int i = 0; i < arcs; ++i) {
-        vec2 span = (i == 0 && descends) ? bounds.xy : bounds.zw;
+    for (int sample_index = 0; sample_index < arcs; ++sample_index) {
+        vec2 span = (sample_index == 0 && descends) ? bounds.xy : bounds.zw;
         float span_length = span.y - span.x;
         float limit = mix(380.0, 1280.0, smoothstep(120.0, 2200.0, span.x));
         float split = smoothstep(0.86 * limit, 2.15 * limit, span_length * length(ray_direction.xz));
@@ -239,7 +239,7 @@ IceBank icePopulation(vec4 bounds, vec3 ray_direction, float curvature, bool upp
             IceBank tail = iceSection(ray_direction, curvature, vec2(cut, span.y), upper, salt, sun);
             bank = joinIce(bank, tail, 0.01);
         }
-        if (i == 0) gas = bank;
+        if (sample_index == 0) gas = bank;
         else gas = joinIce(gas, bank, 0.01);
         if (gas.opacity > 0.9999) break;
     }
