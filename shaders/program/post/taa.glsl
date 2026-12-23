@@ -76,27 +76,6 @@ float adjust_cloud_history(vec2 current_uv, Reprojection motion, PixelNeighborho
     return 1.0 - cloud_response * (1.0 - cloud_reuse);
 }
 
-// Signed history tags distinguish sky, actors and opaque surfaces. Take the
-// nearest tag even when the colour itself has been filtered across pixels.
-struct HistorySurface {
-    float tag;
-    bool actor;
-    bool sky;
-    float distance_to_eye;
-};
-
-HistorySurface previous_surface(vec2 previous_uv) {
-    float tag = nearest_history(colortex10, previous_uv).a;
-    bool actor = tag < FORWARD_HISTORY;
-    bool sky = tag < 0.0 && !actor;
-    float distance_to_eye = max(tag, 0.1);
-    if (actor)
-        distance_to_eye = max(0.1, ACTOR_HISTORY - tag);
-    else if (sky)
-        distance_to_eye = 1e4;
-    return HistorySurface(tag, actor, sky, distance_to_eye);
-}
-
 // Camera rotation alone does not separate two surfaces at different depths.
 // Reject history as translation turns their depth difference into parallax.
 float disocclusion_weight(float expected_distance, float previous_distance, float distance_error,
@@ -141,7 +120,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     vec3 previous_color = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
                                                : textureLod(colortex10, previous_uv, 0.0).rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
-    HistorySurface previous = previous_surface(previous_uv);
+    HistorySurface previous = previous_surface(colortex10, previous_uv);
     float expected_distance = motion.sky ? 1e4 : max(length(motion.previous), 0.1);
     float distance_error =
         motion.sky != previous.sky ? 1.0 : abs(previous.distance_to_eye - expected_distance) / expected_distance;
@@ -159,7 +138,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     if (motion.actor != previous.actor)
         history_weight = 0.0;
     else if (motion.actor)
-        history_weight *= (motion.tracked ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
+        history_weight *= (motion.hand ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
 
     if (render_clouds && isEyeInWater != 1 && !motion.actor && !previous.actor && coverage == 0.0) {
         bool can_recover_background = !motion.liquid && current_sample.w != GLASS_TAG

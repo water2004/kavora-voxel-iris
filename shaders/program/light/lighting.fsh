@@ -1,4 +1,5 @@
-#include "/lib/core/dimensions.glsl"
+#include "/lib/core/gbuffer.glsl"
+#include "/lib/core/scene_depth.glsl"
 #include "/lib/light/lighting.glsl"
 #include "/lib/sky/sky.glsl"
 #include "/lib/sky/weather.glsl"
@@ -24,8 +25,8 @@ layout(location = 2) out vec4 sharp_reflection_out;
 #include "/program/light/debug.glsl"
 
 void main() {
-    vec3 pos_relative_to_camera;
-    if (!surfaceAt(uv, false, pos_relative_to_camera)) {
+    SceneHit opaque = opaque_hit(uv);
+    if (!opaque.found) {
         // Sky pixel: evaluate sky dome radiance directly.
         lit_scene_out = vec4(skyRadiance(worldRay(uv)), 0.0);
         camera_light_out = lit_scene_out;
@@ -40,38 +41,37 @@ void main() {
 
     vec3 flat_face_normal = octDecode(extra_surface_data.xy);
     vec3 detailed_normal = octDecode(normal_and_light.xy);
-    vec3 dir_to_camera = normalize(-pos_relative_to_camera);
+    vec3 dir_to_camera = normalize(-opaque.position);
 
     int material_id = unpackSurfaceId(extra_surface_data);
-    float glow_strength = unpackEmissionLevel(extra_surface_data);
-    float parallax_self_shadow = unpackReliefVisibility(extra_surface_data);
-    float glowing_area_ratio = unpackMaskFill(extra_surface_data);
+    SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data);
     float sky_light = is_end ? 1.0 : normal_and_light.w;
 
     // Compute vertical water depth above this opaque pixel (used for underwater caustics).
     float water_depth = 0.0;
-    bool is_under_water = material_id != MAT_HAND && interfaceAt(uv).material == MAT_WATER;
+    float depth = front_depth(uv);
+    bool is_under_water = material_id != MAT_HAND
+        && visible_interface(ivec2(gl_FragCoord.xy), depth).material == MAT_WATER;
     if (is_overworld && material_id != MAT_HAND) {
         if (isEyeInWater == 1 && !is_under_water) {
-            water_depth = max(0.05, -pos_relative_to_camera.y);
+            water_depth = max(0.05, -opaque.position.y);
         } else if (isEyeInWater != 1 && is_under_water) {
-            vec3 water_surface_pos;
-            if (surfaceAt(uv, true, water_surface_pos))
-                water_depth = max(0.0, water_surface_pos.y - pos_relative_to_camera.y);
+            SceneHit water = scene_hit(uv, depth, true);
+            if (water.found) water_depth = max(0.0, water.position.y - opaque.position.y);
         }
     }
 
     vec4 ssgi_sample = vec4(0.0);
     if (enable_screen_gi && material_id != MAT_HAND) {
-        ssgi_sample = upsample_ssgi(uv, length(pos_relative_to_camera), flat_face_normal, isFoliage(material_id));
+        ssgi_sample = upsample_ssgi(uv, length(opaque.position), flat_face_normal, isFoliage(material_id));
     }
 
-    Surface surface = Surface(pos_relative_to_camera, flat_face_normal, detailed_normal, color_and_shadow.a,
-                              parallax_self_shadow, sky_light, normal_and_light.z);
+    Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_shadow.a,
+                              lighting.parallax_visibility, sky_light, normal_and_light.z);
     MaterialSample source =
-        MaterialSample(material_id, color_and_shadow.rgb, pbr_sample, glow_strength, glowing_area_ratio);
+        MaterialSample(material_id, color_and_shadow.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
     Shading shaded = shade_surface(surface, source, dir_to_camera, false, is_under_water, water_depth, ssgi_sample);
-    vec3 final_radiance = display_lighting(shaded, surface, source, uv);
+    vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     lit_scene_out = vec4(final_radiance, shaded.roughness);
     camera_light_out = vec4(shaded.camera, 1.0);
     sharp_reflection_out = vec4(sqrt(shaded.sharp), shaded.film);

@@ -23,16 +23,18 @@ float unpackPomDist(vec4 faceMeta) {
     return float(uint(round(faceMeta.z * 65535.0)) & 255u) / 255.0;
 }
 
-float unpackEmissionLevel(vec4 faceMeta) {
-    return float(int(round(faceMeta.w * 65535.0)) & 15) / 15.0;
-}
+// Lighting consumes all three fields together. Decode the UNORM word once.
+struct SurfaceLighting {
+    float emission;
+    float parallax_visibility;
+    float mask_coverage;
+};
 
-float unpackReliefVisibility(vec4 faceMeta) {
-    return float((int(round(faceMeta.w * 65535.0)) >> 4) & 255) / 255.0;
-}
-
-float unpackMaskFill(vec4 faceMeta) {
-    return float(int(round(faceMeta.w * 65535.0)) >> 12) / 15.0;
+SurfaceLighting unpack_surface_lighting(vec4 face_meta) {
+    uint packed_light = uint(round(face_meta.w * 65535.0));
+    return SurfaceLighting(float(packed_light & 15u) / 15.0,
+                           float((packed_light >> 4u) & 255u) / 255.0,
+                           float(packed_light >> 12u) / 15.0);
 }
 
 #endif

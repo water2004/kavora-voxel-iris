@@ -8,8 +8,6 @@ vec4 upsample_ssgi(vec2 screen_uv, float dist_to_camera, vec3 flat_face_normal, 
     vec2 uv_step = 1.0 / half_res_size;
     float depth_sensitivity = 1.0 / max(0.06, (is_plant ? 0.12 : 0.06) * dist_to_camera);
 
-    float inv_proj_zz = gbufferProjectionInverse[2].z, inv_proj_wz = gbufferProjectionInverse[3].z;
-    float inv_proj_zw = gbufferProjectionInverse[2].w, inv_proj_ww = gbufferProjectionInverse[3].w;
 
     vec4 weighted_sum = vec4(0.0);
     float total_weight = 0.0;
@@ -19,8 +17,7 @@ vec4 upsample_ssgi(vec2 screen_uv, float dist_to_camera, vec3 flat_face_normal, 
                                    1.0 - uv_step * 0.5);
             float depth_val = textureLod(depthtex1, sceneUV(sample_uv), 0.0).r;
             if (depth_val >= 1.0) continue;
-            float ndc_z = depth_val * 2.0 - 1.0;
-            float sample_dist = -(inv_proj_zz * ndc_z + inv_proj_wz) / (inv_proj_zw * ndc_z + inv_proj_ww);
+            float sample_dist = -camera_z(depth_val);
             ivec2 full_px = clamp(ivec2(sample_uv * vec2(full_res_size)), ivec2(0), full_res_size - 1);
             vec3 sample_normal = octDecode(texelFetch(colortex3, full_px, 0).xy);
             float normal_dot = max(0.0, dot(sample_normal, flat_face_normal));

@@ -1,3 +1,4 @@
+#include "/lib/core/gbuffer.glsl"
 #include "/lib/temporal/surface_tag.glsl"
 #include "/lib/water/water_motion.glsl"
 
@@ -13,13 +14,13 @@ struct Reprojection {
     bool inFront;
     bool sky;
     bool actor;
-    bool tracked;
+    bool hand;
     bool liquid;
 };
 
-Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
-    vec3 current_pos;
-    bool is_sky = !surfaceAt(screen_uv, true, current_pos) || is_sky_tag(surface_tag);
+Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, SceneHit front) {
+    vec3 current_pos = front.position;
+    bool is_sky = !front.found || is_sky_tag(surface_tag);
     bool is_actor = surface_tag == ACTOR_TAG;
     bool is_liquid = is_water_tag(surface_tag);
 
@@ -45,7 +46,7 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
 
     // Account for refracted/reflected optical motion on flat water surfaces.
     float optical_trust = 1.0;
-    if (is_liquid && abs(octDecode(interfaceAt(screen_uv).normal).y) > 0.9) {
+    if (is_liquid && abs(octDecode(visible_interface(pixel_xy, front.near_depth).normal).y) > 0.9) {
         prev_pos.xz += opticalOffset(current_pos, surface_tag - WATER_TAG, optical_trust);
     }
 

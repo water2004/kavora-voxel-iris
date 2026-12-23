@@ -1,3 +1,18 @@
+#include "/lib/core/gbuffer.glsl"
+// Compare near depth directly in clip space. Distant geometry has its own projection.
+bool screenBehind(vec3 ray_position, vec3 projected_point, ivec2 pixel) {
+    float depth = texelFetch(depthtex1, pixel, 0).r;
+    if (depth < 1.0) return projected_point.z > depth;
+#ifdef VOXY
+    depth = texelFetch(vxDepthTexOpaque, pixel, 0).r;
+    if (depth > 0.0 && depth < 1.0) {
+        vec3 surface = distant_position(projected_point.xy, depth);
+        return dot(ray_position - surface, ray_position) > 0.0;
+    }
+#endif
+    return false;
+}
+
 float bedSupport(vec2 screen_uv) {
     vec2 edge_pixels = min(screen_uv, 1.0 - screen_uv) / pixelSize();
     return smoothstep(0.0, 2.0, min(edge_pixels.x, edge_pixels.y));
@@ -15,11 +30,11 @@ vec4 registeredBed(vec3 hit_position) {
         ivec2 corner_offset = ivec2(corner & 1, corner >> 1);
         ivec2 sample_pixel = base_pixel + corner_offset;
         if (any(greaterThanEqual(uvec2(sample_pixel), uvec2(renderSize())))) continue;
-        vec3 surface;
-        if (!surfaceAt((vec2(sample_pixel) + 0.5) * pixelSize(), false, surface)) continue;
+        SceneHit surface = opaque_hit((vec2(sample_pixel) + 0.5) * pixelSize());
+        if (!surface.found) continue;
         vec2 axis_weight = mix(1.0 - fraction, fraction, vec2(corner_offset));
         float sample_weight = axis_weight.x * axis_weight.y
-                              * (1.0 - smoothstep(1.0, 2.0, length(surface - hit_position) / pixel_span));
+                              * (1.0 - smoothstep(1.0, 2.0, length(surface.position - hit_position) / pixel_span));
         if (sample_weight > 0.0)
             radiance_and_weight += sample_weight * vec4(texelFetch(colortex6, sample_pixel, 0).rgb, 1.0);
     }
@@ -49,10 +64,10 @@ float screenRay(vec3 ray_origin, vec3 ray_direction, float reach, bool through_w
         if (clip.w <= 0.0 || any(greaterThanEqual(abs(projected_point.xy - 0.5), vec2(0.5)))) break;
         if (screenBehind(ray_origin + ray_direction * ray_distance, projected_point,
                          ivec2(projected_point.xy * render_size))) {
-            vec3 surface_position;
-            if (!surfaceAt(projected_point.xy, false, surface_position)) break;
+            SceneHit candidate = opaque_hit(projected_point.xy);
+            if (!candidate.found) break;
             vec3 ray_position = ray_origin + ray_direction * ray_distance;
-            if (length(ray_position) - length(surface_position) >= max(0.18, 0.028 * length(ray_position) + stride))
+            if (length(ray_position) - length(candidate.position) >= max(0.18, 0.028 * length(ray_position) + stride))
                 break;
             for (int refinement = 0; refinement < 5; refinement++) {
                 float mid_distance = (previous_distance + ray_distance) * 0.5;
@@ -67,8 +82,10 @@ float screenRay(vec3 ray_origin, vec3 ray_direction, float reach, bool through_w
             vec4 refined_clip = clip_origin + ray_distance * clip_direction;
             hit_uv =
                 (floor((refined_clip.xy * (0.5 / refined_clip.w) + bias.xy) * render_size) + 0.5) / render_size;
-            if (any(greaterThanEqual(abs(hit_uv - 0.5), vec2(0.5))) || !surfaceAt(hit_uv, false, surface_position))
-                return 0.0;
+            if (any(greaterThanEqual(abs(hit_uv - 0.5), vec2(0.5)))) return 0.0;
+            SceneHit refined = opaque_hit(hit_uv);
+            if (!refined.found) return 0.0;
+            vec3 surface_position = refined.position;
             float travel = dot(surface_position - ray_origin, ray_direction);
             if (travel < 0.03 || travel > reach) return 0.0;
             hit_distance = travel;

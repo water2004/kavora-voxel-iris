@@ -6,7 +6,6 @@
 // Catches fine sub-voxel geometry (grass blades, flowers, fences, modded shapes)
 // uniformly for all local lights without per-block special cases.
 float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 dir_to_light, float max_trace_dist) {
-#ifdef KV_DIMENSIONS
     if (!enable_contact_shadows) return 1.0;
     float dist_to_camera = length(pos_relative_to_camera);
     float range_fade = 1.0 - smoothstep(18.0, 28.0, dist_to_camera);
@@ -20,8 +19,6 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
     const int STEP_COUNT = 10;
     float step_jitter = hash12(gl_FragCoord.xy + float(frameCounter & 63) * vec2(17.13, 31.71));
     vec2 subpixel_jitter = currentJitter();
-    float inv_proj_zz = gbufferProjectionInverse[2].z, inv_proj_wz = gbufferProjectionInverse[3].z;
-    float inv_proj_zw = gbufferProjectionInverse[2].w, inv_proj_ww = gbufferProjectionInverse[3].w;
 
     for (int step_idx = 0; step_idx < STEP_COUNT; step_idx++) {
         float frac = (float(step_idx) + 0.25 + 0.75 * step_jitter) / float(STEP_COUNT);
@@ -33,11 +30,8 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
         vec2 sample_uv = sample_clip.xy / max(sample_clip.w, 1e-5) * 0.5 + 0.5 + subpixel_jitter;
         if (any(lessThan(sample_uv, vec2(0.0))) || any(greaterThan(sample_uv, vec2(1.0)))) break;
 
-        float depth_val = textureLod(depthtex1, sceneUV(sample_uv), 0.0).r;
-        if (depth_val >= 1.0 || depth_val < 0.56) continue;
-
-        float ndc_z = depth_val * 2.0 - 1.0;
-        float surface_z = (inv_proj_zz * ndc_z + inv_proj_wz) / (inv_proj_zw * ndc_z + inv_proj_ww);
+        float surface_z;
+        if (!opaque_trace_depth(sample_uv, surface_z)) continue;
         float depth_diff = surface_z - sample_cam_pos.z;
         float hit_thickness = 0.09 + 0.06 * march_dist + 0.01 * dist_to_camera;
         if (depth_diff > 0.006 && depth_diff < hit_thickness) {
@@ -45,7 +39,6 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
             return 1.0 - range_fade * edge_fade;
         }
     }
-#endif
     return 1.0;
 }
 #endif

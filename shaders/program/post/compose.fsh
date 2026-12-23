@@ -1,5 +1,6 @@
+#include "/lib/core/gbuffer.glsl"
 #include "/lib/temporal/surface_tag.glsl"
-#include "/lib/core/dimensions.glsl"
+#include "/lib/core/scene_depth.glsl"
 #include "/lib/light/lighting.glsl"
 #include "/lib/sky/sky.glsl"
 #include "/lib/sky/weather.glsl"
@@ -69,25 +70,24 @@ void main() {
     vec3 hdr_color = texelFetch(colortex0, pixel_xy, 0).rgb;
 
     vec3 ray_dir = worldRay(uv);
-    vec3 front_pos, back_opaque_pos;
-    bool has_front_surface = surfaceAt(uv, true, front_pos);
-    bool has_back_opaque = surfaceAt(uv, false, back_opaque_pos);
-    InterfaceLayer transparent_layer = interfaceAt(uv);
+    SceneHit front = scene_hit(uv, front_depth(uv), true);
+    InterfaceLayer transparent_layer = visible_interface(pixel_xy, front.near_depth);
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
 
-    float dist_to_front = has_front_surface ? length(front_pos) : 0.0;
-    float motion_tag = has_front_surface ? OPAQUE_TAG : SKY_TAG;
+    float dist_to_front = front.found ? length(front.position) : 0.0;
+    float motion_tag = front.found ? OPAQUE_TAG : SKY_TAG;
 
     if (KV_DEBUG != 0) {
         composed_hdr_out = vec4(clamp(lit_opaque.rgb, vec3(0.0), vec3(4096.0)), motion_tag);
         return;
     }
 
+    SceneHit opaque = opaque_hit(uv);
     int material_id = unpackSurfaceId(face_meta);
     bool is_hand = material_id == MAT_HAND;
-    if (has_front_surface && (is_hand || material_id == MAT_ENTITY)) motion_tag = ACTOR_TAG;
+    if (front.found && (is_hand || material_id == MAT_ENTITY)) motion_tag = ACTOR_TAG;
 
-    bool has_transparent = has_front_surface && transparent_layer.material != MAT_NONE && !is_hand;
+    bool has_transparent = front.found && transparent_layer.material != MAT_NONE && !is_hand;
     bool is_water = has_transparent && transparent_layer.material == MAT_WATER;
     bool is_glass_pane = has_transparent && !is_water;
 
@@ -99,28 +99,28 @@ void main() {
         if (is_water) hdr_color = lit_opaque.rgb;
         vec3 transparent_normal = octDecode(transparent_layer.normal);
         float medium_thickness =
-            has_back_opaque && dot(back_opaque_pos - front_pos, ray_dir) > 0.0
-                    && (!is_water || dot(back_opaque_pos - front_pos, transparent_normal) < 0.0)
-                ? length(back_opaque_pos - front_pos)
+            opaque.found && dot(opaque.position - front.position, ray_dir) > 0.0
+                    && (!is_water || dot(opaque.position - front.position, transparent_normal) < 0.0)
+                ? length(opaque.position - front.position)
                 : 0.0;
         float optical_parallax;
-        hdr_color = interfaceRadiance(hdr_color, front_pos, ray_dir, transparent_normal, transparent_layer.material,
+        hdr_color = interfaceRadiance(hdr_color, front.position, ray_dir, transparent_normal, transparent_layer.material,
                                       transparent_layer.sky, transparent_color, medium_thickness, optical_parallax);
         motion_tag = is_water ? WATER_TAG + optical_parallax : GLASS_TAG;
-    } else if (has_front_surface && has_back_opaque && lit_opaque.a < 0.56 && !is_hand) {
-        hdr_color = gloss(hdr_color, front_pos, ray_dir, face_meta);
+    } else if (front.found && opaque.found && lit_opaque.a < 0.56 && !is_hand) {
+        hdr_color = gloss(hdr_color, front.position, ray_dir, face_meta);
     }
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
     if (!is_hand) {
-        float surface_sky_light = has_front_surface ? (has_transparent ? transparent_layer.sky
+        float surface_sky_light = front.found ? (has_transparent ? transparent_layer.sky
                                                                        : textureLod(colortex1, sceneUV(uv), 0.0).w)
                                                     : 1.0;
-        float fog_reach = has_front_surface ? dist_to_front : fogRange(float(fogSteps));
-        hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, has_front_surface, surface_sky_light);
+        float fog_reach = front.found ? dist_to_front : fogRange(float(fogSteps));
+        hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, front.found, surface_sky_light);
     }
 
-    if (!is_hand && !is_glass_pane) composite_clouds(hdr_color, motion_tag, has_front_surface, dist_to_front);
+    if (!is_hand && !is_glass_pane) composite_clouds(hdr_color, motion_tag, front.found, dist_to_front);
 
     // Blend forward-rendered particles, enchantment glint, beacon beams, and selection lines on top.
     vec4 forward_overlay = textureLod(colortex8, sceneUV(uv), 0.0);

@@ -1,4 +1,5 @@
-#include "/lib/core/dimensions.glsl"
+#include "/lib/core/gbuffer.glsl"
+#include "/lib/core/scene_depth.glsl"
 
 in vec2 uv;
 // Inputs:
@@ -28,14 +29,6 @@ float previous_surface_range(vec2 screen_uv) {
 layout(location = 0) out vec4 ssgi_out;
 layout(location = 1) out vec4 ssgi_meta_out;
 
-// Returns camera-space Z (negative in front of camera) from depthtex1, or -1e5 for sky/hand.
-float camera_z_at(vec2 screen_uv) {
-    float depth_val = textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
-    if (depth_val >= 1.0 || depth_val < 0.56) return -1e5;
-    float ndc_z = depth_val * 2.0 - 1.0;
-    return (gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
-           / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
-}
 
 // Reject a ray hit when its old pixel belonged to a different surface.
 // Limit very bright hits before they feed back into the next frame.
@@ -116,8 +109,9 @@ void main() {
     ssgi_out = vec4(0.0);
     ssgi_meta_out = vec4(0.0);
     if (!enable_screen_gi) return;
-    vec3 pos_relative_to_camera;
-    if (!surfaceAt(uv, false, pos_relative_to_camera)) return;
+    SceneHit opaque = opaque_hit(uv);
+    if (!opaque.found) return;
+    vec3 pos_relative_to_camera = opaque.position;
 
     ivec2 full_res_size = ivec2(renderSize());
     ivec2 full_px = clamp(ivec2(uv * vec2(full_res_size)), ivec2(0), full_res_size - 1);
@@ -180,8 +174,8 @@ void main() {
             vec2 sample_uv = sample_clip.xy / max(sample_clip.w, 1e-5) * 0.5 + 0.5 + subpixel_jitter;
             if (any(lessThan(sample_uv, vec2(0.0))) || any(greaterThan(sample_uv, vec2(1.0)))) break;
 
-            float surface_z = camera_z_at(sample_uv);
-            if (surface_z < -1e4) continue;
+            float surface_z;
+            if (!opaque_trace_depth(sample_uv, surface_z) || surface_z < -1e4) continue;
 
             float depth_diff = surface_z - sample_cam_pos.z;
             float hit_thickness = 0.12 + 0.14 * march_dist + 0.015 * dist_to_camera;

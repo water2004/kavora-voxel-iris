@@ -2,7 +2,6 @@
 #define KV_MATH
 #include "/lib/core/settings.glsl"
 #include "/lib/core/materials.glsl"
-#include "/lib/core/gbuffer.glsl"
 #include "/lib/core/bindings.glsl"
 
 // Clamps a float into [0.0, 1.0].

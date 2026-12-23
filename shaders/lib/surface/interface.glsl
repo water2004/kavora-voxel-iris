@@ -7,4 +7,11 @@ vec4 packInterface(vec2 normal, uint material, float sky, bool distant) {
     uint code = material | (distant ? DISTANT_INTERFACE : 0u);
     return vec4(normal, float(code) / 65535.0, sky);
 }
+
+struct InterfaceLayer {
+    vec2 normal;
+    int material;
+    float sky;
+};
+
 #endif

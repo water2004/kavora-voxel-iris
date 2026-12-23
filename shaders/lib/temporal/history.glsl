@@ -17,3 +17,24 @@ vec4 nearest_history(sampler2D history, vec2 screen_uv) {
     ivec2 pixel = clamp(ivec2(screen_uv * size), ivec2(0), size - 1);
     return texelFetch(history, pixel, 0);
 }
+
+// Signed history tags distinguish sky, actors and opaque surfaces. Take the
+// nearest tag even when the colour itself has been filtered across pixels.
+struct HistorySurface {
+    float tag;
+    bool actor;
+    bool sky;
+    float distance_to_eye;
+};
+
+HistorySurface previous_surface(sampler2D history_color, vec2 previous_uv) {
+    float tag = nearest_history(history_color, previous_uv).a;
+    bool actor = tag < FORWARD_HISTORY;
+    bool sky = tag < 0.0 && !actor;
+    float distance_to_eye = max(tag, 0.1);
+    if (actor)
+        distance_to_eye = max(0.1, ACTOR_HISTORY - tag);
+    else if (sky)
+        distance_to_eye = 1e4;
+    return HistorySurface(tag, actor, sky, distance_to_eye);
+}

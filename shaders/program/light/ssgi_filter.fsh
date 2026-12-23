@@ -1,4 +1,5 @@
-#include "/lib/core/dimensions.glsl"
+#include "/lib/core/gbuffer.glsl"
+#include "/lib/core/scene_depth.glsl"
 
 in vec2 uv;
 uniform sampler2D colortex3, colortex20;
@@ -23,9 +24,7 @@ layout(location = 0) out vec4 filtered_ssgi_out;
 float linear_depth_at(vec2 screen_uv) {
     float depth_val = textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
     if (depth_val >= 1.0) return 1e5;
-    float ndc_z = depth_val * 2.0 - 1.0;
-    return -(gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
-           / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
+    return -camera_z(depth_val);
 }
 
 void main() {

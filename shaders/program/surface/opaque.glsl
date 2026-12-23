@@ -1,3 +1,4 @@
+#include "/lib/core/gbuffer.glsl"
 #include "/program/surface/common_fragment.glsl"
 #include "/lib/surface/lab_pbr.glsl"
 uniform sampler2D normals, specular;
