@@ -1,3 +1,4 @@
+#include "/lib/temporal/surface_tag.glsl"
 #include "/lib/water/water_motion.glsl"
 
 // Temporal reprojection result mapping a current screen pixel back to where the same
@@ -18,13 +19,13 @@ struct Reprojection {
 
 Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
     vec3 current_pos;
-    bool is_sky = !surfaceAt(screen_uv, true, current_pos) || surface_tag < 0.0;
-    bool is_actor = surface_tag == 0.5;
-    bool is_liquid = surface_tag > 1.5 && surface_tag < 4.0;
+    bool is_sky = !surfaceAt(screen_uv, true, current_pos) || is_sky_tag(surface_tag);
+    bool is_actor = surface_tag == ACTOR_TAG;
+    bool is_liquid = is_water_tag(surface_tag);
 
     vec3 ray_dir = worldRay(screen_uv);
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
-    float parallax_depth = !is_sky && !is_actor && !is_liquid && surface_tag != 4.0
+    float parallax_depth = !is_sky && !is_actor && !is_liquid && surface_tag != GLASS_TAG
         ? unpackPomDist(face_meta)
         : 0.0;
     if (parallax_depth > 0.0) current_pos += ray_dir * parallax_depth;
@@ -35,8 +36,8 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
 #ifdef KV_OVERWORLD
     // Cloud pixels encode inverse distance in negative surface_tag (< -1.0);
     // unwind cloud wind drift so clouds reproject cleanly without smearing.
-    if (is_sky && surface_tag < -1.0) {
-        vec3 cloud_relative = ray_dir * (4096.0 / (-1.0 - surface_tag));
+    if (is_sky && surface_tag < SKY_TAG) {
+        vec3 cloud_relative = ray_dir * cloud_distance(surface_tag);
         prev_pos = cloud_relative + cameraPosition - previousCameraPosition;
         prev_pos.xz -= cloudAdvection(cameraPosition.y + cloud_relative.y) * simulationDelta;
         is_directional = false;
@@ -46,7 +47,7 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag) {
     // Account for refracted/reflected optical motion on flat water surfaces.
     float optical_trust = 1.0;
     if (is_liquid && abs(octDecode(interfaceAt(screen_uv).normal).y) > 0.9) {
-        prev_pos.xz += opticalOffset(current_pos, surface_tag - 2.0, optical_trust);
+        prev_pos.xz += opticalOffset(current_pos, surface_tag - WATER_TAG, optical_trust);
     }
 
     vec4 prev_clip = gbufferPreviousProjection * gbufferPreviousModelView * vec4(prev_pos, is_directional ? 0.0 : 1.0);

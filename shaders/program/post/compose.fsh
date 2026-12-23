@@ -1,3 +1,4 @@
+#include "/lib/temporal/surface_tag.glsl"
 #include "/lib/core/dimensions.glsl"
 #include "/lib/light/lighting.glsl"
 #include "/lib/sky/sky.glsl"
@@ -42,12 +43,12 @@ void main() {
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
 
     float dist_to_front = has_front_surface ? length(front_pos) : 0.0;
-    float motion_tag = has_front_surface ? 1.0 : -1.0;
+    float motion_tag = has_front_surface ? OPAQUE_TAG : SKY_TAG;
 
 #if KV_DEBUG == 0
     int material_id = unpackSurfaceId(face_meta);
     bool is_hand = material_id == MAT_HAND;
-    if (has_front_surface && (is_hand || material_id == MAT_ENTITY)) motion_tag = 0.5;
+    if (has_front_surface && (is_hand || material_id == MAT_ENTITY)) motion_tag = ACTOR_TAG;
 
     bool has_transparent = has_front_surface && transparent_layer.material != MAT_NONE && !is_hand;
     bool is_water = has_transparent && transparent_layer.material == MAT_WATER;
@@ -78,7 +79,7 @@ void main() {
             hdr_color, front_pos, ray_dir, transparent_normal,
             transparent_layer.material, transparent_layer.sky, transparent_color, medium_thickness, optical_parallax
         );
-        motion_tag = is_water ? 2.0 + optical_parallax : 4.0;
+        motion_tag = is_water ? WATER_TAG + optical_parallax : GLASS_TAG;
     } else if (has_front_surface && has_back_opaque && lit_opaque.a < 0.56 && !is_hand) {
         hdr_color = gloss(hdr_color, front_pos, ray_dir, face_meta);
     }
@@ -97,12 +98,12 @@ void main() {
     if (!is_hand && !is_glass_pane && isEyeInWater == 0) {
         float cloud_dist;
         vec4 cloud_layer = resolveCloud(uv, cloud_dist);
-        bool cloud_hides_terrain = motion_tag == 1.0 && cloud_layer.a > 0.85 && cloud_dist * 1.3 < dist_to_front;
+        bool cloud_hides_terrain = motion_tag == OPAQUE_TAG && cloud_layer.a > 0.85 && cloud_dist * 1.3 < dist_to_front;
         if (cloud_dist > 0.0 && ((!has_front_surface && cloud_layer.a > 0.01) || cloud_hides_terrain)) {
             float cloud_luma = luminance(cloud_layer.rgb);
             float cloud_share = cloud_luma / max(0.00001, cloud_luma + luminance(hdr_color) * (1.0 - cloud_layer.a));
-            float encoded_inv_dist = 4096.0 * cloud_share * cloud_layer.a / max(cloud_dist, 1.0);
-            if (encoded_inv_dist > 0.0005) motion_tag = -1.0 - encoded_inv_dist;
+            float tag = cloud_tag(cloud_dist, cloud_share * cloud_layer.a);
+            if (SKY_TAG - tag > 0.0005) motion_tag = tag;
         }
         hdr_color = cloud_layer.rgb + (1.0 - cloud_layer.a) * hdr_color;
     }

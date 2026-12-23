@@ -8,8 +8,13 @@ in vec2 uv;
 //   colortex20:  previous frame's half-res SSGI metadata (x = distance, yz = oct normal, w = sample count)
 //   shadowRanks: blue-noise rank texture for low-discrepancy ray jitter
 uniform sampler2D colortex3, colortex10, colortex19, colortex20, shadowRanks;
+#include "/lib/temporal/history.glsl"
+// External upscalers own all four channels of colortex10.
 #ifdef KV_UPSCALE
 uniform sampler2D colortex18;
+float previous_surface_range(vec2 screen_uv) { return nearest_history(colortex18, screen_uv).r; }
+#else
+float previous_surface_range(vec2 screen_uv) { return nearest_history(colortex10, screen_uv).a; }
 #endif
 
 // Half-resolution SSGI outputs:
@@ -109,11 +114,7 @@ void main() {
                     vec2 prev_uv = prev_clip.xy / max(prev_clip.w, 1e-4) * 0.5 + 0.5;
                     if (prev_clip.w > 0.0 && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)))) {
                         vec4 prev_color = textureLod(colortex10, prev_uv, 0.0);
-#ifdef KV_UPSCALE
-                        float prev_range = textureLod(colortex18, prev_uv, 0.0).r;
-#else
-                        float prev_range = prev_color.w;
-#endif
+                        float prev_range = previous_surface_range(prev_uv);
                         float expected_range = length(hit_prev_pos);
                         if (prev_range > 0.0 && abs(prev_range - expected_range) < max(0.25, 0.18 * expected_range)) {
                             vec3 hit_radiance = max(prev_color.rgb, vec3(0.0));
