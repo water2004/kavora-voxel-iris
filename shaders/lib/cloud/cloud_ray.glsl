@@ -98,7 +98,7 @@ vec3 sourceFunction(Incident light, vec3 p, int level, float radius, float k, fl
     vec2 column = columnAt(p, level, radius, k);
     float tau = column.x;
     if (reflection) {
-        tau += CLOUD_EXTINCTION*CLOUD_NEAR_SUN*profile;
+        tau += cloud_extinction()*CLOUD_NEAR_SUN*profile;
     } else {
         // Nubis Cubed notes p. 129. The exact short-path quadrature is
         // our fit to high resolution paths through independent plumes.
@@ -114,12 +114,12 @@ vec3 sourceFunction(Incident light, vec3 p, int level, float radius, float k, fl
             vec2 second = sunDensity(p+37.0*sun, t);
             segment = 6.0*local+19.0*first+23.0*second;
         }
-        tau += CLOUD_EXTINCTION*segment.x;
+        tau += cloud_extinction()*segment.x;
 
         // When the sun is high, the sky and sun paths nearly coincide.
         // Correct the overhead integral by the local high-frequency residual.
         float delta = mix(14.0*(rho-profile), segment.x-segment.y, saturate(sun.y));
-        column.y = max(0.0, column.y+CLOUD_EXTINCTION*delta);
+        column.y = max(0.0, column.y+cloud_extinction()*delta);
     }
     float height = saturate((p.y-CLOUD_BASE)/CLOUD_EXTENT);
     vec3 beam = mix(light.beamLow, light.beamHigh, height);
@@ -241,7 +241,7 @@ vec4 traceInterior(vec3 d, float reach, vec2 jitter, bool reflection, out float 
         vec2 density = reflection ? vec2(mass.g) : detailDensity(mass, p, at);
         float rho = density.x;
         if (rho<0.0005) continue;
-        float absorbed = tr*(1.0-exp(-CLOUD_EXTINCTION*ds*rho));
+        float absorbed = tr*(1.0-exp(-cloud_extinction()*ds*rho));
         vec3 source = sourceFunction(light, p, cascade, radius, k, density.y, mass.g, mass.a, at, reflection);
         energy += absorbed*source;
         moment += absorbed*at;

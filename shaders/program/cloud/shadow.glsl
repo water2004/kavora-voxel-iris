@@ -25,5 +25,5 @@ void main() {
         tau += rho*width;
         start = end;
     }
-    imageStore(cloudShadowOut, p, exp((-CLOUD_EXTINCTION/light.y)*tau));
+    imageStore(cloudShadowOut, p, exp((-cloud_extinction()/light.y)*tau));
 }

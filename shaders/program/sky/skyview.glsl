@@ -6,7 +6,7 @@ layout(rgba16f) uniform writeonly image2D skyViewOut;
 // The flux scale is shared with Lambertian scene lighting. Moonlight and
 // airglow are exposed for playability under the game's bounded night exposure.
 #define FLUX_S vec3(4.74,4.91,5.12)
-#define FLUX_M (vec3(0.17,0.285,0.43)*KV_MOON)
+const vec3 FLUX_M = (vec3(0.17,0.285,0.43)*KV_MOON);
 const vec3 AIRGLOW = vec3(0.0035, 0.007, 0.014);
 
 vec3 skyIntegral(float h, float mu, float azimuth, float sy, float rain) {

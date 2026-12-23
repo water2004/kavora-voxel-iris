@@ -4,46 +4,6 @@
 #include "/lib/surface/emission.glsl"
 #include "/lib/surface/emitter_material.glsl"
 
-// Returns the emitted RGB light color for each mapped glowing block ID (see block.properties).
-vec3 lampTint(int material_id) {
-    if (material_id == 40) return vec3(1.0, 0.463, 0.157);        // Torch, lantern, campfire
-    if (material_id == 41) return vec3(0.196, 0.871, 1.0);        // Soul torch, soul lantern
-    if (material_id == 42 || material_id == 48) return vec3(0.725, 0.918, 1.0); // Sea lantern, end rod
-    if (material_id == 43) return vec3(1.0, 0.086, 0.031);        // Redstone torch / lamp accent
-    if (material_id == 44) return vec3(1.0, 0.678, 0.341);        // Glowstone, shroomlight, ochre froglight
-    if (material_id == 45) return vec3(0.588, 0.329, 1.0);        // Crying obsidian, respawn anchor
-    if (material_id == 46 || material_id == 63) return vec3(0.384, 0.961, 0.784); // Copper torch, verdant froglight
-    if (material_id == 47) return vec3(0.97, 0.72, 1.0);          // Pearlescent froglight
-    if (crystal(material_id)) return vec3(0.65, 0.35, 1.0);       // Amethyst buds & clusters
-    if (material_id >= 58 && material_id <= 62) material_id -= 5; // Coral fans share coral colors
-    if (material_id == 53) return vec3(1.0, 0.318, 0.518);
-    if (material_id == 54) return vec3(0.737, 0.349, 1.0);
-    if (material_id == 55) return vec3(1.0, 0.192, 0.141);
-    if (material_id == 56) return vec3(1.0, 0.718, 0.149);
-    if (material_id == 57) return vec3(0.247, 0.420, 1.0);
-    if (material_id == MAT_LAVA) return vec3(1.0, 0.259, 0.031);
-    return vec3(1.0);
-}
-
-// Modded or unmapped glowing blocks (ID < 40, excluding lava) derive their light color from their texture.
-bool useSpriteColour(int material_id) { return material_id != MAT_LAVA && material_id < 40; }
-
-// Converts an sRGB texture sample to normalized linear chromaticity (brightest channel = 1.0).
-vec3 spriteTint(vec3 srgb_color) {
-    vec3 linear_rgb = srgb_color * srgb_color;
-    float max_channel = max(linear_rgb.r, max(linear_rgb.g, linear_rgb.b));
-    return max_channel > 0.0 ? linear_rgb / max_channel : vec3(1.0);
-}
-
-// Returns the transported light power * tint for a glowing block (dimmer for small crystals/corals/end rods).
-vec3 lampFlux(int material_id) {
-    float power = 1.0;
-    if (material_id == 48) power = 0.20;
-    if (crystal(material_id) && defaultMask(material_id) > 0.0) power = vec4(0.32, 0.34, 0.36, 0.38)[material_id - 49];
-    if (coral(material_id)) power = 0.40;
-    return lampTint(material_id) * power;
-}
-
 // 3D voxel grid dimensions (128 x 64 x 128 blocks) centered around the camera,
 // snapped to 8-block boundaries so voxel addresses stay stable as the player moves.
 const ivec3 extent = ivec3(128, 64, 128);

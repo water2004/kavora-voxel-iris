@@ -60,7 +60,7 @@ vec3 regionalLighting(vec3 p, ivec3 owner, vec3 n, float blockLight) {
                 int id = int((code>>12u)&255u);
                 vec3 paint = vec3((uvec3(code)>>uvec3(8, 4, 0))&15u)/15.0;
                 vec3 color = useSpriteColour(id) ? spriteTint(paint) : lampFlux(id);
-                if (coral(id) || id == 40 || id == 41 || id == 48) delta.y += emitterRise(KV_THIN);
+                if (coral(id) || id == MAT_WARM_LIGHT || id == MAT_SOUL_LIGHT || id == MAT_END_ROD) delta.y += emitterRise(KV_THIN);
                 r2 = dot(delta, delta);
                 float detour = nativeLevel(id, power)-15.0*blockLight-dot(abs(delta), vec3(1.0));
                 float vis = 1.0-smoothstep(1.0, 3.0, detour);

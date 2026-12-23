@@ -28,7 +28,7 @@ bool opticalDue(ivec2 local, int level, int batch) {
 float opticalOpacity(int level, vec2 p, int j) {
     float dk = cloudHeight(float(2*j+2))-cloudHeight(float(2*j));
     float mass = bulkWater(fetchMaterial(level, p, float(2*j+1)));
-    return mass*CLOUD_EXTINCTION*dk;
+    return mass*cloud_extinction()*dk;
 }
 
 // Optical centres are at odd material coordinates. Both members of
@@ -64,7 +64,7 @@ vec2 opticalSun(int level, vec2 p, int j, vec3 light) {
         float r = length(q);
         if (r <= CLOUD_RANGE) {
             int l = cloudLevel(r);
-            float weight = stepLength*CLOUD_EXTINCTION;
+            float weight = stepLength*cloud_extinction();
             if (high) tau.x += bulkWater(materialAt(l, q, heightCell(y.x), r))*weight;
             if (low) tau.y += bulkWater(materialAt(l, q, heightCell(y.y), r))*weight;
         }

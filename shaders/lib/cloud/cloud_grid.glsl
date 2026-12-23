@@ -4,7 +4,7 @@
 // and a clamped, quadratically stretched stack in altitude. The two spare
 // half cells keep trilinear filtering away from the other cascades.
 const float CLOUD_RANGE = 24000.0;
-#define CLOUD_EXTINCTION (0.178*cloudDensity())
+float cloud_extinction() { return 0.178 * cloudDensity(); }
 // Reserve the first 48 m for high frequency self-shadowing. The
 // optical grid stores the remaining sun integral at the shading point.
 const float CLOUD_NEAR_SUN = 48.0;
