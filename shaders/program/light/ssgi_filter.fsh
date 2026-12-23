@@ -29,10 +29,10 @@ float linear_depth_at(vec2 screen_uv) {
 }
 
 void main() {
-#ifndef KV_SSGI
-    filtered_ssgi_out = vec4(0.0);
-    return;
-#else
+    if (!enable_screen_gi) {
+        filtered_ssgi_out = vec4(0.0);
+        return;
+    }
     vec4 center_ssgi = textureLod(SSGI_IN, uv, 0.0);
     float center_depth = linear_depth_at(uv);
     if (center_depth > 48.0) {
@@ -83,5 +83,4 @@ void main() {
         }
     }
     filtered_ssgi_out = weighted_sum / total_weight;
-#endif
 }
