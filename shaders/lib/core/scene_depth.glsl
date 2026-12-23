@@ -46,12 +46,19 @@ float front_depth(vec2 screen_uv) {
     return textureLod(depthtex0, sceneUV(screen_uv), 0.0).r;
 }
 
+SceneHit front_hit(vec2 screen_uv, float sampled_depth) {
+    return scene_hit(screen_uv, sampled_depth, true);
+}
+
+SceneHit front_hit(vec2 screen_uv) {
+    return front_hit(screen_uv, front_depth(screen_uv));
+}
+
 InterfaceLayer visible_interface(ivec2 pixel, float near_depth) {
     vec4 layer = texelFetch(colortex5, pixel, 0);
     uint code = uint(round(layer.z * 65535.0));
     // A nearer vanilla solid can hide Voxy water without overwriting its metadata.
-    if ((code & DISTANT_INTERFACE) != 0u && near_depth < 1.0)
-        return InterfaceLayer(vec2(0.0), MAT_NONE, 0.0);
+    if ((code & DISTANT_INTERFACE) != 0u && near_depth < 1.0) return InterfaceLayer(vec2(0.0), MAT_NONE, 0.0);
     return InterfaceLayer(layer.xy, int(code & 255u), layer.w);
 }
 
@@ -59,7 +66,7 @@ InterfaceLayer visible_interface(ivec2 pixel, float near_depth) {
 float camera_z(float depth) {
     float ndc_z = depth * 2.0 - 1.0;
     return (gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
-         / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
+           / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
 }
 
 // Both contact shadows and SSGI exclude the sky and the near hand depth range.

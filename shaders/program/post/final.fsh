@@ -18,9 +18,7 @@ layout(std430, binding = KV_BIND_METER) readonly buffer Meter {
 // Final display-referred sRGB output written to the screen framebuffer.
 layout(location = 0) out vec4 final_display_out;
 
-// Applies exposure, local exposure compression, twilight/weather/biome color grading,
-// filmic tone mapping (AgX or soft-shoulder), contrast, saturation, and night vision.
-vec3 grade_and_tonemap(vec3 linear_hdr) {
+vec3 expose_scene(vec3 linear_hdr) {
     float ev_stops = KV_EV;
     if (enable_auto_exposure) ev_stops += exposure.x;
     float exposure_gain = exp2(ev_stops);
@@ -30,14 +28,17 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
         exposure_gain *= localExposure(vec4(logLight(linear_hdr), log_luma_mips), ev_stops, KV_LOCAL_EXPOSURE);
     }
 
-    bool is_underwater = isEyeInWater != 0;
+    return linear_hdr * exposure_gain * exp2(vec3(0.4, 0.0, -0.4) * KV_WARMTH);
+}
+
+vec3 environmental_grade(vec3 exposed_rgb) {
+    bool eye_in_medium = isEyeInWater != 0;
 
     // Golden-hour / twilight warmth window around sunrise and sunset in clear Overworld weather.
     float sun_height = sunDir().y;
     float twilight_weight = KV_TWILIGHT * float(is_overworld) * smoothstep(-0.086, 0.016, sun_height)
                             * (1.0 - smoothstep(0.080, 0.30, sun_height)) * (1.0 - rainStrength);
 
-    vec3 exposed_rgb = linear_hdr * exposure_gain * exp2(vec3(0.4, 0.0, -0.4) * KV_WARMTH);
     float exposed_luma = luminance(exposed_rgb);
     float warmth_mask =
         smoothstep(-0.14, 0.25, (exposed_rgb.r - exposed_rgb.b) / max(0.01, exposed_rgb.r + exposed_rgb.b));
@@ -53,7 +54,7 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
 
     // Cool overcast grade during rain (fades out at high altitude above storms, preserves warm fire/lantern hues).
     float overcast_weight =
-        is_overworld && !is_underwater ? rainStrength * (1.0 - smoothstep(720.0, 1580.0, cameraPosition.y)) : 0.0;
+        is_overworld && !eye_in_medium ? rainStrength * (1.0 - smoothstep(720.0, 1580.0, cameraPosition.y)) : 0.0;
     float amber_mask =
         smoothstep(0.18, 0.77, (exposed_rgb.r - exposed_rgb.b) / max(0.008, exposed_rgb.r + exposed_rgb.b));
     vec3 rain_tint = mix(vec3(0.744, 1.048, 1.31), vec3(1.04, 0.981, 0.914), amber_mask);
@@ -62,7 +63,7 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
     vec3 graded_rgb = exposed_rgb * white_balance * mix(vec3(1.0), rain_tint, overcast_weight);
 
     // Subtle biome shadow tint while keeping overall luminance and warm torch highlights unchanged.
-    if (!is_underwater && !is_end) {
+    if (!eye_in_medium && !is_end) {
         vec3 shadow_lift = climate.x * vec3(-0.03, 0.018, 0.006) + climate.y * vec3(0.17, -0.012, -0.16)
                            + climate.z * vec3(-0.11, 0.015, 0.19) + climate.w * vec3(-0.09, 0.02, 0.09);
         if (is_nether) {
@@ -76,14 +77,18 @@ vec3 grade_and_tonemap(vec3 linear_hdr) {
 
     // Split-tone cool shadow fill vs warm highlights near sunrise/sunset.
     float sunset_weight =
-        is_overworld && !is_underwater ? KV_TWILIGHT * (1.0 - smoothstep(0.018, 0.31, abs(sun_height))) : 0.0;
+        is_overworld && !eye_in_medium ? KV_TWILIGHT * (1.0 - smoothstep(0.018, 0.31, abs(sun_height))) : 0.0;
     vec3 cool_shadow_tone = mix(vec3(0.992, 1.004, 1.012), vec3(0.974, 1.003, 1.242), sunset_weight);
     vec3 warm_high_tone = mix(vec3(1.022, 1.002, 0.976), vec3(1.04, 0.956, 1.03), sunset_weight);
     float split_balance = smoothstep(0.012, 0.225, luminance(graded_rgb));
     vec3 split_tone = mix(cool_shadow_tone, warm_high_tone, split_balance);
     float split_strength = 1.0 - smoothstep(0.9, 2.8, luminance(graded_rgb));
 
-    vec3 display_rgb = film(graded_rgb * mix(vec3(1.0), split_tone, split_strength));
+    return graded_rgb * mix(vec3(1.0), split_tone, split_strength);
+}
+
+vec3 display_transform(vec3 graded_rgb) {
+    vec3 display_rgb = film(graded_rgb);
     display_rgb = (display_rgb - 0.5) * KV_CONTRAST + 0.5;
     display_rgb = mix(vec3(luminance(display_rgb)), display_rgb, 1.04 * KV_SATURATION);
     return mix(display_rgb, sqrt(max(display_rgb, vec3(0.0))), nightVision);
@@ -96,13 +101,14 @@ void main() {
 #ifdef KV_OVERWORLD
     // Composite procedural raindrops/snowflakes recorded in weatherPixels SSBO.
     if (rainStrength > 0.0) {
-        ivec2 pixel_xy = ivec2(gl_FragCoord.xy);
-        vec4 rain_drop = unpackUnorm4x8(weatherPixels[pixel_xy.y * int(viewWidth) + pixel_xy.x]);
-        hdr_color = mix(hdr_color, 4.0 * rain_drop.rgb * rain_drop.rgb, rain_drop.a);
+        vec4 precipitation = read_precipitation(ivec2(gl_FragCoord.xy));
+        hdr_color = mix(hdr_color, precipitation.rgb, precipitation.a);
     }
 #endif
-    hdr_color = grade_and_tonemap(hdr_color);
-    // 8-bit triangular-like dither to prevent sky banding.
+    vec3 exposed = expose_scene(hdr_color);
+    vec3 graded = environmental_grade(exposed);
+    hdr_color = display_transform(graded);
+    // 8-bit dither to prevent sky banding.
     hdr_color += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
 #else
     hdr_color = pow(max(hdr_color, vec3(0.0)), vec3(1.0 / 2.2));

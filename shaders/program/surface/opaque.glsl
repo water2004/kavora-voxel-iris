@@ -26,30 +26,22 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     vec2 uv_step_x, uv_step_y;
     compute_uv_steps(uv_step_x, uv_step_y);
 
-    vec3 parallax_wall_normal = vec3(0.0);
-    float parallax_self_shadow = 1.0;
-    float parallax_depth_distance = 0.0;
-    vec2 parallax_shifted_uv = texture_uv;
-    if (trace_height) {
-        parallax_shifted_uv = relief(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, parallax_wall_normal,
-                                     parallax_self_shadow, parallax_depth_distance);
-    }
+    ReliefSurface relief = relief_surface(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, trace_height);
 
-    vec4 base_color =
-        apply_surface_tint(textureGrad(gtexture, parallax_shifted_uv, uv_step_x, uv_step_y), tint, overlay);
+    vec4 base_color = apply_surface_tint(textureGrad(gtexture, relief.uv, uv_step_x, uv_step_y), tint, overlay);
     if (base_color.a < max(0.01, alphaTestRef)) discard;
 
-    vec4 normal_map_sample = textureGrad(normals, parallax_shifted_uv, uv_step_x, uv_step_y);
+    vec4 normal_map_sample = textureGrad(normals, relief.uv, uv_step_x, uv_step_y);
     // Metal IDs and emission sentinels must survive sampler filtering.
     vec2 pbr_texture_size = vec2(textureSize(specular, 0));
     float screen_pixel_size_in_texture =
         max(length(uv_step_x * pbr_texture_size), length(uv_step_y * pbr_texture_size));
     float mip_level = log2(max(screen_pixel_size_in_texture, 1.0));
-    vec4 pbr_texture_sample = sample_specular_map(specular, parallax_shifted_uv, mip_level);
+    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, mip_level);
     float corner_shadow;
     vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, corner_shadow);
-    if (dot(parallax_wall_normal, parallax_wall_normal) > 0.0) {
-        detailed_normal = safeUnit(mix(detailed_normal, parallax_wall_normal, KV_PARALLAX_SIDE));
+    if (dot(relief.wall_normal, relief.wall_normal) > 0.0) {
+        detailed_normal = safeUnit(mix(detailed_normal, relief.wall_normal, KV_PARALLAX_SIDE));
     }
     corner_shadow *= vertex_occlusion;
 
@@ -57,6 +49,6 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     normal_and_light_out = vec4(octEncode(detailed_normal), block_and_sky_light);
     material_pbr_out = pbr_texture_sample;
     extra_surface_data_out =
-        vec4(octEncode(flat_face_normal), packFaceMeta(material_id, parallax_depth_distance),
-             packSourceMeta(glow_strength, parallax_self_shadow, glowing_area_ratio_of_texture));
+        vec4(octEncode(flat_face_normal), packFaceMeta(material_id, relief.displacement),
+             packSourceMeta(glow_strength, relief.sun_visibility, glowing_area_ratio_of_texture));
 }

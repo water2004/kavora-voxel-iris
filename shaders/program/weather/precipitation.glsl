@@ -14,15 +14,14 @@ vec4 weatherNoise(ivec2 column_position, uint drop_index) {
     return vec4(random_bits ^ (random_bits >> 16u)) * exp2(-32.0);
 }
 
-void cover(ivec2 pixel, float projected_depth, uint rgb, float alpha) {
+void cover(ivec2 pixel, float projected_depth, uint encoded_color, float alpha) {
     if (alpha < 0.002 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
     ivec2 scene_pixel = ivec2((vec2(pixel) + 0.5) * sceneScale());
     if (texelFetch(depthtex0, scene_pixel, 0).r <= projected_depth * 0.5 + 0.5) return;
-    atomicMax(weatherPixels[pixel.y * int(viewWidth) + pixel.x],
-              rgb | (uint(round(saturate(alpha) * 255.0)) << 24u));
+    atomicMax(weatherPixels[weather_index(pixel)], precipitation_sample(encoded_color, alpha));
 }
 
-void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint rgb, float opacity) {
+void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint encoded_color, float opacity) {
     vec2 direction = end_pixel - start_pixel;
     bool swap_axes = abs(direction.x) > abs(direction.y);
     vec2 line_start = swap_axes ? start_pixel.yx : start_pixel;
@@ -38,19 +37,20 @@ void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint rgb, f
         float column = line_start.x + slope * (float(row) + 0.5 - line_start.y) - 0.5;
         float edge_weight = saturate(min(line_end.y - float(row), float(row + 1) - line_start.y));
         ivec2 pixel = ivec2(floor(column), row);
-        cover(swap_axes ? pixel.yx : pixel, projected_depth, rgb, opacity * edge_weight * (1.0 - fract(column)));
+        cover(swap_axes ? pixel.yx : pixel, projected_depth, encoded_color,
+              opacity * edge_weight * (1.0 - fract(column)));
         pixel.x++;
-        cover(swap_axes ? pixel.yx : pixel, projected_depth, rgb, opacity * edge_weight * fract(column));
+        cover(swap_axes ? pixel.yx : pixel, projected_depth, encoded_color, opacity * edge_weight * fract(column));
     }
 }
 
-void flake(vec2 center, float radius_pixels, float projected_depth, uint rgb, float opacity) {
+void flake(vec2 center, float radius_pixels, float projected_depth, uint encoded_color, float opacity) {
     int extent = int(ceil(radius_pixels));
     for (int offset_y = -extent; offset_y <= extent; offset_y++)
         for (int offset_x = -extent; offset_x <= extent; offset_x++) {
             ivec2 pixel = ivec2(floor(center)) + ivec2(offset_x, offset_y);
             float falloff = saturate(radius_pixels + 0.5 - length(vec2(pixel) + 0.5 - center));
-            cover(pixel, projected_depth, rgb, opacity * falloff);
+            cover(pixel, projected_depth, encoded_color, opacity * falloff);
         }
 }
 
@@ -120,10 +120,10 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(particle_position, 1.0);
     if (clip.w < 0.3 || any(greaterThan(abs(clip.xy), vec2(1.06 * clip.w)))) return;
     vec3 source = 1.58 * dropLight(ground + ivec3(0, 1, 0), false);
-    uint rgb = packUnorm4x8(vec4(sqrt(max(vec3(0.0), source * 0.25)), 0.0));
+    uint encoded_color = encode_precipitation_color(source);
     float alpha = fade * 0.39 * (1.0 - smoothstep(0.094, 0.234, age));
     float size = clamp(0.003 * viewHeight / clip.w, 0.51, 1.4);
-    flake((clip.xy / clip.w * 0.5 + 0.5) * displaySize(), size, clip.z / clip.w, rgb, alpha);
+    flake((clip.xy / clip.w * 0.5 + 0.5) * displaySize(), size, clip.z / clip.w, encoded_color, alpha);
 }
 
 // Follow the trajectory back across the two most recent column edges.
@@ -203,19 +203,19 @@ void main() {
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
     vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
     vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.012, (eyePoint().y + height_offset - top) / speed);
-    vec4 last = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
-    if (last.w <= 0.12) return;
-    vec2 end_pixel = (last.xy / last.w * 0.5 + 0.5) * displaySize();
+    vec4 end_clip = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
+    if (end_clip.w <= 0.12) return;
+    vec2 end_pixel = (end_clip.xy / end_clip.w * 0.5 + 0.5) * displaySize();
     float fade =
         smoothstep(0.42, 1.5, distance_to_camera) * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
     float pixel = 0.5 * viewHeight / (clip.w * length(gbufferProjectionInverse[1].xyz));
     ivec3 light_cell = ivec3(floor(eyePoint() + start));
     vec3 source = dropLight(light_cell, snow);
-    uint rgb = packUnorm4x8(vec4(sqrt(max(vec3(0.0), source * 0.25)), 0.0));
+    uint encoded_color = encode_precipitation_color(source);
     float weight = rainStrength * fade * (snow ? KV_SNOW_OPACITY : KV_RAIN_OPACITY);
     if (snow)
-        flake(start_pixel, clamp(pixel * 0.012, 0.55, 4.0), clip.z / clip.w, rgb, 0.7 * weight);
+        flake(start_pixel, clamp(pixel * 0.012, 0.55, 4.0), clip.z / clip.w, encoded_color, 0.7 * weight);
     else
-        streak(start_pixel, end_pixel, clip.z / clip.w, rgb,
+        streak(start_pixel, end_pixel, clip.z / clip.w, encoded_color,
                weight * min(0.54, pixel * (0.00056 + 0.00065 * seed.w)));
 }

@@ -5,5 +5,5 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     if (rainStrength > 0.0 && all(lessThan(output_pixel, ivec2(viewWidth, viewHeight))))
-        weatherPixels[output_pixel.y * int(viewWidth) + output_pixel.x] = 0u;
+        weatherPixels[weather_index(output_pixel)] = 0u;
 }

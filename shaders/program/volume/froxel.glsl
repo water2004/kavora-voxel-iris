@@ -38,10 +38,10 @@ vec4 cinderAir(vec3 world) {
 
 // Low-frequency world-locked moist air near the condensation layer.
 // Voxel data contains a habitat estimate at quart-biome resolution.
-float extinctionAt(vec3 world, vec4 climate, float open) {
+float extinctionAt(vec3 world, vec4 climate, float sky_access) {
     float humidity = 0.425 + dot(climate, vec4(0.575, -0.378, -0.11, -0.055));
     float height_above_sea = world.y - 64.0;
-    float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, open));
+    float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, sky_access));
     float morning = sunDir().x > 0.0 ? 1.0 - smoothstep(0.27, 0.85, sunDir().y)
                                      : (0.37 - 0.37 * smoothstep(0.19, 0.55, sunDir().y));
     morning *= smoothstep(-0.19, 0.04, sunDir().y);
@@ -148,13 +148,13 @@ vec4 endDust(vec3 world_position, vec3 ray, float width) {
 
 vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float slice_start, float slice_length,
                             vec3 light_direction, float scatter_cosine) {
-    float open = field.open;
-    float nearby = field.nearby;
-    vec3 transmittance = vec3(open);
-    if (open > 0.01) {
-        float probe_weight = field.probes * (1.0 - smoothstep(0.55, 0.8, scatter_cosine));
-        if (nearby < 1.0 && probe_weight < 0.999) transmittance *= shadowAt(eye_offset, light_direction, 1);
-        if (nearby > 0.0 && probe_weight < 0.999) {
+    float sky_access = field.sky_access;
+    float voxel_coverage = field.voxel_coverage;
+    vec3 transmittance = vec3(sky_access);
+    if (sky_access > 0.01) {
+        float probe_weight = field.probe_coverage * (1.0 - smoothstep(0.55, 0.8, scatter_cosine));
+        if (voxel_coverage < 1.0 && probe_weight < 0.999) transmittance *= shadowAt(eye_offset, light_direction, 1);
+        if (voxel_coverage > 0.0 && probe_weight < 0.999) {
             // In the bright forward cone, filter the projected slice along the
             // camera ray before compositing. Both taps share the cloud shadow.
             vec3 incident;
@@ -165,12 +165,12 @@ vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float 
                               + shadowAt(eye_offset + filter_offset, light_direction, 1));
             } else
                 incident = shadowAt(eye_offset, light_direction, 1);
-            transmittance = mix(transmittance, incident, nearby);
+            transmittance = mix(transmittance, incident, voxel_coverage);
         }
         if (light_direction.y > 0.04 && probe_weight < 0.999
             && max(max(transmittance.r, transmittance.g), transmittance.b) > 0.012)
             transmittance *= cloudShadow(eye_offset);
-        if (probe_weight > 0.0) transmittance = mix(transmittance, field.beam, probe_weight);
+        if (probe_weight > 0.0) transmittance = mix(transmittance, field.beam_transmission, probe_weight);
     } else
         transmittance = vec3(0.0);
     return transmittance;
@@ -199,21 +199,21 @@ void main() {
     }
     float anisotropy = is_nether ? 0.18 : 0.45;
     MediumLight field = mediumLight(sample_position, ray, anisotropy, false);
-    if (field.fill <= 0.0) {
+    if (field.medium_fraction <= 0.0) {
         imageStore(colorimg7, output_pixel, vec4(0.0));
         return;
     }
-    float filled_distance = (slice_length)*field.fill;
+    float filled_distance = slice_length * field.medium_fraction;
     if (is_nether) {
         vec4 medium = cinderAir(world_position);
         vec3 local = 0.052 * KV_FOG_INDIRECT * field.indirect + 0.13 * KV_FOG_LAMPS * KV_LAMPS * field.lamps;
         imageStore(colorimg7, output_pixel, vec4(medium.rgb + local, KV_FOG * medium.w * filled_distance));
         return;
     }
-    float open = field.open;
+    float sky_access = field.sky_access;
     vec4 dust = is_end ? endDust(world_position, ray, slice_length) : vec4(0.0);
     vec4 climate = viewerClimate();
-    float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, open));
+    float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, sky_access));
     vec3 light_direction = keyDir();
     float scatter_cosine = dot(ray, light_direction);
     vec3 transmittance =

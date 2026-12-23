@@ -1,4 +1,4 @@
-float coverage(vec3 sample_position) {
+float volume_coverage(vec3 sample_position) {
     vec3 eye_offset = sample_position - eyePoint();
     return (1.0 - smoothstep(37.0, 53.0, length(eye_offset.xz)))
            * (1.0 - smoothstep(12.0, 21.0, abs(eye_offset.y)));
@@ -28,11 +28,11 @@ float henyey_greenstein(float scatter_cosine, float anisotropy) {
 struct MediumLight {
     vec3 indirect;
     vec3 lamps;
-    vec3 beam;
-    float probes;
-    float open;
-    float nearby;
-    float fill;
+    vec3 beam_transmission;
+    float probe_coverage;
+    float sky_access;
+    float voxel_coverage;
+    float medium_fraction;
 };
 
 vec3 probeLamp(uvec2 entry, vec3 ray, float anisotropy) {
@@ -50,7 +50,8 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
     vec3 grid_position = sample_position - 0.5;
     ivec3 base = ivec3(floor(grid_position));
     vec3 cell_fraction = fract(grid_position);
-    float local_coverage = coverage(sample_position);
+    float local_coverage = volume_coverage(sample_position);
+    float distant_sky_access = is_nether ? 0.0 : (is_end ? 1.0 : float(eyeBrightnessSmooth.y) / 240.0);
     float sky_weight = 0.0;
     // Missing cells have ambient sky, never a stale wrapped light sample.
     // Mask the other medium before normalization. Its share of the path
@@ -63,20 +64,20 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
         if (type == KV_SOLID || (!underwater && type == KV_WATER)) continue;
         vec3 axis_weights = mix(1.0 - cell_fraction, cell_fraction, vec3(offset));
         float corner_weight = axis_weights.x * axis_weights.y * axis_weights.z;
-        float nearby = type == KV_UNKNOWN ? 0.0 : local_coverage;
-        float farOpen = is_nether ? 0.0 : (is_end ? 1.0 : float(eyeBrightnessSmooth.y) / 240.0);
-        float open = mix(farOpen, type == KV_AIR ? farOpen : skyAccess(voxel), nearby);
-        lighting.fill += corner_weight;
-        lighting.nearby += corner_weight * nearby;
-        lighting.open += corner_weight * open;
+        float voxel_coverage = type == KV_UNKNOWN ? 0.0 : local_coverage;
+        float sky_access =
+            mix(distant_sky_access, type == KV_AIR ? distant_sky_access : skyAccess(voxel), voxel_coverage);
+        lighting.medium_fraction += corner_weight;
+        lighting.voxel_coverage += corner_weight * voxel_coverage;
+        lighting.sky_access += corner_weight * sky_access;
         ivec3 probe_cell = cell - gridBase();
         float probe_coverage = inGrid(probe_cell) ? gridCoverage(probe_cell) : 0.0;
         if (probe_coverage > 0.0) {
             int probe_index = gridIndex(probe_cell);
             uvec2 direct = directProbe(probe_index);
             float weight = corner_weight * probe_coverage;
-            lighting.probes += weight;
-            lighting.beam += weight * unpackUnorm4x8(direct.x).rgb;
+            lighting.probe_coverage += weight;
+            lighting.beam_transmission += weight * unpackUnorm4x8(direct.x).rgb;
             lighting.lamps += weight * probeLamp(direct, ray, anisotropy);
             lighting.indirect += weight * probeScatter(probe_index, ray, anisotropy);
         }
@@ -85,7 +86,7 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
             lighting.indirect +=
                 corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outerIrradiance(cell, 3.0 * anisotropy * ray);
             lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * probeLamp(lampAt(cell), ray, anisotropy);
-            sky_weight += corner_weight * (1.0 - probe_coverage) * (is_end ? 1.0 : open);
+            sky_weight += corner_weight * (1.0 - probe_coverage) * (is_end ? 1.0 : sky_access);
         }
     }
 #ifdef KV_END
@@ -93,12 +94,12 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
 #else
     vec3 sky = skyIrradiance() * 0.63;
 #endif
-    float inverse_fill = 1.0 / max(1e-5, lighting.fill);
+    float inverse_fill = 1.0 / max(1e-5, lighting.medium_fraction);
     lighting.indirect = (lighting.indirect + sky_weight * sky) * inverse_fill;
     lighting.lamps *= inverse_fill;
-    lighting.beam /= max(1e-5, lighting.probes);
-    lighting.probes *= inverse_fill;
-    lighting.open *= inverse_fill;
-    lighting.nearby *= inverse_fill;
+    lighting.beam_transmission /= max(1e-5, lighting.probe_coverage);
+    lighting.probe_coverage *= inverse_fill;
+    lighting.sky_access *= inverse_fill;
+    lighting.voxel_coverage *= inverse_fill;
     return lighting;
 }

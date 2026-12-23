@@ -56,7 +56,7 @@ void main() {
         if (isEyeInWater == 1 && !is_under_water) {
             water_depth = max(0.05, -opaque.position.y);
         } else if (isEyeInWater != 1 && is_under_water) {
-            SceneHit water = scene_hit(uv, depth, true);
+            SceneHit water = front_hit(uv, depth);
             if (water.found) water_depth = max(0.0, water.position.y - opaque.position.y);
         }
     }

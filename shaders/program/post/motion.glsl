@@ -6,12 +6,12 @@
 // world point (or cloud/water surface) appeared in the previous frame's unjittered buffer.
 struct Reprojection {
     vec3 position;
-    vec3 previous;
-    vec2 historyUV;
+    vec3 previous_position;
+    vec2 history_uv;
     vec2 pixels;
-    float optical;
-    float pom;
-    bool inFront;
+    float optical_confidence;
+    float parallax_depth;
+    bool in_front;
     bool sky;
     bool actor;
     bool hand;
@@ -19,27 +19,27 @@ struct Reprojection {
 };
 
 Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, SceneHit front) {
-    vec3 current_pos = front.position;
+    vec3 current_position = front.position;
     bool is_sky = !front.found || is_sky_tag(surface_tag);
     bool is_actor = surface_tag == ACTOR_TAG;
     bool is_liquid = is_water_tag(surface_tag);
 
-    vec3 ray_dir = worldRay(screen_uv);
+    vec3 view_ray = worldRay(screen_uv);
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
     float parallax_depth =
         !is_sky && !is_actor && !is_liquid && surface_tag != GLASS_TAG ? unpackPomDist(face_meta) : 0.0;
-    if (parallax_depth > 0.0) current_pos += ray_dir * parallax_depth;
+    if (parallax_depth > 0.0) current_position += view_ray * parallax_depth;
 
     // Position relative to the previous frame's camera.
-    vec3 prev_pos = is_sky ? ray_dir : current_pos + camera_displacement();
+    vec3 previous_position = is_sky ? view_ray : current_position + camera_displacement();
     bool is_directional = is_sky;
 #ifdef KV_OVERWORLD
     // Cloud pixels encode inverse distance in negative surface_tag (< -1.0);
     // unwind cloud wind drift so clouds reproject cleanly without smearing.
     if (is_sky && surface_tag < SKY_TAG) {
-        vec3 cloud_relative = ray_dir * cloud_distance(surface_tag);
-        prev_pos = cloud_relative + camera_displacement();
-        prev_pos.xz -= cloudAdvection(cameraPosition.y + cloud_relative.y) * simulationDelta;
+        vec3 cloud_relative = view_ray * cloud_distance(surface_tag);
+        previous_position = cloud_relative + camera_displacement();
+        previous_position.xz -= cloudAdvection(cameraPosition.y + cloud_relative.y) * simulationDelta;
         is_directional = false;
     }
 #endif
@@ -47,19 +47,19 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
     // Account for refracted/reflected optical motion on flat water surfaces.
     float optical_trust = 1.0;
     if (is_liquid && abs(octDecode(visible_interface(pixel_xy, front.near_depth).normal).y) > 0.9) {
-        prev_pos.xz += opticalOffset(current_pos, surface_tag, optical_trust);
+        previous_position.xz += opticalOffset(current_position, surface_tag, optical_trust);
     }
 
-    vec4 prev_clip =
-        gbufferPreviousProjection * gbufferPreviousModelView * vec4(prev_pos, is_directional ? 0.0 : 1.0);
-    vec2 history_uv = prev_clip.xy / max(0.0001, prev_clip.w) * 0.5 + 0.5;
+    vec4 previous_clip =
+        gbufferPreviousProjection * gbufferPreviousModelView * vec4(previous_position, is_directional ? 0.0 : 1.0);
+    vec2 history_uv = previous_clip.xy / max(0.0001, previous_clip.w) * 0.5 + 0.5;
 
     // First-person hand stays glued to the camera rather than moving with the world.
     bool is_hand = is_actor && unpackSurfaceId(face_meta) == MAT_HAND;
     if (is_hand) {
         history_uv = screen_uv;
-        prev_pos = current_pos;
+        previous_position = current_position;
     }
-    return Reprojection(current_pos, prev_pos, history_uv, (history_uv - screen_uv) * renderSize(), optical_trust,
-                        parallax_depth, prev_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid);
+    return Reprojection(current_position, previous_position, history_uv, (history_uv - screen_uv) * renderSize(),
+                        optical_trust, parallax_depth, previous_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid);
 }
