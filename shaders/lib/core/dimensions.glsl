@@ -63,4 +63,31 @@ bool surfaceAt(vec2 screen_uv, bool include_transparent, out vec3 pos_relative_t
     pos_relative_to_camera = vec3(0.0);
     return false;
 }
+// Compare a ray to opaque depth in the correct projection for each producer.
+bool screenBehind(vec3 ray_position, vec3 projected_point, ivec2 pixel) {
+    float surface_depth = texelFetch(depthtex1, pixel, 0).r;
+    if (surface_depth < 1.0) return projected_point.z > surface_depth;
+#ifdef VOXY
+    surface_depth = texelFetch(vxDepthTexOpaque, pixel, 0).r;
+    if (surface_depth > 0.0 && surface_depth < 1.0) {
+        vec3 distant_position = projectPoint(vxViewProjInv, vec3(projected_point.xy - currentJitter(), surface_depth) * 2.0 - 1.0);
+        return dot(ray_position - distant_position, ray_position) > 0.0;
+    }
+#endif
+    return false;
+}
+
+// Upscalers expect the near camera's depth convention, including when
+// the visible surface was reconstructed from the distant projection.
+float device_depth(ivec2 pixel, vec3 camera_relative_position, bool sky) {
+    if (sky) return 1.0;
+    float depth = texelFetch(depthtex0, pixel, 0).r;
+#ifdef VOXY
+    if (depth >= 1.0) {
+        vec4 clip = gbufferProjection * gbufferModelView * vec4(camera_relative_position, 1.0);
+        return clamp(0.5 + 0.5 * clip.z / max(1e-5, clip.w), 0.0, 1.0);
+    }
+#endif
+    return depth;
+}
 #endif

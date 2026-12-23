@@ -17,7 +17,7 @@ float focusAt(vec3 uv) {
 float causticGain(vec3 p, vec3 light, vec3 bent, float path) {
     if (path <= 0.0) return 1.0;
     float depth = path*bent.y;
-    vec2 at = cameraPosition.xz + ((p-eye)+path*bent).xz;
+    vec2 at = cameraPosition.xz + ((p-eyePoint())+path*bent).xz;
     float wind = waveStrength(at);
     // The swell changes the entry point over a longer period. Apply its
     // displacement to the short band without tiling it four times as fast.

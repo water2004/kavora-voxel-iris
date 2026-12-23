@@ -1,4 +1,4 @@
-#include "/lib/post/fog.glsl"
+#include "/lib/volume/fog.glsl"
 #ifdef KV_OVERWORLD
 #include "/lib/cloud/source.glsl"
 #endif

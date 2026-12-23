@@ -11,7 +11,7 @@ uniform mat3 normalMatrix;
 uniform mat4 shadowModelViewInverse;
 uniform sampler2D gtexture;
 
-in ivec2 vaUV2;
+#include "/lib/iris/lightmap.glsl"
 in vec3 vaNormal;
 in vec4 at_midBlock;
 in vec4 at_tangent;
@@ -31,7 +31,7 @@ void main() {
 
     // Match the foliage wind sway used in the main camera pass so plant shadows sway in sync.
     if (isFoliage(material_id)) {
-        float sky_light = clamp(float(vaUV2.y) / 240.0, 0.0, 1.0);
+        float sky_light = vertex_light_levels().y;
         vec2 wind_xz = windOffset(pos_relative_to_camera, material_id, at_midBlock.y, sky_light);
         shadow_view_pos.xyz += transpose(mat3(shadowModelViewInverse)) * vec3(wind_xz.x, 0.0, wind_xz.y);
         gl_Position = projectionMatrix * shadow_view_pos;

@@ -5,7 +5,7 @@
 #include "/lib/water/body.glsl"
 #include "/lib/core/noise.glsl"
 #define KV_FOG_COMPUTE
-#include "/lib/post/fog.glsl"
+#include "/lib/volume/fog.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender=vec2(1.0,0.75);
 #ifdef KV_OVERWORLD
@@ -14,7 +14,7 @@ const vec2 workGroupsRender=vec2(1.0,0.75);
 #define secondsNow frameTimeCounter
 #endif
 float coverage(vec3 p) {
-    vec3 d = p-eye;
+    vec3 d = p-eyePoint();
     return (1.0-smoothstep(37.0, 53.0, length(d.xz)))*(1.0-smoothstep(12.0, 21.0, abs(d.y)));
 }
 vec3 probeScatter(int index, vec3 ray, float g) {
@@ -184,7 +184,7 @@ float convergence(vec2 entry) {
 
 float beamGain(vec3 p, vec3 light, vec3 below, float path, vec2 footprint) {
     if (path <= 0.0) return 1.0;
-    vec2 at = cameraPosition.xz + ((p-eye)+path*below).xz;
+    vec2 at = cameraPosition.xz + ((p-eyePoint())+path*below).xz;
     vec2 slope = textureLod(swellTex, fract(at/64.0), 0.0).zw*KV_SWELL;
     // Integer periods in the 65536 m and 65536 s rebasing windows.
     const float cycles = 2427.0/65536.0;
@@ -250,7 +250,7 @@ void main() {
     vec3 ray = worldRay(uv);
     float a = fogRange(float(i)), b = fogRange(float(i+1));
     vec3 rel = ray*(0.5*(a+b));
-    vec3 p = eye+rel;
+    vec3 p = eyePoint()+rel;
     vec3 world = cameraPosition.xyz+rel;
     ivec3 cell = ivec3(floor(p));
     uvec2 v = worldLoad(cell);

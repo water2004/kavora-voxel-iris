@@ -6,7 +6,11 @@ uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 // Inventory contents persist in spectator mode even though the hands and
 // the player have left the scene. Gate every light consumer at the source.
 uniform bool isSpectator;
-#define hasMovingLights (!isSpectator && KV_HELD>0.0 && (opticalLevel(heldItemId,float(heldBlockLightValue))>0.0 || opticalLevel(heldItemId2,float(heldBlockLightValue2))>0.0))
+bool has_moving_lights() {
+    if (isSpectator || KV_HELD <= 0.0) return false;
+    return opticalLevel(heldItemId, float(heldBlockLightValue)) > 0.0
+        || opticalLevel(heldItemId2, float(heldBlockLightValue2)) > 0.0;
+}
 // Three contiguous planes of uvec2 pairs. Draft probes scroll in world
 // space. Filtered probes and direct light are indexed relative to the eye.
 const ivec3 gridSize = ivec3(64, 40, 64);
@@ -17,10 +21,10 @@ layout(std430, binding = KV_BIND_LIGHT_GRID) buffer LightGrid { uvec2 probeData[
 uvec2 filteredLobe(int i) { return probeData[i]; }
 uvec2 draftLobe(int i) { return probeData[draftBase+i]; }
 uvec2 directProbe(int i) { return probeData[directBase+i]; }
-ivec3 gridBase() { return ivec3(floor(eye))-gridSize/2; }
+ivec3 gridBase() { return ivec3(floor(eyePoint()))-gridSize/2; }
 int gridIndex(ivec3 q) { return q.x + 64*(q.z + 64*q.y); }
 int draftIndex(ivec3 cell) {
-    ivec3 p = cell+viewOrigin.xyz;
+    ivec3 p = cell+cellOrigin().xyz;
     return gridIndex(ivec3(p.x&63, int((uint(p.y)^0x80000000u)%40u), p.z&63));
 }
 #ifdef KV_GRID_COMPUTE
@@ -54,7 +58,7 @@ int worldTakeBit(inout uvec2 mask) {
 }
 ivec3 worldTakePoint(inout uvec2 mask, ivec3 p) {return (p&~3)+worldOffset4(worldTakeBit(mask)); }
 uvec2 worldPointMask(ivec3 p) {return worldContains(p)?pointSources[brickIndex(p)]:uvec2(0); }
-ivec3 worldSlot(ivec3 p) {return (p+viewOrigin)&(extent-1); }
+ivec3 worldSlot(ivec3 p) {return (p+cellOrigin())&(extent-1); }
 int lampIndex(ivec3 p) {
     ivec3 t = worldSlot(p);
     return t.x+128*(t.z+128*t.y);
@@ -73,7 +77,7 @@ int lightTile(vec3 p) {
 ivec3 emitterCell(int tile, int i) {
     uint encoded = lights[tile+2+i];
     ivec3 slotPos = ivec3((uvec3(encoded)>>uvec3(0, 14, 7))&uvec3(127, 63, 127));
-    return (slotPos-viewOrigin.xyz)&(extent-1);
+    return (slotPos-cellOrigin().xyz)&(extent-1);
 }
 float emitterRadius(uint type) { return type == 2u ? 0.46 : type == 7u ? 0.083 : 0.16; }
 
@@ -81,7 +85,7 @@ float probeCoverage(vec3 delta) {
     return (1.0-smoothstep(23.0, 31.0, length(delta.xz)))*(1.0-smoothstep(12.0, 19.0, abs(delta.y)));
 }
 float gridCoverage(ivec3 q) {
-    return probeCoverage(vec3(q-gridSize/2)+0.5-fract(eye));
+    return probeCoverage(vec3(q-gridSize/2)+0.5-fract(eyePoint()));
 }
 uint packEnergy(vec3 x) { return packUnorm4x8(vec4(sqrt(max(vec3(0.0), x))*0.5, 0.0)); }
 vec3 energy(uint word) {
@@ -115,13 +119,13 @@ vec3 cosineResponse(uvec2 entry, vec3 n) {
 vec3 lampIrradiance(ivec3 cell, vec3 n) {
     vec3 local = cosineResponse(lampAt(cell), n);
     ivec3 q = cell-gridBase();
-    if (!hasMovingLights || !inGrid(q)) return local;
+    if (!has_moving_lights() || !inGrid(q)) return local;
     return mix(local, cosineResponse(directProbe(gridIndex(q)), n), gridCoverage(q));
 }
 vec3 lampEstimate(ivec3 cell) {
     uvec2 entry = lampAt(cell);
     ivec3 q = cell-gridBase();
-    if (!hasMovingLights || !inGrid(q)) return energy(entry.y);
+    if (!has_moving_lights() || !inGrid(q)) return energy(entry.y);
     return mix(energy(entry.y), energy(directProbe(gridIndex(q)).y), gridCoverage(q));
 }
 // Low eight bits in x identify connected receiver samples on each face.

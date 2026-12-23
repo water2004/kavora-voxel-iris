@@ -55,7 +55,7 @@ uint lightMask(ivec3 cell) {
     int tile = lightTile(vec3(cell)+0.5);
     int count = int(lights[tile]);
     if (count == 0 || count>DETAIL_LIMIT) return 0u;
-    vec3 origin = vec3(cell)+0.5-eye;
+    vec3 origin = vec3(cell)+0.5-eyePoint();
     vec4 clip = gbufferProjection*gbufferModelView*vec4(origin, 1.0);
     if (max(abs(clip.x), abs(clip.y))>clip.w+2.9 || dot(origin, origin)>26.0*26.0) return 0u;
     // Deep air cells rarely host a surface. Omitting them, like

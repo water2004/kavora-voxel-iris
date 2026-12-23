@@ -3,8 +3,6 @@
 #include "/lib/core/cell.glsl"
 #include "/lib/sky/climate.glsl"
 uniform usampler3D voxelScene, voxelBounds;
-#define eye eyePoint()
-#define viewOrigin cellOrigin()
 const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u,
            KV_LEAVES = 4u, KV_GLASS = 5u, KV_PARTIAL = 6u, KV_THIN = 7u;
 bool worldContains(ivec3 p) {return resident(p, extent); }

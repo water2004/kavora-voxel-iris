@@ -42,7 +42,7 @@ vec2 opticalOffset(vec3 p, float code, out float confidence) {
     float footprint = length(gbufferProjectionInverse[1].xyz)*2.0*d/renderSize().y/max(0.012, abs(v.y));
     mat3 wave = (KV_SWELL*wavePatch(swellTex, x, 64.0, 9.0, footprint)
                +KV_CHOP*wavePatch(chopTex, x, 16.0, 2.2, footprint))*waveStrength(x);
-    wave += rainPatch(eye+p, footprint, true);
+    wave += rainPatch(eyePoint()+p, footprint, true);
     vec3 axis = vec3(0, 1, 0)-wave[2];
     float inv = inversesqrt(dot(axis, axis));
     vec3 n = axis*inv;

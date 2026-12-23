@@ -19,7 +19,7 @@ vec3 diffuseField(vec3 camera_relative_position, ivec3 emitter_cell, vec3 face_n
         // matching world geometry and keep the complete highlight.
         specular *= broad_specular_fraction;
         if (!secondary) direct += movingLight(voxel_position, face_normal, false, highlight, specular, unused_light);
-        else if (hasMovingLights) {
+        else if (has_moving_lights()) {
             ivec3 cell = receiver - gridBase();
             if (inGrid(cell)) direct += max(vec3(0.0), lampIrradiance(receiver, face_normal) - cosineResponse(lampAt(receiver), face_normal));
         }

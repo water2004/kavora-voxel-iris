@@ -2,9 +2,9 @@
 #include "/lib/light/lattice.glsl"
 #include "/lib/water/medium.glsl"
 bool refreshProbe(ivec3 cell) {
-    ivec3 old = cell-ivec3(floor(eye-viewDeltaCells()))+gridSize/2;
+    ivec3 old = cell-ivec3(floor(eyePoint()-viewDeltaCells()))+gridSize/2;
     int mask = KV_GI_INTERVAL-1;
-    int phase = (cell.y+((cell.z+viewOrigin.z)>>4))&mask;
+    int phase = (cell.y+((cell.z+cellOrigin().z)>>4))&mask;
     return frameCounter <= 1 || !inGrid(old) || windowMoved() || phase == (frameCounter&mask)
         || changes[brickIndex(cell)] != 0u;
 }
@@ -65,10 +65,10 @@ vec3 gatherRay(ivec3 cell, vec3 d, vec3 sky, vec3 direct, vec3 lightDir, int sam
         int face = n.x != 0.0 ? 0 : n.y != 0.0 ? 1 : 2;
         int side = int(n[face]<0.0);
         vec3 ambient = sky*mix(open, open*open, 0.45)*(0.65+0.35*n.y);
-        ivec3 old = adjacent-ivec3(floor(eye-viewDeltaCells()))+gridSize/2;
+        ivec3 old = adjacent-ivec3(floor(eyePoint()-viewDeltaCells()))+gridSize/2;
         if (KV_GI_FEEDBACK>0.0 && frameCounter>1 && inGrid(old)) {
             vec3 previous = energy(filteredLobe(3*gridIndex(old)+face)[side]);
-            ambient = mix(ambient, previous, KV_GI_FEEDBACK*probeCoverage(vec3(adjacent)+0.5-(eye-viewDeltaCells())));
+            ambient = mix(ambient, previous, KV_GI_FEEDBACK*probeCoverage(vec3(adjacent)+0.5-(eyePoint()-viewDeltaCells())));
         }
         vec3 flux = ambient+KV_LAMPS*lampIrradiance(adjacent, n);
         bool submerged = worldKind(outside) == KV_WATER;
@@ -119,7 +119,7 @@ void main() {
     vec3 weight = vec3(0.0);
     // Complementary latitudes and azimuths at adjacent probes. Anchor to the
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
-    ivec3 world = cell+viewOrigin.xyz;
+    ivec3 world = cell+cellOrigin().xyz;
     int layer = (world.x + 3*world.y + 5*world.z)&7;
     float cellSky = probeSky(cell);
     for (int i = 0; i<probePairs(); i++) {

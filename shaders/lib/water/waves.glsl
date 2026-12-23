@@ -26,7 +26,7 @@ vec3 waveNormal(vec3 pos, vec3 ray, float dist, float open, vec3 geometry, out f
     float wind = waveStrength(x)*mix(0.22, 1.0, open);
     vec4 wave = (KV_SWELL*a+KV_CHOP*b)*wind;
     vec2 slope = wave.zw;
-    if (geometry.y>0.92) slope += rainPatch(eye+pos, footprint.x, false)[2].xz*open;
+    if (geometry.y>0.92) slope += rainPatch(eyePoint()+pos, footprint.x, false)[2].xz*open;
     vec3 n = normalize(geometry-vec3(slope.x, 0.0, slope.y));
     sigma = 0.004+wind*0.031*sqrt(max(0.0, KV_SWELL*KV_SWELL*(1.0-longBand*longBand)
             +KV_CHOP*KV_CHOP*(1.0-shortBand*shortBand)));

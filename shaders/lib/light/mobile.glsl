@@ -17,7 +17,7 @@ vec3 movingVisibility(vec3 p, vec3 delta, vec3 d, float radius) {
 // surfaces integrate the source footprint and its specular lobe directly.
 vec3 movingLight(vec3 p, vec3 n, bool probe, Highlight h, inout vec3 specular, inout vec3 first) {
     vec3 sum = vec3(0.0);
-    if (!hasMovingLights) return sum;
+    if (!has_moving_lights()) return sum;
     for (int hand = 0; hand<2; hand++) {
         int id = hand == 0 ? heldItemId : heldItemId2;
         float level = opticalLevel(id, float(hand == 0 ? heldBlockLightValue : heldBlockLightValue2))/15.0;
@@ -29,7 +29,7 @@ vec3 movingLight(vec3 p, vec3 n, bool probe, Highlight h, inout vec3 specular, i
         vec3 rest = 0.5*forward+side*(hand == 0 ? 0.34 : -0.34)-vec3(0.0, 0.37, 0.0);
         vec3 tint = hand == 0 ? heldBlockLightColor : heldBlockLightColor2;
         vec4 power = vec4(id>0 ? lampFlux(id) : tint, 0.083);
-        vec3 delta = eye+rest-p;
+        vec3 delta = eyePoint()+rest-p;
         float r2 = dot(delta, delta);
         float intensity = lampIntensity(level, r2);
         if (intensity <= 0.0) continue;

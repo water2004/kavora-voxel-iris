@@ -12,19 +12,19 @@ in vec2 uv;
 #ifdef KV_UPSCALE
 #ifdef KV_SSGI
 /* RENDERTARGETS: 16,17,18 */
-layout(location = 2) out float previousRange;
+layout(location = 2) out float previous_range;
 #else
 /* RENDERTARGETS: 16,17 */
 #endif
 
 void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
-    float tag = texelFetch(colortex7, p, 0).w;
-    Reprojection motion = reprojectPixel(p, uv, tag);
-    exportFrame(p, uv, motion);
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    float tag = texelFetch(colortex7, pixel, 0).w;
+    Reprojection motion = reprojectPixel(pixel, uv, tag);
+    export_frame(pixel, uv, motion);
 #ifdef KV_SSGI
-    float coverage = texelFetch(colortex8, p, 0).a;
-    previousRange = max(0.0, encode_history(motion.position, motion.sky, motion.actor, coverage));
+    float coverage = texelFetch(colortex8, pixel, 0).a;
+    previous_range = max(0.0, encode_history(motion.position, motion.sky, motion.actor, coverage));
 #endif
 }
 #else
@@ -52,7 +52,7 @@ void main() {
     Reprojection motion = reprojectPixel(pixel, uv, current.a);
     float coverage = texelFetch(colortex8, pixel, 0).a;
 #ifdef KV_SR
-    exportFrame(pixel, uv, motion);
+    export_frame(pixel, uv, motion);
 #endif
     vec3 color = accumulate_color(pixel, current, motion, coverage);
     resolved = vec4(color, encode_history(motion.position, motion.sky, motion.actor, coverage));

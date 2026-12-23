@@ -15,13 +15,13 @@ void main() {
         trans = waterSunlight(p, keyDir(), refractedSun(keyDir()), sigma, path);
     } else if (open > 0.0 && worldKind(data) != KV_SOLID) {
         vec3 dir = keyDir();
-        trans = shadowAt(p-eye, dir, 1);
+        trans = shadowAt(p-eyePoint(), dir, 1);
         if (dir.y>0.04 && any(greaterThan(trans, vec3(0.01)))) {
-            trans *= cloudShadow(p-eye);
+            trans *= cloudShadow(p-eyePoint());
         }
     }
     uvec2 entry = lampAt(cell);
-    if (hasMovingLights && worldKind(data) != KV_UNKNOWN && worldKind(data) != KV_SOLID) {
+    if (has_moving_lights() && worldKind(data) != KV_UNKNOWN && worldKind(data) != KV_SOLID) {
         vec3 first = vec3(0.0);
         vec3 unused = vec3(0.0);
         vec3 mobile = movingLight(p, vec3(0.0), true, diffuseOnly(), unused, first);

@@ -26,7 +26,7 @@ mat3 rainPatch(vec3 p, float footprint, bool motion) {
     return mat3(0.0);
 #else
     if (rainStrength <= 0.0 || KV_RIPPLES <= 0.0 || footprint >= 0.12) return mat3(0.0);
-    vec2 xz = p.xz-floor(eye.xz);
+    vec2 xz = p.xz-floor(eyePoint().xz);
     float d = length(xz);
     if (d >= 7.8) return mat3(0.0);
     ivec2 column = precipitationAt(ivec2(floor(p.xz)));

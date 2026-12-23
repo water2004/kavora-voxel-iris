@@ -1,6 +1,6 @@
 #include "/lib/cloud/screen.glsl"
 #include "/lib/cloud/cloud_ray.glsl"
-#include "/lib/post/fog.glsl"
+#include "/lib/volume/fog.glsl"
 
 in vec2 uv;
 uniform sampler2D colortex14;

@@ -236,7 +236,7 @@ vec3 localRadiance(vec3 p, ivec3 owner, vec3 n, vec3 distant, Highlight h, vec3 
             uint kind = worldKind(emitter);
             float halfExtent = kind == KV_SOLID ? 0.5 : max(emitterRadius(kind), 0.2);
             float halfSpan = halfExtent/max(abs(d.x), max(abs(d.y), abs(d.z)));
-            trans *= screenContactShadow(p-eye, n, d, min(sqrt(r2)-halfSpan-0.08, 1.25));
+            trans *= screenContactShadow(p-eyePoint(), n, d, min(sqrt(r2)-halfSpan-0.08, 1.25));
         }
         source *= trans;
         sum += source*factor;

@@ -1,3 +1,4 @@
+#include "/lib/light/shadow_projection.glsl"
 // Terrain and actors write the same warped shadow projection. The two
 // depths distinguish a tinted transparent blocker from an opaque one.
 uniform sampler2D shadowtex0, shadowtex1, shadowcolor0;
@@ -11,9 +12,8 @@ float shadowBilinear(sampler2D depth_map, vec2 sample_uv, float receiver_depth, 
 }
 vec3 shadowAt(vec3 camera_relative_position, vec3 face_normal, int sample_count) {
     vec3 shadow_position = (shadowProjection * shadowModelView * vec4(camera_relative_position + face_normal * 0.028, 1.0)).xyz;
-    float warp_scale = 0.16 + 0.84 * length(shadow_position.xy);
-    shadow_position.xy /= warp_scale;
-    shadow_position.z *= 0.35;
+    float warp_scale = shadow_warp_scale(shadow_position.xy);
+    shadow_position = warp_shadow_position(shadow_position, warp_scale);
     float edge_fade = smoothstep(0.89, 0.995, max(abs(shadow_position.x), abs(shadow_position.y)));
     if (edge_fade >= 1.0 || abs(shadow_position.z) >= 1.0) return vec3(1.0);
     shadow_position = shadow_position * 0.5 + 0.5;

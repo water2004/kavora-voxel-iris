@@ -2,7 +2,7 @@
 #include "/program/forward/common_light.glsl"
 #include "/lib/light/water_exit.glsl"
 
-in ivec2 vaUV2;
+#include "/lib/iris/lightmap.glsl"
 
 // Particles are blended over a background that already includes water fog.
 // Attenuates their light and coverage along the underwater path so distant particles do not erase water fog.
@@ -14,7 +14,7 @@ vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incid
     vec3 surface_tint;
     // Trace from the wet side to the first air/water interface.
     float water_crossing = eye_is_in_water
-        ? beamLength(eye, pos_relative_to_camera / dist_to_particle, dist_to_particle, surface_tint)
+        ? beamLength(eyePoint(), pos_relative_to_camera / dist_to_particle, dist_to_particle, surface_tint)
         : beamLength(cellSpace(pos_relative_to_camera), -pos_relative_to_camera / dist_to_particle, dist_to_particle, surface_tint);
     if (!eye_is_in_water && water_crossing < 0.0) return vec4(incident_light, 1.0);
 
@@ -33,7 +33,7 @@ vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incid
 
 void main() {
     vec4 camera_space_pos = init_forward_vertex();
-    vec2 block_and_sky_light = clamp(vec2(vaUV2) / 240.0, 0.0, 1.0);
+    vec2 block_and_sky_light = vertex_light_levels();
     vec3 pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
 
     vec3 light = compute_forward_light(pos_relative_to_camera, block_and_sky_light, vec3(0.0, 1.0, 0.0), 0.28);

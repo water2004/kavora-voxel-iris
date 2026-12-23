@@ -62,14 +62,14 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // on the edit frame for changes in indirect and cast light.
     bool near_edit = false;
     if (!motion.sky) {
-        ivec3 current_cell = ivec3(floor(eye + motion.position));
-        ivec3 previous_cell = ivec3(floor(eye + normalize(motion.position) * previous_distance));
+        ivec3 current_cell = ivec3(floor(eyePoint() + motion.position));
+        ivec3 previous_cell = ivec3(floor(eyePoint() + normalize(motion.position) * previous_distance));
         near_edit = brick_was_edited(current_cell) || (!previous_sky && brick_was_edited(previous_cell));
         if (near_edit && distance_error > 0.025) history_weight = 0.0;
     }
     // A hand source can light a stationary wall while the view turns.
     // Use the current neighbourhood to bound this radiance change.
-    float moving_light_influence = hasMovingLights && !motion.sky ? 1.0 - smoothstep(2.0, 14.0, expected_distance) : 0.0;
+    float moving_light_influence = has_moving_lights() && !motion.sky ? 1.0 - smoothstep(2.0, 14.0, expected_distance) : 0.0;
     history_weight *= 1.0 - 0.35 * moving_light_influence;
     if (motion.actor != previous_actor) history_weight = 0.0;
     else if (motion.actor) history_weight *= (motion.tracked ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
