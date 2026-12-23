@@ -159,33 +159,41 @@ vec3 lampVisibility(vec3 receiver_position, vec3 to_light, vec3 light_direction,
     return vec3(apertureArea(width, height));
 }
 
-// The sparse list and dense brick mask describe the same world lights.
-// Walk the latter lazily so a dense group never truncates the source set.
-struct LampCursor {
-    int index;
-    uvec2 bricks;
-    ivec3 brick;
-    uvec2 points;
+struct LampRay {
+    ivec3 cell;
+    uint kind;
+    vec3 to_light;
+    vec3 direction;
+    float distance_squared;
 };
 
-bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_position, out ivec3 cell, out uint bit) {
-    if (count <= DETAIL_LIMIT) {
-        if (cursor.index == count) return false;
-        bit = 1u << cursor.index;
-        cell = emitterCell(tile, cursor.index++);
-        return true;
+// Screen contact shadows belong only to the camera ray. A reflected
+// hit can be off screen and uses the cached transmission instead.
+vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, BeamMasks visibility, uint lamp_bit,
+                  bool secondary, vec3 unoccluded, float background) {
+    ivec3 receiver = ivec3(floor(receiver_position));
+    if (ray.cell == receiver) return vec3(1.0);
+    vec3 transmittance = vec3(1.0);
+    if ((visibility.clear_path & lamp_bit) == 0u) {
+        if (secondary) return unpackUnorm4x8(distantLight(world_slot_index(receiver)).x).rgb;
+        // Estimate the shadow's contrast before tracing. A bright
+        // specular response can dominate even on a dark conductor.
+        vec3 lit = unoccluded * KV_LAMPS;
+        float peak_radiance = max(lit.x, max(lit.y, lit.z));
+        float contribution = peak_radiance / (peak_radiance + background);
+        bool only_cubes = (visibility.cubes_only & lamp_bit) != 0u;
+        transmittance = lampVisibility(receiver_position, ray.to_light, ray.direction, ray.cell, ray.kind,
+                                       only_cubes, contribution);
     }
-    bit = 0u;
-    while ((cursor.points.x | cursor.points.y) == 0u) {
-        if ((cursor.bricks.x | cursor.bricks.y) == 0u) return false;
-        ivec3 base = ivec3(floor(receiver_position)) & ~7;
-        cursor.brick = base + 4 * (worldOffset4(worldTakeBit(cursor.bricks)) - 1);
-        vec3 distance_to_brick = max(abs(vec3(cursor.brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
-        if (dot(distance_to_brick, distance_to_brick) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
-        cursor.points = worldPointMask(cursor.brick);
+    if (!secondary && ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
+        float emitter_half_extent = ray.kind == KV_SOLID ? 0.5 : max(emitterRadius(ray.kind), 0.2);
+        float projected_half_extent =
+            emitter_half_extent / max(abs(ray.direction.x), max(abs(ray.direction.y), abs(ray.direction.z)));
+        float contact_range = min(sqrt(ray.distance_squared) - projected_half_extent - 0.08, 1.25);
+        transmittance *=
+            screenContactShadow(receiver_position - eyePoint(), surface_normal, ray.direction, contact_range);
     }
-    cell = worldTakePoint(cursor.points, cursor.brick);
-    return true;
+    return transmittance;
 }
 
 vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 distant, Highlight specular_lobe,
@@ -200,26 +208,20 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     vec3 sum = distant * (1.0 - detail);
     LampCursor cursor = LampCursor(0, uvec2(0), ivec3(0), uvec2(0));
     if (dense) cursor.bricks = uvec2(lights[tile + 2], lights[tile + 3]);
-    uvec2 status = uvec2(0u);
-    uint cube_only_mask = 0u;
+    BeamMasks visibility = BeamMasks(0u, 0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
-    if (!dense && inGrid(probe_cell)) {
-        int first_lobe = 3 * gridIndex(probe_cell);
-        status = filteredLobe(first_lobe) >> 24;
-        cube_only_mask = filteredLobe(first_lobe + 1).x >> 24;
-    }
+    if (!dense && inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell));
     for (;;) {
         ivec3 cell;
         uint lamp_bit;
         if (!nextLamp(cursor, tile, count, receiver_position, cell, lamp_bit)) break;
-        if ((status.y & lamp_bit) != 0u || cell == owner) continue;
+        if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
         uvec2 emitter = worldLoad(cell);
         uint kind = worldKind(emitter);
         vec3 to_light = lampCenter(cell, kind) - receiver_position;
         float distance_squared = dot(to_light, to_light);
         float weight = mix(nearLampWeight(distance_squared), 1.0, detail);
-        float intensity =
-            weight * lampIntensity(worldEmission(emitter), distance_squared, kind == KV_SOLID);
+        float intensity = weight * lampIntensity(worldEmission(emitter), distance_squared, kind == KV_SOLID);
         if (intensity <= 0.0) continue;
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
@@ -233,30 +235,10 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
                         * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
         vec3 source = worldTint(emitter) * intensity;
-        vec3 transmittance = vec3(1.0);
-        if ((status.x & lamp_bit) == 0u && cell != receiver) {
-            if (secondary) {
-                transmittance = unpackUnorm4x8(distantLight(world_slot_index(receiver)).x).rgb;
-            } else {
-                // Estimate the shadow's contrast before tracing. A bright
-                // specular response can dominate even on a dark conductor.
-                vec3 lit = (light_cosine * diffuse + highlight) * source * KV_LAMPS;
-                float peak_radiance = max(lit.x, max(lit.y, lit.z));
-                float contribution = peak_radiance / (peak_radiance + background);
-                bool only_cubes = (cube_only_mask & lamp_bit) != 0u;
-                transmittance = lampVisibility(receiver_position, to_light, light_direction, cell,
-                                               kind, only_cubes, contribution);
-            }
-        }
-        if (!secondary && cell != receiver && distance_squared < 100.0 && peak(transmittance) > 0.01) {
-            float halfExtent = kind == KV_SOLID ? 0.5 : max(emitterRadius(kind), 0.2);
-            float halfSpan =
-                halfExtent / max(abs(light_direction.x), max(abs(light_direction.y), abs(light_direction.z)));
-            float contact_range = min(sqrt(distance_squared) - halfSpan - 0.08, 1.25);
-            transmittance *=
-                screenContactShadow(receiver_position - eyePoint(), surface_normal, light_direction, contact_range);
-        }
-        source *= transmittance;
+        vec3 unoccluded = (light_cosine * diffuse + highlight) * source;
+        LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
+        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, secondary, unoccluded,
+                               background);
         sum += source * light_cosine;
         specular += source * highlight;
     }

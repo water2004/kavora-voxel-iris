@@ -40,13 +40,7 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
     // matching world geometry, so retain their entire highlight.
     specular *= broad_fraction;
     if (secondary) {
-        ivec3 cell = ivec3(floor(receiver));
-        ivec3 probe = cell - gridBase();
-        if (inGrid(probe) && has_moving_lights()) {
-            vec3 stationary = cosineResponse(lampAt(cell), normal);
-            vec3 combined = cosineResponse(directProbe(gridIndex(probe)), normal);
-            direct += max(vec3(0.0), mix(stationary, combined, gridCoverage(probe)) - stationary);
-        }
+        direct += held_irradiance(ivec3(floor(receiver)), normal);
     } else {
         vec3 held_diffuse = vec3(0.0);
         for (int hand = 0; hand < 2; hand++) {
@@ -61,10 +55,11 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
                 float radius_squared = HELD_LIGHT_RADIUS * HELD_LIGHT_RADIUS;
                 float angular_radius_squared = radius_squared / (light.distance_squared + radius_squared);
                 specular += incoming * max(0.0, dot(highlight.normal, light.direction))
-                          * ggx(highlight, light.direction, angular_radius_squared);
+                            * ggx(highlight, light.direction, angular_radius_squared);
             }
         }
         direct += held_diffuse;
     }
-    return LocalLighting(ambient, mix(regional, direct, grid_weight) * KV_LAMPS, specular * (grid_weight * KV_LAMPS));
+    return LocalLighting(ambient, mix(regional, direct, grid_weight) * KV_LAMPS,
+                         specular * (grid_weight * KV_LAMPS));
 }

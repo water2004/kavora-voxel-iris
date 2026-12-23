@@ -41,11 +41,25 @@ vec3 cosineResponse(uvec2 entry, vec3 surface_normal) {
     return energy(entry.y) * gain;
 }
 
+vec3 probe_lamp_irradiance(ivec3 probe_cell, vec3 surface_normal, vec3 stationary) {
+    vec3 combined = cosineResponse(directProbe(gridIndex(probe_cell)), surface_normal);
+    return mix(stationary, combined, gridCoverage(probe_cell));
+}
+
 vec3 lampIrradiance(ivec3 cell, vec3 surface_normal) {
-    vec3 local = cosineResponse(lampAt(cell), surface_normal);
+    vec3 stationary = cosineResponse(lampAt(cell), surface_normal);
     ivec3 probe_cell = cell - gridBase();
-    if (!has_moving_lights() || !inGrid(probe_cell)) return local;
-    return mix(local, cosineResponse(directProbe(gridIndex(probe_cell)), surface_normal), gridCoverage(probe_cell));
+    if (!has_moving_lights() || !inGrid(probe_cell)) return stationary;
+    return probe_lamp_irradiance(probe_cell, surface_normal, stationary);
+}
+
+vec3 held_irradiance(ivec3 cell, vec3 surface_normal) {
+    ivec3 probe_cell = cell - gridBase();
+    if (!has_moving_lights() || !inGrid(probe_cell)) return vec3(0.0);
+    // Secondary hits already evaluated the stationary lights.
+    vec3 stationary = cosineResponse(lampAt(cell), surface_normal);
+    vec3 combined = probe_lamp_irradiance(probe_cell, surface_normal, stationary);
+    return max(vec3(0.0), combined - stationary);
 }
 
 vec3 lampEstimate(ivec3 cell) {

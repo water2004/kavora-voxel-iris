@@ -67,8 +67,8 @@ bool shapeHit(uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float ente
     return shapeHit(voxel, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 
-float probeOpening(uvec2 voxel, int face) {
-    if (worldKind(voxel) != KV_PARTIAL) return 1.0;
+float probeOpening(uvec2 voxel, uint kind, int face) {
+    if (kind != KV_PARTIAL) return 1.0;
     uvec3 axis_masks = modelAxes(voxel);
     vec3 span = vec3(findMSB(axis_masks) - findLSB(axis_masks)) * 0.125;
     int axis = face >> 1;

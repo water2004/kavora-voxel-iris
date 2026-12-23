@@ -23,6 +23,26 @@ uvec2 directProbe(int index) {
     return probeData[directBase + index];
 }
 
+// Three unused high bytes in each filtered probe store visibility for
+// up to eight nearby lights. A zero bit in all three masks requires tracing.
+struct BeamMasks {
+    uint clear_path;
+    uint opaque;
+    uint cubes_only;
+};
+
+uvec2 beam_payload(BeamMasks masks, int axis) {
+    if (axis == 0) return uvec2(masks.clear_path, masks.opaque) << 24u;
+    if (axis == 1) return uvec2(masks.cubes_only, 0u) << 24u;
+    return uvec2(0u);
+}
+
+BeamMasks read_beam_masks(int probe_index) {
+    int first_lobe = 3 * probe_index;
+    uvec2 first_pair = filteredLobe(first_lobe) >> 24u;
+    return BeamMasks(first_pair.x, first_pair.y, filteredLobe(first_lobe + 1).x >> 24u);
+}
+
 ivec3 gridBase() {
     return ivec3(floor(eyePoint())) - gridSize / 2;
 }
@@ -39,8 +59,7 @@ int draftIndex(ivec3 cell) {
 }
 
 ivec3 probe_coordinates(uvec2 invocation) {
-    return ivec3(invocation.x, invocation.y / uint(gridSize.z),
-                 invocation.y % uint(gridSize.z));
+    return ivec3(invocation.x, invocation.y / uint(gridSize.z), invocation.y % uint(gridSize.z));
 }
 
 bool inGrid(ivec3 probe_cell) {

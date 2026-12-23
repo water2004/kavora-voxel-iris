@@ -52,4 +52,34 @@ int bounceIndex(ivec3 cell) {
     ivec3 bounce_cell = wrapped_world_cell(cell) >> 1;
     return bounceBase + flatten(bounce_cell.xzy, extent.xz / 2);
 }
+
+// The sparse list and dense brick mask describe the same world lights.
+// Walk the latter lazily so a dense group never truncates the source set.
+struct LampCursor {
+    int index;
+    uvec2 bricks;
+    ivec3 brick;
+    uvec2 points;
+};
+
+bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_position, out ivec3 cell, out uint bit) {
+    if (count <= DETAIL_LIMIT) {
+        if (cursor.index == count) return false;
+        bit = 1u << cursor.index;
+        cell = emitterCell(tile, cursor.index++);
+        return true;
+    }
+    bit = 0u;
+    while ((cursor.points.x | cursor.points.y) == 0u) {
+        if ((cursor.bricks.x | cursor.bricks.y) == 0u) return false;
+        ivec3 base = ivec3(floor(receiver_position)) & ~7;
+        cursor.brick = base + 4 * (worldOffset4(worldTakeBit(cursor.bricks)) - 1);
+        vec3 distance_to_brick = max(abs(vec3(cursor.brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
+        if (dot(distance_to_brick, distance_to_brick) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
+        cursor.points = worldPointMask(cursor.brick);
+    }
+    cell = worldTakePoint(cursor.points, cursor.brick);
+    return true;
+}
+
 #endif
