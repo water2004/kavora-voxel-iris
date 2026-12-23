@@ -1,17 +1,16 @@
 #include "/lib/cloud/screen.glsl"
 uniform sampler2D colortex9, colortex13;
-vec4 resolveCloud(vec2 uv, out float cloud_distance) {
-    float stop = cloudEndpoint(uv);
+vec4 resolveCloud(vec2 uv, float scene_distance, out float cloud_distance) {
     vec2 raster = uv - currentJitter();
     // Open sky has no raster silhouette. Its cloud history already lies
     // on display centres, so adding raster jitter here shakes the outline.
-    if (stop < CLOUD_SKY) uv = raster;
+    if (scene_distance < CLOUD_SKY) uv = raster;
     vec2 meta = textureLod(colortex13, uv, 0.0).xy;
     cloud_distance = meta.x;
     vec4 layer = textureLod(colortex9, uv, 0.0);
     // A bilinear endpoint different from this pixel means the footprint
     // straddles at least two surfaces. Gather and renormalize only here.
-    if (abs(stop - meta.y) > 0.025 * stop + 1.0) {
+    if (abs(scene_distance - meta.y) > 0.025 * scene_distance + 1.0) {
         ivec2 extent = textureSize(colortex13, 0);
         vec2 texel_position = uv * vec2(extent) - 0.5;
         vec2 texel_fraction = fract(texel_position);
@@ -22,7 +21,7 @@ vec4 resolveCloud(vec2 uv, out float cloud_distance) {
             ivec2 neighbor_pixel = clamp(ivec2(floor(texel_position)) + corner, ivec2(0), extent - 1);
             vec2 depth_guide = texelFetch(colortex13, neighbor_pixel, 0).xy;
             vec2 axis_weights = mix(1.0 - texel_fraction, texel_fraction, vec2(corner));
-            float weight = axis_weights.x * axis_weights.y * acceptEndpoint(stop, depth_guide);
+            float weight = axis_weights.x * axis_weights.y * acceptEndpoint(scene_distance, depth_guide);
             vec4 cloud_sample = texelFetch(colortex9, neighbor_pixel, 0);
             layer += cloud_sample * weight;
             total += weight;

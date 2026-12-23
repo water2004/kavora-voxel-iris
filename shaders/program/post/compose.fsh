@@ -34,7 +34,7 @@ vec3 background_behind_glass(vec3 background, float pane_distance) {
 #ifdef KV_OVERWORLD
     if (render_clouds && isEyeInWater == 0) {
         float pane_cloud_distance;
-        vec4 cloud_layer = resolveCloud(uv, pane_cloud_distance);
+        vec4 cloud_layer = resolveCloud(uv, cloud_limit(opaque_hit(uv)), pane_cloud_distance);
         vec4 foreground_fog = fogAt(uv, pane_distance);
         vec3 cloud_radiance =
             max(vec3(0.0), cloud_layer.rgb - foreground_fog.rgb * cloud_layer.a) / max(0.001, foreground_fog.a);
@@ -44,15 +44,17 @@ vec3 background_behind_glass(vec3 background, float pane_distance) {
     return background;
 }
 
-void composite_clouds(inout vec3 hdr_color, inout float motion_tag, bool has_front_surface, float dist_to_front) {
+void composite_clouds(inout vec3 hdr_color, inout float motion_tag, SceneHit front, bool is_water,
+                      float dist_to_front) {
 #ifdef KV_OVERWORLD
     // Composite volumetric clouds over sky and distant terrain, encoding inverse cloud distance in motion_tag.
     if (render_clouds && isEyeInWater == 0) {
         float cloud_dist;
-        vec4 cloud_layer = resolveCloud(uv, cloud_dist);
+        float scene_distance = is_water ? cloud_limit(front) : cloud_limit(opaque_hit(uv));
+        vec4 cloud_layer = resolveCloud(uv, scene_distance, cloud_dist);
         bool cloud_hides_terrain =
             motion_tag == OPAQUE_TAG && cloud_layer.a > 0.85 && cloud_dist * 1.3 < dist_to_front;
-        if (cloud_dist > 0.0 && ((!has_front_surface && cloud_layer.a > 0.01) || cloud_hides_terrain)) {
+        if (cloud_dist > 0.0 && ((!front.found && cloud_layer.a > 0.01) || cloud_hides_terrain)) {
             float cloud_luma = luminance(cloud_layer.rgb);
             float cloud_share =
                 cloud_luma / max(0.00001, cloud_luma + luminance(hdr_color) * (1.0 - cloud_layer.a));
@@ -122,7 +124,7 @@ void main() {
         hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, front.found, surface_sky_light);
     }
 
-    if (!is_hand && !is_glass_pane) composite_clouds(hdr_color, motion_tag, front.found, dist_to_front);
+    if (!is_hand && !is_glass_pane) composite_clouds(hdr_color, motion_tag, front, is_water, dist_to_front);
 
     // Blend forward-rendered particles, enchantment glint, beacon beams, and selection lines on top.
     vec4 forward_overlay = textureLod(colortex8, sceneUV(uv), 0.0);

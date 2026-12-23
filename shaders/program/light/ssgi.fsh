@@ -29,7 +29,6 @@ float previous_surface_range(vec2 screen_uv) {
 layout(location = 0) out vec4 ssgi_out;
 layout(location = 1) out vec4 ssgi_meta_out;
 
-
 // Reject a ray hit when its old pixel belonged to a different surface.
 // Limit very bright hits before they feed back into the next frame.
 vec3 previous_hit_radiance(vec3 hit_position, vec3 camera_move) {
@@ -105,6 +104,78 @@ vec4 accumulate_bounce(vec4 current_ssgi, vec3 pos_relative_to_camera, vec3 came
     return resolved_ssgi;
 }
 
+// Return a distance weight of zero on a miss. A valid hit also occludes
+// the receiver when there is no previous frame to supply bounced light.
+float trace_bounce(vec3 ray_origin, vec3 ray_dir_cam, float dist_to_camera, float step_jitter,
+                   out vec3 hit_position) {
+    const int TRACE_STEPS = 8;
+    const float MAX_TRACE_DIST = 2.4;
+    vec2 subpixel_jitter = currentJitter();
+    hit_position = vec3(0.0);
+    for (int step_index = 0; step_index < TRACE_STEPS; step_index++) {
+        float step_fraction = (float(step_index) + 0.25 + 0.75 * step_jitter) / float(TRACE_STEPS);
+        float march_dist = mix(step_fraction, step_fraction * step_fraction, 0.55) * MAX_TRACE_DIST;
+        vec3 sample_cam_pos = ray_origin + ray_dir_cam * march_dist;
+        if (sample_cam_pos.z >= -0.05) break;
+
+        vec4 sample_clip = gbufferProjection * vec4(sample_cam_pos, 1.0);
+        vec2 sample_uv = sample_clip.xy / max(sample_clip.w, 1e-5) * 0.5 + 0.5 + subpixel_jitter;
+        if (any(lessThan(sample_uv, vec2(0.0))) || any(greaterThan(sample_uv, vec2(1.0)))) break;
+
+        float surface_z;
+        if (!opaque_trace_depth(sample_uv, surface_z) || surface_z < -1e4) continue;
+
+        float depth_diff = surface_z - sample_cam_pos.z;
+        float hit_thickness = 0.12 + 0.14 * march_dist + 0.015 * dist_to_camera;
+        if (depth_diff > 0.016 && depth_diff < hit_thickness) {
+            float dist_weight = 1.0 - smoothstep(0.55, 1.0, step_fraction);
+            hit_position = sample_cam_pos * (surface_z / sample_cam_pos.z);
+            return dist_weight;
+        }
+    }
+    return 0.0;
+}
+
+vec4 gather_bounce(vec3 camera_space_pos, vec3 trace_normal_cam, float dist_to_camera, vec3 camera_move,
+                   bool has_valid_history, float range_fade) {
+    // Build an orthonormal basis around trace_normal_cam for cosine-weighted hemisphere ray sampling.
+    vec3 ref_axis = abs(trace_normal_cam.z) < 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 basis_x = normalize(cross(ref_axis, trace_normal_cam));
+    vec3 basis_y = cross(trace_normal_cam, basis_x);
+
+    vec3 ray_origin = camera_space_pos + trace_normal_cam * (0.028 + 0.004 * dist_to_camera);
+    const int RAY_COUNT = 4;
+
+    ivec2 half_px = ivec2(gl_FragCoord.xy);
+    vec2 blue_rank = texelFetch(shadowRanks, half_px % textureSize(shadowRanks, 0), 0).rg;
+    vec2 blue_noise =
+        fract((blue_rank * 255.0 + 0.5) / 256.0 + float(frameCounter & 63) * vec2(0.75487767, 0.56984029));
+
+    vec3 bounce_radiance = vec3(0.0);
+    float occlusion_sum = 0.0;
+
+    for (int ray_index = 0; ray_index < RAY_COUNT; ray_index++) {
+        float azimuth_sample = fract(blue_noise.x + float(ray_index) / float(RAY_COUNT));
+        float radial_sample = fract(blue_noise.y + float(ray_index) * 0.61803398);
+        float azimuth = azimuth_sample * 6.2831853;
+        float sin_theta = sqrt(radial_sample);
+        float cos_theta = sqrt(max(0.0, 1.0 - radial_sample));
+        vec3 ray_dir_cam = basis_x * (cos(azimuth) * sin_theta) + basis_y * (sin(azimuth) * sin_theta)
+                           + trace_normal_cam * cos_theta;
+
+        float step_jitter = fract(blue_noise.x + blue_noise.y + float(ray_index) * 0.381966);
+        vec3 hit_position;
+        float hit_weight = trace_bounce(ray_origin, ray_dir_cam, dist_to_camera, step_jitter, hit_position);
+        occlusion_sum += hit_weight;
+        if (has_valid_history && hit_weight > 0.0)
+            bounce_radiance += previous_hit_radiance(hit_position, camera_move) * hit_weight;
+    }
+
+    bounce_radiance /= float(RAY_COUNT);
+    occlusion_sum /= float(RAY_COUNT);
+    return vec4(bounce_radiance * range_fade, clamp(occlusion_sum * range_fade, 0.0, 1.0));
+}
+
 void main() {
     ssgi_out = vec4(0.0);
     ssgi_meta_out = vec4(0.0);
@@ -132,69 +203,10 @@ void main() {
     vec3 camera_space_pos = (gbufferModelView * vec4(pos_relative_to_camera, 1.0)).xyz;
     vec3 trace_normal_cam = safeUnit(mat3(gbufferModelView) * trace_normal_world);
 
-    // Build an orthonormal basis around trace_normal_cam for cosine-weighted hemisphere ray sampling.
-    vec3 ref_axis = abs(trace_normal_cam.z) < 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-    vec3 basis_x = normalize(cross(ref_axis, trace_normal_cam));
-    vec3 basis_y = cross(trace_normal_cam, basis_x);
-
-    vec3 ray_origin = camera_space_pos + trace_normal_cam * (0.028 + 0.004 * dist_to_camera);
-    vec2 subpixel_jitter = currentJitter();
     vec3 camera_move = cameraPosition - previousCameraPosition;
     bool has_valid_history = frameCounter > 1 && length(camera_move) < 12.0;
-
-    const int RAY_COUNT = 4;
-    const int STEP_COUNT = 8;
-    const float MAX_TRACE_DIST = 2.4;
-
-    ivec2 half_px = ivec2(gl_FragCoord.xy);
-    vec2 blue_rank = texelFetch(shadowRanks, half_px % textureSize(shadowRanks, 0), 0).rg;
-    vec2 blue_noise =
-        fract((blue_rank * 255.0 + 0.5) / 256.0 + float(frameCounter & 63) * vec2(0.75487767, 0.56984029));
-
-    vec3 bounce_radiance = vec3(0.0);
-    float occlusion_sum = 0.0;
-
-    for (int ray_index = 0; ray_index < RAY_COUNT; ray_index++) {
-        float azimuth_sample = fract(blue_noise.x + float(ray_index) * 0.25);
-        float radial_sample = fract(blue_noise.y + float(ray_index) * 0.61803398);
-        float azimuth = azimuth_sample * 6.2831853;
-        float sin_theta = sqrt(radial_sample);
-        float cos_theta = sqrt(max(0.0, 1.0 - radial_sample));
-        vec3 ray_dir_cam = basis_x * (cos(azimuth) * sin_theta) + basis_y * (sin(azimuth) * sin_theta)
-                           + trace_normal_cam * cos_theta;
-
-        float step_jitter = fract(blue_noise.x + blue_noise.y + float(ray_index) * 0.381966);
-        for (int step_index = 0; step_index < STEP_COUNT; step_index++) {
-            float step_fraction = (float(step_index) + 0.25 + 0.75 * step_jitter) / float(STEP_COUNT);
-            float march_dist = mix(step_fraction, step_fraction * step_fraction, 0.55) * MAX_TRACE_DIST;
-            vec3 sample_cam_pos = ray_origin + ray_dir_cam * march_dist;
-            if (sample_cam_pos.z >= -0.05) break;
-
-            vec4 sample_clip = gbufferProjection * vec4(sample_cam_pos, 1.0);
-            vec2 sample_uv = sample_clip.xy / max(sample_clip.w, 1e-5) * 0.5 + 0.5 + subpixel_jitter;
-            if (any(lessThan(sample_uv, vec2(0.0))) || any(greaterThan(sample_uv, vec2(1.0)))) break;
-
-            float surface_z;
-            if (!opaque_trace_depth(sample_uv, surface_z) || surface_z < -1e4) continue;
-
-            float depth_diff = surface_z - sample_cam_pos.z;
-            float hit_thickness = 0.12 + 0.14 * march_dist + 0.015 * dist_to_camera;
-            if (depth_diff > 0.016 && depth_diff < hit_thickness) {
-                float dist_weight = 1.0 - smoothstep(0.55, 1.0, step_fraction);
-                occlusion_sum += dist_weight;
-                if (has_valid_history) {
-                    vec3 hit_position = sample_cam_pos * (surface_z / sample_cam_pos.z);
-                    bounce_radiance += previous_hit_radiance(hit_position, camera_move) * dist_weight;
-                }
-                break;
-            }
-        }
-    }
-
-    bounce_radiance /= float(RAY_COUNT);
-    occlusion_sum /= float(RAY_COUNT);
-    vec4 current_ssgi = vec4(bounce_radiance * range_fade, clamp(occlusion_sum * range_fade, 0.0, 1.0));
-
+    vec4 current_ssgi = gather_bounce(camera_space_pos, trace_normal_cam, dist_to_camera, camera_move,
+                                      has_valid_history, range_fade);
     float next_sample_count;
     ssgi_out = accumulate_bounce(current_ssgi, pos_relative_to_camera, camera_move, flat_face_normal, is_plant,
                                  has_valid_history, next_sample_count);

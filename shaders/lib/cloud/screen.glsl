@@ -1,15 +1,17 @@
 #include "/lib/core/scene_depth.glsl"
 #include "/lib/cloud/state.glsl"
+float cloud_limit(SceneHit endpoint) {
+    return endpoint.found ? min(CLOUD_SKY - 32.0, length(endpoint.position)) : CLOUD_SKY;
+}
+
 // Water is the front endpoint. Glass is composed after its opaque background.
 float cloudEndpoint(vec2 screen_uv) {
     ivec2 size = ivec2(renderSize());
     ivec2 pixel = clamp(ivec2(screen_uv * size), ivec2(0), size - 1);
     float depth = front_depth(screen_uv);
     bool water = visible_interface(pixel, depth).material == MAT_WATER;
-    SceneHit endpoint;
-    if (water) endpoint = scene_hit(screen_uv, depth, true);
-    else endpoint = opaque_hit(screen_uv);
-    return endpoint.found ? min(CLOUD_SKY - 32.0, length(endpoint.position)) : CLOUD_SKY;
+    if (water) return cloud_limit(scene_hit(screen_uv, depth, true));
+    return cloud_limit(opaque_hit(screen_uv));
 }
 
 vec2 cloudOffset() {
@@ -20,11 +22,13 @@ vec2 cloudOffset() {
                : vec2(0.0);
 }
 
-float acceptEndpoint(float stop, vec2 meta) {
+float acceptEndpoint(float scene_distance, vec2 cloud_depths) {
     // Separate disocclusions from changes behind the optically active
     // segment. A thin foreground object can never borrow a sky sample.
-    float tol = 3.0 + 0.06 * min(stop, meta.y);
-    float agree = 1.0 - smoothstep(0.35 * tol, 2.0 * tol, abs(stop - meta.y));
-    float clear = meta.x > 0.0 ? smoothstep(1.08, 1.52, min(stop, meta.y) / meta.x) : 0.0;
-    return max(agree, clear);
+    float tolerance = 3.0 + 0.06 * min(scene_distance, cloud_depths.y);
+    float depth_agreement =
+        1.0 - smoothstep(0.35 * tolerance, 2.0 * tolerance, abs(scene_distance - cloud_depths.y));
+    float cloud_in_front =
+        cloud_depths.x > 0.0 ? smoothstep(1.08, 1.52, min(scene_distance, cloud_depths.y) / cloud_depths.x) : 0.0;
+    return max(depth_agreement, cloud_in_front);
 }
