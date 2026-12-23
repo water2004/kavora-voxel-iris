@@ -35,13 +35,18 @@ float plantExposure(vec3 point) {
 
 // Screen-space GI is already zero for off-screen hits. Only the camera
 // needs highlights and the energy reserved for the later reflection pass.
-Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, bool secondary,
-                      bool covered, float water_depth, vec4 screen_gi) {
+const int DIRECT_VIEW = 0;
+const int SUBMERGED_SURFACE = 1;
+const int SECONDARY_HIT = 2;
+
+Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, int view_path,
+                      float water_depth, vec4 screen_gi) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
     float roughness = max(0.045, material.finish.roughness);
-    bool direct_view = !secondary && !covered;
+    bool direct_view = view_path == DIRECT_VIEW;
+    bool secondary = view_path == SECONDARY_HIT;
     Highlight highlight = Highlight(shading_normal, direction_to_camera, material.finish.f0,
                                     direct_view ? roughness * roughness * roughness * roughness : 0.0);
     vec3 base_reflectance = filmFresnel(material.finish, material.wet_film);
@@ -55,10 +60,10 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     ivec3 emitter_cell = source.emission_level > 0.0 && source.id != MAT_ENTITY
                              ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
                              : ivec3(-1);
-    LocalLighting local = local_lighting(surface, emitter_cell, highlight, material.albedo,
-                                         broad_specular_fraction, secondary);
-    SunLighting sun = sunlight(surface, source.id, material.scattering, water_depth, highlight,
-                               secondary ? 1 : KV_SHADOW_TAPS);
+    LocalLighting local =
+        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary);
+    SunLighting sun =
+        sunlight(surface, source.id, material.scattering, water_depth, highlight, secondary ? 1 : KV_SHADOW_TAPS);
 
     // Mirror energy is reserved for a later reflection query. Counting
     // the same energy here would brighten smooth surfaces twice.
@@ -71,7 +76,8 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
         ambient *= plantExposure(cellSpace(surface.position));
     }
     if (source.id == MAT_FOLIAGE && water_depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
-    vec3 diffuse_radiance = KV_EMISSION * material.emission + diffuse * (ambient + sun.diffuse + local.diffuse + 0.0035);
+    vec3 diffuse_radiance =
+        KV_EMISSION * material.emission + diffuse * (ambient + sun.diffuse + local.diffuse + 0.0035);
     vec3 outgoing = diffuse_radiance + energy * ambient;
     vec3 camera = diffuse_radiance + sun.specular + local.specular + (energy - mirror_energy) * ambient;
     if (source.id == MAT_LAVA && !material.has_specular_map) {

@@ -113,6 +113,3 @@ float screenRay(vec3 ray_origin, vec3 ray_direction, float reach, bool through_w
     }
     return 0.0;
 }
-
-// The screen, the secondary hit and the unobstructed pixel behind the
-// surface are distinct ray endpoints. Beer attenuation precedes blending.

@@ -22,3 +22,17 @@ float cloud_tag(float distance_metres, float contribution) {
 float cloud_distance(float tag) {
     return CLOUD_DISTANCE_SCALE / (SKY_TAG - tag);
 }
+
+// The integer bit selects transmission. Reserve a gap at the next integer
+// so a half-float round trip cannot turn reflection into transmission.
+float water_tag(bool transmitted, float distance_ratio) {
+    return WATER_TAG + (transmitted ? 1.0 : 0.0) + 0.99 * distance_ratio;
+}
+
+bool water_transmitted(float tag) {
+    return tag >= WATER_TAG + 1.0;
+}
+
+float water_distance_ratio(float tag) {
+    return min(0.999, fract(tag) / 0.99);
+}

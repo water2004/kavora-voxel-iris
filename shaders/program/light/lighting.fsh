@@ -50,8 +50,8 @@ void main() {
     // Compute vertical water depth above this opaque pixel (used for underwater caustics).
     float water_depth = 0.0;
     float depth = front_depth(uv);
-    bool is_under_water = material_id != MAT_HAND
-        && visible_interface(ivec2(gl_FragCoord.xy), depth).material == MAT_WATER;
+    bool is_under_water =
+        material_id != MAT_HAND && visible_interface(ivec2(gl_FragCoord.xy), depth).material == MAT_WATER;
     if (is_overworld && material_id != MAT_HAND) {
         if (isEyeInWater == 1 && !is_under_water) {
             water_depth = max(0.05, -opaque.position.y);
@@ -70,7 +70,8 @@ void main() {
                               lighting.parallax_visibility, sky_light, normal_and_light.z);
     MaterialSample source =
         MaterialSample(material_id, color_and_shadow.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
-    Shading shaded = shade_surface(surface, source, dir_to_camera, false, is_under_water, water_depth, ssgi_sample);
+    Shading shaded = shade_surface(surface, source, dir_to_camera, is_under_water ? SUBMERGED_SURFACE : DIRECT_VIEW,
+                                   water_depth, ssgi_sample);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     lit_scene_out = vec4(final_radiance, shaded.roughness);
     camera_light_out = vec4(shaded.camera, 1.0);

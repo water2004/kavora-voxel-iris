@@ -47,7 +47,7 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
     // Account for refracted/reflected optical motion on flat water surfaces.
     float optical_trust = 1.0;
     if (is_liquid && abs(octDecode(visible_interface(pixel_xy, front.near_depth).normal).y) > 0.9) {
-        prev_pos.xz += opticalOffset(current_pos, surface_tag - WATER_TAG, optical_trust);
+        prev_pos.xz += opticalOffset(current_pos, surface_tag, optical_trust);
     }
 
     vec4 prev_clip =

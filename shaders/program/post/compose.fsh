@@ -82,7 +82,6 @@ void main() {
         return;
     }
 
-    SceneHit opaque = opaque_hit(uv);
     int material_id = unpackSurfaceId(face_meta);
     bool is_hand = material_id == MAT_HAND;
     if (front.found && (is_hand || material_id == MAT_ENTITY)) motion_tag = ACTOR_TAG;
@@ -91,31 +90,34 @@ void main() {
     bool is_water = has_transparent && transparent_layer.material == MAT_WATER;
     bool is_glass_pane = has_transparent && !is_water;
 
-    if (is_glass_pane) hdr_color = background_behind_glass(hdr_color, dist_to_front);
-
-    // Shade water refraction/reflection or glass/ice pane optics; otherwise add glossy reflections on smooth solids.
+    float surface_sky_light = 1.0;
     if (has_transparent) {
-        vec4 transparent_color = texelFetch(colortex4, pixel_xy, 0);
-        if (is_water) hdr_color = lit_opaque.rgb;
-        vec3 transparent_normal = octDecode(transparent_layer.normal);
-        float medium_thickness =
-            opaque.found && dot(opaque.position - front.position, ray_dir) > 0.0
-                    && (!is_water || dot(opaque.position - front.position, transparent_normal) < 0.0)
-                ? length(opaque.position - front.position)
-                : 0.0;
-        float optical_parallax;
-        hdr_color = interfaceRadiance(hdr_color, front.position, ray_dir, transparent_normal, transparent_layer.material,
-                                      transparent_layer.sky, transparent_color, medium_thickness, optical_parallax);
-        motion_tag = is_water ? WATER_TAG + optical_parallax : GLASS_TAG;
-    } else if (front.found && opaque.found && lit_opaque.a < 0.56 && !is_hand) {
-        hdr_color = gloss(hdr_color, front.position, ray_dir, face_meta);
+        surface_sky_light = transparent_layer.sky;
+        vec3 normal = octDecode(transparent_layer.normal);
+        if (is_water) {
+            SceneHit opaque = opaque_hit(uv);
+            vec3 to_bed = opaque.position - front.position;
+            bool behind = opaque.found && dot(to_bed, ray_dir) > 0.0 && dot(to_bed, normal) < 0.0;
+            OpticalPath background = OpticalPath(lit_opaque.rgb, behind ? length(to_bed) : 0.0);
+            hdr_color = shade_water(background, front.position, ray_dir, normal, surface_sky_light, motion_tag);
+        } else {
+            vec4 glass = texelFetch(colortex4, pixel_xy, 0);
+            vec3 background = background_behind_glass(hdr_color, dist_to_front);
+            hdr_color = shade_glass(background, front.position, ray_dir, normal, transparent_layer, glass);
+            motion_tag = GLASS_TAG;
+        }
+    } else if (front.found && !is_hand) {
+        vec4 surface = textureLod(colortex1, sceneUV(uv), 0.0);
+        surface_sky_light = surface.w;
+        if (lit_opaque.a < 0.56) {
+            vec4 response = texelFetch(colortex2, pixel_xy, 0);
+            if (peak(response.rgb) > 0.0 && opaque_hit(uv).found)
+                hdr_color = gloss(hdr_color, front.position, ray_dir, face_meta, surface, response);
+        }
     }
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
     if (!is_hand) {
-        float surface_sky_light = front.found ? (has_transparent ? transparent_layer.sky
-                                                                       : textureLod(colortex1, sceneUV(uv), 0.0).w)
-                                                    : 1.0;
         float fog_reach = front.found ? dist_to_front : fogRange(float(fogSteps));
         hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, front.found, surface_sky_light);
     }

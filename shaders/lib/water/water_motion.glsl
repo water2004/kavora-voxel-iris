@@ -38,9 +38,9 @@ vec3 lobeSlope(vec3 view_direction, vec3 wave_normal, float eta, float normal_sc
 // Find the horizontal displacement of the water point whose outgoing ray
 // still intersects the same object from the previous camera. Minimize the
 // angular residual in the tangent plane with damping for folded highlights.
-vec2 opticalOffset(vec3 eye_offset, float code, out float confidence) {
-    bool transmitted = code >= 1.0;
-    float distance_ratio = min(0.999, fract(code) / 0.99);
+vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
+    bool transmitted = water_transmitted(surface_tag);
+    float distance_ratio = water_distance_ratio(surface_tag);
     float view_distance = length(eye_offset);
     vec3 view_direction = eye_offset / view_distance;
     vec2 world_xz = cameraPosition.xz + eye_offset.xz;
