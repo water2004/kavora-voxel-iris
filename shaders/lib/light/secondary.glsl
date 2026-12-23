@@ -132,9 +132,9 @@ vec3 hitRadiance(OpticalHit h, vec3 d, bool water, float depth) {
         vec3 normal_sample = textureLod(blockNormals, h.uv, h.mip).rgb;
         n = decode_surface_normal(normal_sample, mat3(h.tangent, h.bitangent, h.face), ao);
     }
-    Receiver hit = Receiver(h.point, h.face, n, h.base, spec, cellId(h.cell.x), ao, 1.0,
-        skyAccess(h.cell), cellGlow(h.cell.x), 0.0, depth, h.maskFill, vec4(0.0));
+    Surface surface = Surface(h.point, h.face, n, ao, 1.0, skyAccess(h.cell), 0.0);
+    MaterialSample source = MaterialSample(cellId(h.cell.x), h.base, spec, cellGlow(h.cell.x), h.maskFill);
     // Secondary receivers reuse the cached per-light visibility. They
     // never need a second integration over the area of every emitter.
-    return shadeSurface(hit, -d, true, water).outgoing;
+    return shade_surface(surface, source, -d, true, water, depth, vec4(0.0)).outgoing;
 }

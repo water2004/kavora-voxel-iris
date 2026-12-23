@@ -31,6 +31,15 @@ InterfaceLayer interfaceAt(vec2 screen_uv) {
     return InterfaceLayer(raw_data.xy, int(packed_code & 255u), raw_data.w);
 }
 
+// Call after surfaceAt has already ruled out sky.
+bool is_distant_surface(vec2 screen_uv) {
+#ifdef VOXY
+    return textureLod(depthtex1, sceneUV(screen_uv), 0.0).r >= 1.0;
+#else
+    return false;
+#endif
+}
+
 // Reconstructs the 3D position (relative to camera, world axes) at screen_uv.
 // include_transparent = true reads depthtex0 (frontmost surface); false reads depthtex1 (opaque surface behind water).
 // Returns false when the pixel is sky (depth == 1.0).
