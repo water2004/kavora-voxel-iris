@@ -1,12 +1,13 @@
 #include "/program/surface/common_vertex.glsl"
+#include "/lib/iris/tangent.glsl"
 #include "/lib/world/record_lamps.glsl"
 #include "/lib/surface/vegetation.glsl"
 
 #include "/lib/iris/terrain.glsl"
 
 void main() {
-    init_surface_vertex(vaPosition + chunkOffset);
-    set_texture_right_dir(at_tangent);
+    vec4 camera_space_pos = init_surface_vertex(vaPosition + chunkOffset);
+    texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
 
     material_id = terrain_material();
     vec3 block_center_relative = terrain_block_center(pos_relative_to_camera);
@@ -21,7 +22,7 @@ void main() {
     if (isFoliage(material_id)) {
         pos_relative_to_camera.xz +=
             windOffset(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
-        vec4 camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
-        gl_Position = sceneClip(projectionMatrix * camera_space_pos);
+        camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
     }
+    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
 }

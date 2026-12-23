@@ -2,6 +2,6 @@
 
 // Shadow vertex shader for non-terrain casters (entities, block entities, and position-only draws).
 void main() {
-    init_shadow_vertex(vaPosition);
-    apply_shadow_distortion();
+    vec4 shadow_view_pos = init_shadow_vertex(vaPosition);
+    project_shadow_vertex(shadow_view_pos);
 }

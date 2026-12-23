@@ -16,13 +16,9 @@ in vec4 at_midBlock;
 // Center UV of this face's sprite inside the gtexture atlas, provided per vertex by Iris.
 // Together with vaUV0 at the corner, abs(texture_uv - mc_midTexCoord) gives the sprite's half-size in atlas UV.
 in vec2 mc_midTexCoord;
-// Per-vertex texture tangent in model space (provided by Iris):
-// at_tangent.xyz = direction of texture +U in model space.
-// at_tangent.w   = +1 or -1 flip sign used with cross(tangent, normal) to get the texture +V direction.
-in vec4 at_tangent;
 
 int terrain_material() {
-    return max(1, int(mc_Entity.x + 0.5));
+    return max(MAT_DEFAULT, int(mc_Entity.x + 0.5));
 }
 
 // Capture the undeformed block. Wind moves vertices without moving the

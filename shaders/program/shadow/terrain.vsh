@@ -6,6 +6,7 @@
 // Terrain shadow pass also captures the surrounding voxel scene (block shapes, faces, and lamps)
 // into 3D images and SSBOs for voxel GI and local lighting.
 #include "/lib/iris/terrain.glsl"
+#include "/lib/iris/tangent.glsl"
 uniform mat3 normalMatrix;
 uniform mat4 shadowModelViewInverse;
 
@@ -28,7 +29,6 @@ void main() {
         float sky_light = vertex_light_levels().y;
         vec2 wind_xz = windOffset(pos_relative_to_camera, material_id, at_midBlock.y, sky_light);
         shadow_view_pos.xyz += transpose(mat3(shadowModelViewInverse)) * vec3(wind_xz.x, 0.0, wind_xz.y);
-        gl_Position = projectionMatrix * shadow_view_pos;
     }
 
     CapturedLamp lamp = capture_lamp(material_id, at_midBlock.w, block_center_relative, gtexture, mc_midTexCoord,
@@ -41,8 +41,9 @@ void main() {
         // Publish each face once from its low-UV corner; never let water overwrite a waterlogged plant cutout.
         if (material_id != MAT_WATER && all(lessThan(texture_uv, mc_midTexCoord))) {
             mat3 normal_to_world_axes = mat3(shadowModelViewInverse) * normalMatrix;
-            recordFace(voxel_cell, normal_to_world_axes * vaNormal, normal_to_world_axes * at_tangent.xyz,
-                       at_tangent.w, mc_midTexCoord, 2.0 * (mc_midTexCoord - texture_uv), vertex_color.rgb);
+            vec4 tangent = world_texture_tangent(shadowModelViewInverse);
+            recordFace(voxel_cell, normal_to_world_axes * vaNormal, tangent.xyz, tangent.w,
+                       mc_midTexCoord, 2.0 * (mc_midTexCoord - texture_uv), vertex_color.rgb);
         }
         vec3 block_color = lamp.uses_sprite_color
                                ? lamp.sprite_color
@@ -51,5 +52,5 @@ void main() {
         imageAtomicMax(sceneOut, voxel_cell, encodeCell(material_id, lamp.level, block_color));
     }
 
-    apply_shadow_distortion();
+    project_shadow_vertex(shadow_view_pos);
 }

@@ -1,15 +1,14 @@
 #include "/program/surface/common_vertex.glsl"
+#include "/lib/iris/tangent.glsl"
 
 // Item/armor-trim ID from item.properties for the currently drawn entity item (-1 if unmapped), provided by Iris.
 uniform int currentRenderedItemId;
-// Per-vertex texture tangent in model space (provided by Iris):
-// at_tangent.xyz = direction of texture +U in model space.
-// at_tangent.w   = +1 or -1 flip sign used with cross(normal, tangent) to get the texture +V direction.
-in vec4 at_tangent;
+const int ITEM_ARMOR_TRIM = 80;
 
 void main() {
-    init_surface_vertex(vaPosition);
-    set_texture_right_dir(at_tangent);
-    material_id = 16;
-    if (currentRenderedItemId == 80) glow_strength = 1.0;
+    vec4 camera_space_pos = init_surface_vertex(vaPosition);
+    texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
+    material_id = MAT_ENTITY;
+    if (currentRenderedItemId == ITEM_ARMOR_TRIM) glow_strength = 1.0;
+    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
 }

@@ -1,6 +1,9 @@
 #include "/program/surface/common_vertex.glsl"
+#include "/lib/iris/tangent.glsl"
 
 void main() {
-    init_surface_vertex(vaPosition);
-    material_id = 32;
+    vec4 camera_space_pos = init_surface_vertex(vaPosition);
+    texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
+    material_id = MAT_HAND;
+    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
 }
