@@ -11,24 +11,33 @@ struct SunLighting {
 vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec3 light_direction,
                             vec3 underwater_direction, float water_depth) {
     vec3 water_extinction = waterAttenuation(viewerClimate());
-    float water_path = water_depth / underwater_direction.y;
-    vec3 entry = camera_relative_position + underwater_direction * water_path;
-    vec3 transmission = shadowAt(entry, light_direction, 1) * cloudShadow(entry)
-                        * waterBeamThrough(light_direction, underwater_direction, water_path, water_extinction);
+    float flat_path = water_depth / underwater_direction.y;
+    float water_path = flat_path;
     vec3 voxel_position = cellSpace(camera_relative_position) + 0.025 * face_normal;
-    if (worldContains(ivec3(floor(voxel_position)))) {
+    float detail_weight = 1.0 - smoothstep(37.0, 53.0, length(camera_relative_position.xz));
+    vec3 transmission = vec3(0.0);
+    if (detail_weight > 0.0 && worldContains(ivec3(floor(voxel_position)))) {
         float traced_path;
-        vec3 detail =
+        transmission =
             waterSunlight(voxel_position, light_direction, underwater_direction, water_extinction, traced_path);
-        if (traced_path > 0.0) {
-            float detail_weight = 1.0 - smoothstep(37.0, 53.0, length(camera_relative_position.xz));
-            transmission = mix(transmission, detail, detail_weight);
+        if (traced_path > 0.0)
             water_path = mix(water_path, traced_path, detail_weight);
-        }
+        else
+            detail_weight = 0.0;
+    } else {
+        detail_weight = 0.0;
+    }
+    // A valid near hit already sampled both shadow maps at the interface.
+    if (detail_weight < 1.0) {
+        vec3 entry = camera_relative_position + underwater_direction * flat_path;
+        vec3 flat_beam = shadowAt(entry, light_direction, 1) * cloudShadow(entry)
+                         * waterBeamThrough(light_direction, underwater_direction, flat_path, water_extinction);
+        transmission = mix(flat_beam, transmission, detail_weight);
     }
     float footprint = render_pixel_span(length(camera_relative_position));
-    transmission *= mix(1.0, causticGain(voxel_position, light_direction, underwater_direction, water_path),
-                        1.0 - smoothstep(0.08, 0.35, footprint));
+    if (footprint < 0.35)
+        transmission *= mix(1.0, causticGain(voxel_position, light_direction, underwater_direction, water_path),
+                            1.0 - smoothstep(0.08, 0.35, footprint));
     return transmission;
 }
 

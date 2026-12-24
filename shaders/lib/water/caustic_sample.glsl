@@ -18,6 +18,9 @@ float focusAt(vec3 uv) {
 float causticGain(vec3 sample_position, vec3 light, vec3 bent, float path) {
     if (path <= 0.0) return 1.0;
     float depth = path * bent.y;
+    float visible = smoothstep(0.075, 0.44, light.y) * (1.0 - 0.58 * rainStrength);
+    visible *= 1.0 - smoothstep(28.0, 49.0, depth);
+    if (KV_CAUSTICS * visible == 0.0) return 1.0;
     vec2 entry_xz = cameraPosition.xz + ((sample_position - eyePoint()) + path * bent).xz;
     float wind = waveStrength(entry_xz);
     // The swell changes the entry point over a longer period. Apply its
@@ -27,7 +30,5 @@ float causticGain(vec3 sample_position, vec3 light, vec3 bent, float path) {
     float plane = depth * wind * KV_CHOP / (FOCUS_DEPTH * FOCUS_WIND);
     vec3 uv = vec3(origin / 16.0, clamp(plane - 0.5, 0.5, 7.5) / 8.0);
     float gain = focusAt(uv);
-    float visible = smoothstep(0.075, 0.44, light.y) * (1.0 - 0.58 * rainStrength);
-    visible *= 1.0 - smoothstep(28.0, 49.0, depth);
     return max(0.0, mix(1.0, gain, KV_CAUSTICS * visible * min(1.0, plane)));
 }
