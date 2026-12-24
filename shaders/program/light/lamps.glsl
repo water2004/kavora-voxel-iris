@@ -144,8 +144,10 @@ void main() {
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
-    // The smoothed biome weights can change even when the eye is still.
-    if ((changes & brick_has_water) != 0u && viewerClimate() != previous_lamp_climate
+    // Biome weights can decay for many seconds after the RGB extinction
+    // has settled. Only the extinction enters a lamp's water segments.
+    if ((changes & brick_has_water) != 0u
+        && waterAttenuation(viewerClimate()) != waterAttenuation(previous_lamp_climate)
         && lights[TILE_WORDS * tile] != 0u)
         changes |= brick_light_changed;
     changes &= brick_light_changed | brick_edited;
