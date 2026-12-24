@@ -200,15 +200,14 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     bool dense = count > DETAIL_LIMIT;
     float detail = secondary || dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
     vec3 sum = distant * (1.0 - detail);
-    LampCursor cursor = LampCursor(0, uvec2(0), ivec3(0), uvec2(0));
-    if (dense) cursor.bricks = uvec2(lights[tile + 2], lights[tile + 3]);
+    LampCursor cursor = beginLamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
-    if (!dense && inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell));
+    if ((!dense || !secondary) && inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell), dense);
     for (;;) {
         ivec3 cell;
         uint lamp_bit;
-        if (!nextLamp(cursor, tile, count, receiver_position, cell, lamp_bit)) break;
+        if (!nextLamp(cursor, tile, count, receiver_position, !secondary, cell, lamp_bit)) break;
         if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
         uvec2 emitter = worldLoad(cell);
         uint kind = worldKind(emitter);

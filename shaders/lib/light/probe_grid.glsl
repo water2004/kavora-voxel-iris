@@ -26,8 +26,9 @@ uvec2 directProbe(int index) {
     return probeData[directBase + index];
 }
 
-// Three unused high bytes in each filtered probe store visibility for
-// up to eight nearby lights. A zero bit in all three masks requires tracing.
+// Six free bytes per filtered probe. Dense receivers cache 24 proofs,
+// sparse receivers use the second byte pair for the analytic cube path.
+// A zero bit always means the pixel shader must trace the original rays.
 struct BeamMasks {
     uint clear_path;
     uint opaque;
@@ -35,15 +36,18 @@ struct BeamMasks {
 };
 
 uvec2 beam_payload(BeamMasks masks, int axis) {
-    if (axis == 0) return uvec2(masks.clear_path, masks.opaque) << 24u;
-    if (axis == 1) return uvec2(masks.cubes_only, 0u) << 24u;
-    return uvec2(0u);
+    uvec2 paths = uvec2(masks.clear_path, masks.opaque);
+    if (axis == 1) paths |= uvec2(masks.cubes_only << 8u, 0u);
+    return (paths >> (8 * axis)) << 24u;
 }
 
-BeamMasks read_beam_masks(int probe_index) {
+BeamMasks read_beam_masks(int probe_index, bool dense) {
     int first_lobe = 3 * probe_index;
-    uvec2 first_pair = filteredLobe(first_lobe) >> 24u;
-    return BeamMasks(first_pair.x, first_pair.y, filteredLobe(first_lobe + 1).x >> 24u);
+    uvec2 paths = filteredLobe(first_lobe) >> 24u;
+    uvec2 middle = filteredLobe(first_lobe + 1) >> 24u;
+    if (!dense) return BeamMasks(paths.x, paths.y, middle.x);
+    paths |= (middle << 8u) | ((filteredLobe(first_lobe + 2) >> 24u) << 16u);
+    return BeamMasks(paths.x, paths.y, 0u);
 }
 
 ivec3 gridBase() {

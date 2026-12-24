@@ -58,7 +58,7 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
     BeamMasks masks = BeamMasks(0u, 0u, 0u);
     int tile = lightTile(vec3(cell) + 0.5);
     int count = int(lights[tile]);
-    if (count == 0 || count > DETAIL_LIMIT) return masks;
+    if (count == 0) return masks;
     vec3 origin = vec3(cell) + 0.5 - eyePoint();
     vec4 clip = gbufferProjection * gbufferModelView * vec4(origin, 1.0);
     if (max(abs(clip.x), abs(clip.y)) > clip.w + 2.9 || dot(origin, origin) > 26.0 * 26.0) return masks;
@@ -73,17 +73,19 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
         }
         if (face_index == 6) return masks;
     }
-    for (int light_index = 0; light_index < count; light_index++) {
-        ivec3 lamp = emitterCell(tile, light_index);
+    LampCursor cursor = beginLamps(tile, count);
+    ivec3 lamp;
+    uint lamp_bit;
+    while (nextLamp(cursor, tile, count, vec3(cell) + 0.5, true, lamp, lamp_bit)) {
+        if (lamp_bit == 0u) break;
         ivec3 cell_distance = abs(lamp - cell);
         if (dot(vec3(cell_distance), vec3(cell_distance)) > 15.0 * 15.0) continue;
         uint code = classifyBeam(cell, lamp);
-        uint lamp_bit = 1u << light_index;
         if (code == CLEAR_BEAM)
             masks.clear_path |= lamp_bit;
         else if (code == BLOCKED_BEAM)
             masks.opaque |= lamp_bit;
-        else if (code == CUBES_ONLY)
+        else if (code == CUBES_ONLY && count <= DETAIL_LIMIT)
             masks.cubes_only |= lamp_bit;
     }
     return masks;

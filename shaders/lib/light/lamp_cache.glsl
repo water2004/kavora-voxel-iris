@@ -62,23 +62,42 @@ struct LampCursor {
     uvec2 points;
 };
 
-bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_position, out ivec3 cell, out uint bit) {
+LampCursor beginLamps(int tile, int count) {
+    uvec2 bricks = count > DETAIL_LIMIT ? uvec2(lights[tile + 2], lights[tile + 3]) : uvec2(0);
+    return LampCursor(0, bricks, ivec3(0), uvec2(0));
+}
+
+// Cached visibility is shared by every point in a cell. Its ordinal
+// must therefore depend only on the cell, even near a cutoff. Secondary
+// hits use aggregate transmission and can cull against the point itself.
+bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_position, bool use_beam_masks,
+              out ivec3 cell, out uint bit) {
     if (count <= DETAIL_LIMIT) {
         if (cursor.index == count) return false;
         bit = 1u << cursor.index;
         cell = emitterCell(tile, cursor.index++);
         return true;
     }
+    ivec3 receiver = ivec3(floor(receiver_position));
+    vec3 center = use_beam_masks ? vec3(receiver) + 0.5 : receiver_position;
+    float half_width = use_beam_masks ? 2.5 : 2.0;
     bit = 0u;
-    while ((cursor.points.x | cursor.points.y) == 0u) {
-        if ((cursor.bricks.x | cursor.bricks.y) == 0u) return false;
-        ivec3 base = ivec3(floor(receiver_position)) & ~7;
-        cursor.brick = base + 4 * (worldOffset4(worldTakeBit(cursor.bricks)) - 1);
-        vec3 distance_to_brick = max(abs(vec3(cursor.brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
-        if (dot(distance_to_brick, distance_to_brick) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
-        cursor.points = worldPointMask(cursor.brick);
+    for (;;) {
+        while ((cursor.points.x | cursor.points.y) == 0u) {
+            if ((cursor.bricks.x | cursor.bricks.y) == 0u) return false;
+            cursor.brick = (receiver & ~7) + 4 * (worldOffset4(worldTakeBit(cursor.bricks)) - 1);
+            vec3 gap = max(abs(vec3(cursor.brick) + 2.0 - center) - half_width, vec3(0.0));
+            if (dot(gap, gap) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
+            cursor.points = worldPointMask(cursor.brick);
+        }
+        cell = worldTakePoint(cursor.points, cursor.brick);
+        if (!use_beam_masks) return true;
+        vec3 gap = max(vec3(abs(cell - receiver)) - 0.5 - vec3(0.0, emitterRise(KV_THIN), 0.0), vec3(0.0));
+        if (dot(gap, gap) < NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) break;
     }
-    cell = worldTakePoint(cursor.points, cursor.brick);
+    // The cache is finite. A zero bit keeps the full per-pixel path.
+    bit = cursor.index < 24 ? 1u << cursor.index : 0u;
+    cursor.index++;
     return true;
 }
 
