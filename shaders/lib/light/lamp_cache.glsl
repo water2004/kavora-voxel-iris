@@ -68,6 +68,12 @@ LampCursor beginLamps(int tile, int count) {
     return LampCursor(0, bricks, ivec3(0), uvec2(0));
 }
 
+// The upper byte of each of three filtered lobes holds visibility bits.
+// Beyond these 24 proofs every light still gets individual visibility rays.
+uint beam_bit(int ordinal) {
+    return ordinal < 24 ? 1u << ordinal : 0u;
+}
+
 // Cached visibility is shared by every point in a cell. Its ordinal
 // must therefore depend only on the cell, even near a cutoff. Secondary
 // hits use aggregate transmission and can cull against the point itself.
@@ -96,9 +102,7 @@ bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_positi
         vec3 gap = max(vec3(abs(cell - receiver)) - 0.5 - vec3(0.0, emitterRise(KV_THIN), 0.0), vec3(0.0));
         if (dot(gap, gap) < NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) break;
     }
-    // The cache is finite. A zero bit keeps the full per-pixel path.
-    bit = cursor.index < 24 ? 1u << cursor.index : 0u;
-    cursor.index++;
+    bit = beam_bit(cursor.index++);
     return true;
 }
 

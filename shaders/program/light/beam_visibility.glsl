@@ -5,7 +5,7 @@ const uint CLEAR_BEAM = 1u;
 const uint BLOCKED_BEAM = 2u;
 const uint CUBES_ONLY = 3u;
 
-uint classifyBeam(ivec3 receiver, ivec3 target) {
+uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
     ivec3 delta = target - receiver;
     ivec3 absolute_delta = abs(delta);
     int count = max(absolute_delta.x, max(absolute_delta.y, absolute_delta.z));
@@ -13,7 +13,6 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
     int axis = absolute_delta.x == count ? 0 : absolute_delta.y == count ? 1 : 2;
     vec2 span = vec2(axis == 0 ? absolute_delta.yz : axis == 1 ? absolute_delta.xz : absolute_delta.xy);
     ivec3 cell_step = sign(delta);
-    uint emitter_kind = worldKind(worldLoad(target));
     // Inset of the source in its cell, including its offset along Y.
     float source_inset = 0.499 - emitterRadius(emitter_kind) - emitterRise(emitter_kind);
     float slab_count = float(count);
@@ -55,7 +54,7 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
     return open ? CLEAR_BEAM : solid_cubes_only ? CUBES_ONLY : TRACE_BEAM;
 }
 
-BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
+BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
     BeamMasks masks = BeamMasks(0u, 0u, 0u);
     int tile = lightTile(vec3(cell) + 0.5);
     int count = int(lights[tile]);
@@ -78,10 +77,16 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
     ivec3 lamp;
     uint lamp_bit;
     while (nextLamp(cursor, tile, count, vec3(cell) + 0.5, true, lamp, lamp_bit)) {
-        if (lamp_bit == 0u) break;
+        // Small tiles already have an exact list. For crowded tiles keep
+        // the same order as the brick walk, including fully occluded lights.
+        // On overflow the header stays zero and pixels walk all bricks.
+        if (cursor.index > lamp_list_capacity) return masks;
+        uint emitter_kind = worldKind(worldLoad(lamp));
+        if (count > DETAIL_LIMIT) store_lamp(list_base, cursor.index - 1, lamp, emitter_kind);
+        if (lamp_bit == 0u) continue;
         ivec3 cell_distance = abs(lamp - cell);
         if (dot(vec3(cell_distance), vec3(cell_distance)) > 15.0 * 15.0) continue;
-        uint code = classifyBeam(cell, lamp);
+        uint code = classifyBeam(cell, lamp, emitter_kind);
         if (code == CLEAR_BEAM)
             masks.clear_path |= lamp_bit;
         else if (code == BLOCKED_BEAM)
@@ -89,5 +94,6 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
         else if (code == CUBES_ONLY && count <= DETAIL_LIMIT)
             masks.cubes_only |= lamp_bit;
     }
+    if (count > DETAIL_LIMIT) probeData[list_base].x = uint(cursor.index + 1);
     return masks;
 }

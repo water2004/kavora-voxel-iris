@@ -6,7 +6,11 @@
 void main() {
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = gridBase() + probe_cell;
-    int output_lobe = 3 * gridIndex(probe_cell);
+    int probe_index = gridIndex(probe_cell);
+    int output_lobe = 3 * probe_index;
+    // A skipped probe must never expose a list from the previous grid origin.
+    int list_base = lamp_list_base(probe_index);
+    probeData[list_base].x = 0u;
     uvec2 center_voxel = worldLoad(cell);
     uint center_kind = worldKind(center_voxel);
     if (center_kind == KV_UNKNOWN || center_kind == KV_SOLID) {
@@ -44,7 +48,7 @@ void main() {
         }
         total_weight += neighbor_weight;
     }
-    BeamMasks visibility = classify_lamps(cell, center_kind);
+    BeamMasks visibility = classify_lamps(cell, center_kind, list_base);
     for (int lobe_axis = 0; lobe_axis < 3; lobe_axis++) {
         probeData[output_lobe + lobe_axis] = uvec2(packEnergy(positive_face_irradiance[lobe_axis] / total_weight),
                                                    packEnergy(negative_face_irradiance[lobe_axis] / total_weight))

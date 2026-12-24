@@ -203,18 +203,31 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     LampCursor cursor = beginLamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
-    if ((!dense || !secondary) && inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell), dense);
+    int list_base = 0;
+    int cached_count = -1;
+    if ((!dense || !secondary) && inGrid(probe_cell)) {
+        int probe_index = gridIndex(probe_cell);
+        visibility = read_beam_masks(probe_index, dense);
+        if (dense) {
+            list_base = lamp_list_base(probe_index);
+            cached_count = int(probeData[list_base].x) - 1;
+        }
+    }
     for (;;) {
         ivec3 cell;
-        uint lamp_bit;
-        if (!nextLamp(cursor, tile, count, receiver_position, !secondary, cell, lamp_bit)) break;
+        uint lamp_bit, kind;
+        if (cached_count >= 0) {
+            if (cursor.index == cached_count) break;
+            load_lamp(list_base, cursor.index, cell, kind);
+            lamp_bit = beam_bit(cursor.index++);
+        } else if (!nextLamp(cursor, tile, count, receiver_position, !secondary, cell, lamp_bit)) break;
         if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
-        uvec2 emitter = worldLoad(cell);
-        uint kind = worldKind(emitter);
+        uint emitter = texelFetch(voxelScene, cell, 0).r;
+        if (cached_count < 0) kind = worldKind(uvec2(emitter, texelFetch(voxelBounds, cell, 0).r));
         vec3 to_light = lampCenter(cell, kind) - receiver_position;
         float distance_squared = dot(to_light, to_light);
         float weight = mix(nearLampWeight(distance_squared), 1.0, detail);
-        float intensity = weight * lampIntensity(worldEmission(emitter), distance_squared, kind == KV_SOLID);
+        float intensity = weight * lampIntensity(cellGlow(emitter), distance_squared, kind == KV_SOLID);
         if (intensity <= 0.0) continue;
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
@@ -227,7 +240,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
             highlight = max(0.0, dot(specular_lobe.normal, light_direction))
                         * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
-        vec3 source = emitter_tint(emitter.x) * intensity;
+        vec3 source = emitter_tint(emitter) * intensity;
         vec3 unoccluded = (light_cosine * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
         source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, secondary, unoccluded,

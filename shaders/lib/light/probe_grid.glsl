@@ -2,8 +2,8 @@
 #define KV_PROBE_GRID
 #include "/lib/core/storage.glsl"
 #include "/lib/core/cell.glsl"
-// Three contiguous planes of uvec2 pairs. Draft probes scroll in world
-// space. Filtered probes and direct light are indexed relative to the eye.
+// Draft probes scroll in world space. Filtered probes, direct light and
+// the current frame's lamp lists are indexed relative to the eye.
 const ivec3 gridSize = ivec3(64, 40, 64);
 const int probeCount = gridSize.x * gridSize.y * gridSize.z;
 const int draftBase = 3 * probeCount;
@@ -24,6 +24,29 @@ uvec2 draftLobe(int index) {
 
 uvec2 directProbe(int index) {
     return probeData[directBase + index];
+}
+
+// Each probe owns a fixed span of pairs. Word zero holds the exclusive
+// end of a complete list. Zero means uncached, one means no nearby lamps.
+// All three coordinates are local to the current 128 x 64 x 128 volume.
+const int lamp_pairs_per_probe = 24;
+const int lamp_list_capacity = 2 * lamp_pairs_per_probe - 1;
+
+int lamp_list_base(int probe_index) {
+    return directBase + probeCount + lamp_pairs_per_probe * probe_index;
+}
+
+void store_lamp(int base, int ordinal, ivec3 cell, uint kind) {
+    int word = ordinal + 1;
+    uint entry = uint(cell.x | (cell.y << 8) | (cell.z << 16)) | (kind << 24u);
+    probeData[base + word / 2][word & 1] = entry;
+}
+
+void load_lamp(int base, int ordinal, out ivec3 cell, out uint kind) {
+    int word = ordinal + 1;
+    uint entry = probeData[base + word / 2][word & 1];
+    cell = ivec3((uvec3(entry) >> uvec3(0, 8, 16)) & 255u);
+    kind = entry >> 24u;
 }
 
 // Six free bytes per filtered probe. Dense receivers cache 24 proofs,
