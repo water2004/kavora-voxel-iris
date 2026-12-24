@@ -9,6 +9,9 @@ const int probeCount = gridSize.x * gridSize.y * gridSize.z;
 const int draftBase = 3 * probeCount;
 const int directBase = draftBase + 3 * probeCount;
 layout(std430, binding = KV_BIND_LIGHT_GRID) buffer LightGrid {
+    // xy is the actual jitter in logical UVs, zw is the active render size.
+    // The external upscaler only exposes jitter for the current frame.
+    vec4 light_viewport[2];
     uvec2 probeData[];
 };
 uvec2 filteredLobe(int index) {

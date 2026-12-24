@@ -1,6 +1,6 @@
 // colortex10.a stores the PREVIOUS frame's distance in blocks, not
 // colortex7's motion tag. Negative values exclude non-static receivers
-// from SSGI. Keep within the finite range of a half-float attachment.
+// from the static TAA path. Keep within the finite range of a half-float attachment.
 const float SKY_HISTORY = -1.0;
 const float FORWARD_HISTORY = -1.5;
 const float ACTOR_HISTORY = -2.0;

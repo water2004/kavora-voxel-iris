@@ -5,7 +5,7 @@
 #include "/lib/sky/weather.glsl"
 
 in vec2 uv;
-// G-buffer inputs from surface/opaque.fsh + half-res filtered SSGI (colortex12):
+// G-buffer inputs from surface/opaque.glsl + half-resolution irradiance (colortex12):
 //   colortex0: rgb = base color, a = corner shadow
 //   colortex1: xy = detailed normal (oct), z = block light, w = sky light
 //   colortex2: LabPBR specular/roughness/metalness texture
@@ -13,8 +13,8 @@ in vec2 uv;
 uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex12;
 
 // Deferred lighting outputs:
-//   colortex6 (lit_scene_out):       rgb = shaded radiance, a = roughness
-//   colortex0 (camera_light_out):    rgb = direct/indirect light for reflections, a = 1.0
+//   colortex6 (lit_scene_out):       rgb = outgoing radiance, a = range
+//   colortex0 (camera_light_out):    rgb = direct/indirect light for the camera, a = roughness
 //   colortex2 (sharp_reflection_out): rgb = sqrt(mirror reflection), a = wet film factor
 /* RENDERTARGETS: 6,0,2 */
 layout(location = 0) out vec4 lit_scene_out;
@@ -29,7 +29,7 @@ void main() {
     if (!opaque.found) {
         // Sky pixel: evaluate sky dome radiance directly.
         lit_scene_out = vec4(skyRadiance(worldRay(uv)), 0.0);
-        camera_light_out = lit_scene_out;
+        camera_light_out = KV_DEBUG == 8 ? vec4(0.0) : lit_scene_out;
         sharp_reflection_out = vec4(0.0);
         return;
     }
@@ -61,9 +61,10 @@ void main() {
         }
     }
 
-    vec4 ssgi_sample = vec4(0.0);
-    if (enable_screen_gi && material_id != MAT_HAND) {
-        ssgi_sample = upsample_ssgi(uv, length(opaque.position), flat_face_normal, isFoliage(material_id));
+    vec4 irradiance = vec4(0.0);
+    if (trace_diffuse && material_id != MAT_HAND) {
+        vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
+        irradiance = upsample_irradiance(uv, length(opaque.position), receiver_normal);
     }
 
     Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_shadow.a,
@@ -71,9 +72,12 @@ void main() {
     MaterialSample source =
         MaterialSample(material_id, color_and_shadow.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
     Shading shaded = shade_surface(surface, source, dir_to_camera, is_under_water ? SUBMERGED_SURFACE : DIRECT_VIEW,
-                                   water_depth, ssgi_sample);
+                                   water_depth, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
-    lit_scene_out = vec4(final_radiance, shaded.roughness);
-    camera_light_out = vec4(shaded.camera, 1.0);
+    // Diffuse rays reproject into the same unfogged surface used by reflections.
+    // A zero range marks sky and first-person geometry as invalid history.
+    float range = material_id == MAT_HAND ? 0.0 : length(opaque.position);
+    lit_scene_out = vec4(shaded.outgoing, range);
+    camera_light_out = vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness);
     sharp_reflection_out = vec4(sqrt(shaded.sharp), shaded.film);
 }

@@ -16,6 +16,8 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
 }
 
 void main() {
+    if (gl_GlobalInvocationID == uvec3(0))
+        light_viewport[frameCounter & 1] = vec4(currentJitter(), renderSize());
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = gridBase() + probe_cell;
     vec3 center = vec3(cell) + 0.5;

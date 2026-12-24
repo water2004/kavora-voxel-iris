@@ -10,12 +10,12 @@
 
 in vec2 uv;
 // Scene inputs:
-//   colortex0: camera-space lit scene (unattenuated, used for reflections/glass)
+//   colortex0: camera radiance (rgb) + roughness (a)
 //   colortex1: detailed normal & lightmap
 //   colortex2: sharp reflection & wet film factor
 //   colortex3: flat face normal & material_id
 //   colortex4: transparent surface color (water/glass)
-//   colortex6: deferred lit opaque radiance (rgb) + roughness (a)
+//   colortex6: deferred lit opaque radiance (rgb) + range (a)
 //   colortex8: forward-rendered overlays (particles, glint, beams, outlines)
 uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex6, colortex8;
 
@@ -52,7 +52,8 @@ float cloud_motion_tag(float surface_tag, float surface_distance, vec3 backgroun
 void main() {
     ivec2 pixel_xy = ivec2(gl_FragCoord.xy);
     vec4 lit_opaque = textureLod(colortex6, sceneUV(uv), 0.0);
-    vec3 hdr_color = texelFetch(colortex0, pixel_xy, 0).rgb;
+    vec4 camera_light = texelFetch(colortex0, pixel_xy, 0);
+    vec3 hdr_color = camera_light.rgb;
 
     vec3 ray_dir = worldRay(uv);
     SceneHit front = front_hit(uv);
@@ -63,7 +64,7 @@ void main() {
     float motion_tag = front.found ? OPAQUE_TAG : SKY_TAG;
 
     if (KV_DEBUG != 0) {
-        composed_hdr_out = vec4(clamp(lit_opaque.rgb, vec3(0.0), vec3(4096.0)), motion_tag);
+        composed_hdr_out = vec4(clamp(hdr_color, vec3(0.0), vec3(4096.0)), motion_tag);
         return;
     }
 
@@ -78,7 +79,7 @@ void main() {
     // Glass sees the clouds behind it. Water ends the cloud ray at its
     // surface. Resolve the layer once, then composite on the correct side.
     bool render_layer = render_clouds && isEyeInWater == 0 && !is_hand;
-    bool glossy_candidate = front.found && !has_transparent && !is_hand && lit_opaque.a < 0.56;
+    bool glossy_candidate = front.found && !has_transparent && !is_hand && camera_light.a < 0.56;
     SceneHit opaque = front;
     if (is_water || render_layer || glossy_candidate) opaque = opaque_hit(uv);
     vec4 cloud_layer = vec4(0.0);

@@ -11,5 +11,6 @@ vec3 display_lighting(Shading shaded, Surface surface, MaterialSample source, bo
         if (distant) return vec3(0.03, 0.87, 0.25);
         return vec3(0.03, 0.12, 0.35);
     }
+    if (KV_DEBUG == 8) return shaded.indirect;
     return shaded.outgoing;
 }

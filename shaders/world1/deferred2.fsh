@@ -1,4 +1,4 @@
 #version 430 core
 #define KV_END
-#define SSGI_FILTER_STRIDE 3.0
-#include "/program/light/ssgi_filter.fsh"
+#define DIFFUSE_FINAL_FILTER
+#include "/program/light/diffuse_filter.fsh"

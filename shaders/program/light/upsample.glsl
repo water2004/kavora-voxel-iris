@@ -1,31 +1,28 @@
-// Depth- and normal-aware bilateral upsample from half-resolution SSGI (colortex12) to full resolution.
-vec4 upsample_ssgi(vec2 screen_uv, float dist_to_camera, vec3 flat_face_normal, bool is_plant) {
-    if (dist_to_camera > 45.0) return vec4(0.0);
-    vec2 half_res_size = vec2(textureSize(colortex12, 0));
-    ivec2 full_res_size = ivec2(renderSize());
-    vec2 half_texel_pos = screen_uv * half_res_size - 0.5;
-    vec2 base_uv = (floor(half_texel_pos) + 0.5) / half_res_size;
-    vec2 uv_step = 1.0 / half_res_size;
-    float depth_sensitivity = 1.0 / max(0.06, (is_plant ? 0.12 : 0.06) * dist_to_camera);
+#include "/program/light/irradiance_grid.glsl"
 
+// A missing half-resolution receiver falls back to the probes. Compare
+// radial distances for both projections, including the edges of the screen.
+uniform sampler2D colortex20;
 
-    vec4 weighted_sum = vec4(0.0);
-    float total_weight = 0.0;
-    for (int offset_y = 0; offset_y <= 1; offset_y++) {
-        for (int offset_x = 0; offset_x <= 1; offset_x++) {
-            vec2 sample_uv = clamp(base_uv + vec2(float(offset_x), float(offset_y)) * uv_step, uv_step * 0.5,
-                                   1.0 - uv_step * 0.5);
-            float depth_val = textureLod(depthtex1, sceneUV(sample_uv), 0.0).r;
-            if (depth_val >= 1.0) continue;
-            float sample_dist = -camera_z(depth_val);
-            ivec2 full_px = clamp(ivec2(sample_uv * vec2(full_res_size)), ivec2(0), full_res_size - 1);
-            vec3 sample_normal = octDecode(texelFetch(colortex3, full_px, 0).xy);
-            float normal_dot = max(0.0, dot(sample_normal, flat_face_normal));
-            float normal_weight = is_plant ? (0.5 + 0.5 * normal_dot) : pow(normal_dot, 8.0);
-            float sample_weight = exp(-abs(sample_dist - dist_to_camera) * depth_sensitivity) * normal_weight;
-            weighted_sum += textureLod(colortex12, sample_uv, 0.0) * sample_weight;
-            total_weight += sample_weight;
-        }
+vec4 upsample_irradiance(vec2 screen_uv, float range, vec3 normal) {
+    ivec2 size = textureSize(colortex12, 0);
+    vec2 texel = irradiance_texel(screen_uv, size);
+    ivec2 base = ivec2(floor(texel));
+    vec2 fraction = fract(texel);
+    float tolerance = 0.035 + 3.0 * render_pixel_span(range);
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int corner = 0; corner < 4; ++corner) {
+        ivec2 offset = ivec2(corner & 1, corner >> 1);
+        ivec2 pixel = clamp(base + offset, ivec2(0), size - 1);
+        vec4 receiver = texelFetch(colortex20, pixel, 0);
+        if (receiver.w <= 0.0) continue;
+        float alignment = max(0.0, dot(octDecode(receiver.yz), normal));
+        vec2 axis_weight = mix(1.0 - fraction, fraction, vec2(offset));
+        float weight = axis_weight.x * axis_weight.y * pow(alignment, 8.0)
+                       * exp(-abs(receiver.x - range) / tolerance);
+        sum += texelFetch(colortex12, pixel, 0).rgb * weight;
+        total += weight;
     }
-    return total_weight > 1e-4 ? weighted_sum / total_weight : textureLod(colortex12, screen_uv, 0.0);
+    return vec4(sum / max(total, 1e-6), KV_DIFFUSE_WEIGHT * smoothstep(0.0, 0.25, total));
 }

@@ -10,9 +10,11 @@ struct OpticalPath {
 };
 
 float screen_path(vec3 origin, vec3 direction, bool underwater, out OpticalPath path) {
-    vec2 hit_uv;
-    float confidence = screenRay(origin, direction, underwater ? 40.0 : 96.0, underwater, hit_uv, path.travel);
-    path.radiance = confidence > 0.0 ? textureLod(colortex6, sceneUV(hit_uv), 0.0).rgb : vec3(0.0);
+    ScreenHit hit;
+    float confidence =
+        screenRay(origin, direction, underwater ? 40.0 : 96.0, glossy_trace, underwater, hit);
+    path.travel = hit.travel;
+    path.radiance = confidence > 0.0 ? textureLod(colortex6, sceneUV(hit.uv), 0.0).rgb : vec3(0.0);
     return confidence;
 }
 
@@ -37,6 +39,30 @@ OpticalPath trace_air(vec3 origin, vec3 direction, float openness, float slope_d
     return blend_paths(fallback, screen, confidence);
 }
 
+vec4 registered_bed(vec3 hit_position) {
+    vec3 projected_hit = toScreen(hit_position);
+    if (projected_hit.z <= 0.0 || any(greaterThanEqual(abs(projected_hit.xy - 0.5), vec2(0.5)))) return vec4(0.0);
+    vec2 pixel = projected_hit.xy / pixelSize() - 0.5;
+    ivec2 base_pixel = ivec2(floor(pixel));
+    vec2 fraction = fract(pixel);
+    float pixel_span = max(1e-6, render_pixel_span(length(hit_position)));
+    vec4 radiance_and_weight = vec4(0.0);
+    for (int corner = 0; corner < 4; corner++) {
+        ivec2 corner_offset = ivec2(corner & 1, corner >> 1);
+        ivec2 sample_pixel = base_pixel + corner_offset;
+        if (any(greaterThanEqual(uvec2(sample_pixel), uvec2(renderSize())))) continue;
+        SceneHit surface = opaque_hit((vec2(sample_pixel) + 0.5) * pixelSize());
+        if (!surface.found) continue;
+        vec2 axis_weight = mix(1.0 - fraction, fraction, vec2(corner_offset));
+        float sample_weight = axis_weight.x * axis_weight.y
+                              * (1.0 - smoothstep(1.0, 2.0, length(surface.position - hit_position) / pixel_span));
+        if (sample_weight > 0.0)
+            radiance_and_weight += sample_weight * vec4(texelFetch(colortex6, sample_pixel, 0).rgb, 1.0);
+    }
+    return vec4(radiance_and_weight.rgb / max(radiance_and_weight.a, 1e-6),
+                min(1.0, radiance_and_weight.a) * screen_edge_support(projected_hit.xy));
+}
+
 // A screen hit and the voxel fallback may end at different depths.
 // Attenuate each path over its own length before blending at a silhouette.
 OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath background) {
@@ -52,7 +78,7 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath
     OpticalHit hit;
     OpticalPath fallback = background;
     if (traceWorld(origin, direction, 36.0, hit)) {
-        vec4 bed = registeredBed(hit.point);
+        vec4 bed = registered_bed(hit.point);
         fallback = OpticalPath(bed.rgb, length(hit.point - origin));
         if (bed.a < 0.999) {
             float depth = max(0.01, origin.y - hit.point.y);

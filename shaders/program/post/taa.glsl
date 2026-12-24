@@ -1,7 +1,3 @@
-bool brick_was_edited(ivec3 cell_position) {
-    return worldContains(cell_position) && changes[brickIndex(cell_position)] != 0u;
-}
-
 #include "/lib/temporal/history_filter.glsl"
 
 // The current frame gives us both a colour range for history clipping and

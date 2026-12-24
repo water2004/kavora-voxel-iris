@@ -1,12 +1,12 @@
 // All scene inputs stay unlit until composite. Only layer 8 uses hardware blending.
 /* Iris reads the symbolic buffer formats before GLSL compilation.
-const int colortex0Format = RGBA16F;  // albedo and AO, then camera radiance
+const int colortex0Format = RGBA16F;  // albedo and AO, then camera radiance and roughness
 const int colortex1Format = RGBA16;   // shading normal, block and sky light
 const int colortex2Format = RGBA8;    // LabPBR bytes, then sharp energy and film
 const int colortex3Format = RGBA16;   // face normal, surface class, emission
 const int colortex4Format = RGBA8;    // front dielectric tint, opacity
 const int colortex5Format = RGBA16;   // interface normal, class and depth source, skylight
-const int colortex6Format = RGBA16F;  // unattenuated, opaque scene radiance
+const int colortex6Format = RGBA16F;  // unattenuated outgoing radiance and range for secondary rays
 const int colortex7Format = RGBA16F;  // composed HDR
 const int colortex8Format = RGBA16F;  // forward transparency
 const int colortex9Format = RGBA16F;  // premultiplied cloud radiance and opacity
@@ -25,14 +25,8 @@ const int colortex17Format = R32F;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
-#if defined(KV_UPSCALE) && defined(KV_SSGI)
-/* The SDK owns resolved RGB. Its output alpha carries no scene history.
-const int colortex18Format = R16F;
-*/
-const bool colortex18Clear = false;
-#endif
-#ifdef KV_SSGI
-/* Persistent half-resolution temporal SSGI history and reprojection metadata.
+#ifdef KV_DIFFUSE_TRACE
+/* Half-resolution irradiance + second moment, and range + normal + history length.
 const int colortex19Format = RGBA16F;
 const int colortex20Format = RGBA16F;
 */

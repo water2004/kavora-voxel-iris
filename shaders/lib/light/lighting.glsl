@@ -3,6 +3,7 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
+#include "/lib/core/blue_noise.glsl"
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/distant.glsl"
 #include "/lib/sky/weather.glsl"
@@ -17,6 +18,7 @@
 // Radiance returned to another ray excludes the specular lobe seen only by
 // the camera. Primary pixels and off-screen hits share the same material.
 struct Shading {
+    vec3 indirect;
     vec3 outgoing;
     vec3 camera;
     vec3 sharp;
@@ -33,14 +35,14 @@ float plantExposure(vec3 point) {
     return mix(0.72, 1.0, smoothstep(0.0, 0.78, fract(point.y)));
 }
 
-// Screen-space GI is already zero for off-screen hits. Only the camera
+// Secondary hits use probe lighting for subsequent bounces. Only the camera
 // needs highlights and the energy reserved for the later reflection pass.
 const int DIRECT_VIEW = 0;
 const int SUBMERGED_SURFACE = 1;
 const int SECONDARY_HIT = 2;
 
 Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, int view_path,
-                      float water_depth, vec4 screen_gi) {
+                      float water_depth, vec4 traced_irradiance) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
@@ -70,21 +72,23 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 reflected_energy =
         material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
     vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
-    vec3 ambient = local.ambient * surface.ambient_occlusion;
-    ambient = ambient * (1.0 - screen_gi.a * KV_SSGI_AO) + screen_gi.rgb * KV_SSGI_STRENGTH;
+    // A first hit already accounts for visibility. Replace the corresponding
+    // fraction of the probe estimate instead of adding another bounce on top.
+    vec3 ambient = mix(local.ambient, traced_irradiance.rgb, traced_irradiance.a) * surface.ambient_occlusion;
     if (source.id == MAT_FOLIAGE) {
         ambient *= plantExposure(cellSpace(surface.position));
     }
     if (source.id == MAT_FOLIAGE && water_depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
-    vec3 diffuse_radiance =
-        KV_EMISSION * material.emission + diffuse * (ambient + sun.diffuse + local.diffuse + 0.0035);
-    vec3 outgoing = diffuse_radiance + energy * ambient;
-    vec3 camera = diffuse_radiance + sun.specular + local.specular + (energy - mirror_energy) * ambient;
+    // Keep display gain out of feedback. The next bounce samples outgoing
+    // radiance, so applying the slider to it would amplify light on each frame.
+    vec3 direct = KV_EMISSION * material.emission + diffuse * (sun.diffuse + local.diffuse + 0.0035);
+    vec3 outgoing = direct + (diffuse + energy) * ambient;
+    vec3 camera = direct + sun.specular + local.specular + (diffuse + energy - mirror_energy) * ambient * KV_BOUNCE;
     if (source.id == MAT_LAVA && !material.has_specular_map) {
         outgoing = molten(material.albedo);
         camera = outgoing;
         mirror_energy = vec3(0.0);
     }
-    return Shading(outgoing, camera, mirror_energy, sun.transmission, roughness, material.wet_film);
+    return Shading(ambient * KV_BOUNCE, outgoing, camera, mirror_energy, sun.transmission, roughness, material.wet_film);
 }
 #endif

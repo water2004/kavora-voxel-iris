@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_NETHER
-#include "/program/light/ssgi.fsh"
+#include "/program/light/diffuse.fsh"

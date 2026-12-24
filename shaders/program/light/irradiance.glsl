@@ -6,7 +6,7 @@ bool refreshProbe(ivec3 cell) {
     int mask = KV_GI_INTERVAL - 1;
     int phase = (cell.y + ((cell.z + cellOrigin().z) >> 4)) & mask;
     return frameCounter <= 1 || !inGrid(previous_probe) || windowMoved() || phase == (frameCounter & mask)
-           || changes[brickIndex(cell)] != 0u;
+           || brick_was_edited(cell);
 }
 
 float probeSky(ivec3 cell, uvec2 origin_voxel) {

@@ -5,6 +5,8 @@
 // One directory shared by shadow capture, visible terrain and the receivers.
 // Each 16 m section names 64 bricks. Vertex duplicates are idempotent.
 // The two masks count occupied cells, never vertices or fragments.
+const uint brick_edited = 1u;
+const uint brick_occupied = 2u;
 const int local_brick_count = cellCount / (4 * 4 * 4);
 const ivec3 sections = ivec3(32, 16, 32);
 const int sectionCount = sections.x * sections.y * sections.z;
@@ -18,7 +20,7 @@ struct LampBrick {
 const uint maskCount = 4096u;
 layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uvec2 pointSources[local_brick_count];
-    uint changes[local_brick_count];
+    uint brick_flags[local_brick_count];
     uvec2 activeBricks[sectionCount];
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // centre, extent, inspected, mean emissive mask
@@ -157,6 +159,10 @@ RegionalLamp read_lamp(int brick_index, int cell_index, uint representative) {
 int brickIndex(ivec3 cell) {
     ivec3 brick = cell >> 2;
     return flatten(brick.xzy, extent.xz / 4);
+}
+
+bool brick_was_edited(ivec3 cell) {
+    return worldContains(cell) && (brick_flags[brickIndex(cell)] & brick_edited) != 0u;
 }
 
 int worldTakeBit(inout uvec2 mask) {

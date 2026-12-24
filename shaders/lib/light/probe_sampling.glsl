@@ -12,7 +12,7 @@ vec3 irradianceAt(ivec3 world_cell, vec3 surface_normal, float sky_access) {
         irradiance += surface_normal[axis] * surface_normal[axis]
                       * energy(surface_normal[axis] > 0.0 ? axis_samples.x : axis_samples.y);
     }
-    return mix(distant_irradiance, irradiance * KV_BOUNCE, grid_weight);
+    return mix(distant_irradiance, irradiance, grid_weight);
 }
 
 vec3 cellFlux(vec3 camera_relative_position) {

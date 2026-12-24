@@ -102,27 +102,49 @@ bool crossHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, floa
 
 // Walk cells in increasing distance along the ray. On an edge or corner,
 // advance all tied axes together so zero-width cells cannot block the ray.
-bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit surface_hit) {
+bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit surface_hit,
+                out vec3 transmittance) {
+    transmittance = vec3(1.0);
     vec3 grid_origin = cellSpace(ray_origin);
     ivec3 cell = ivec3(floor(grid_origin));
     ivec3 step_direction = ivec3(sign(ray_direction));
     vec3 stride = 1.0 / max(abs(ray_direction), vec3(1e-6));
-    vec3 inverse_direction = mix(-stride, stride, greaterThanEqual(ray_direction, vec3(0.0)));
-    vec3 next_crossing =
-        mix(fract(grid_origin), 1.0 - fract(grid_origin), greaterThanEqual(ray_direction, vec3(0.0))) * stride;
+    bvec3 forward = greaterThanEqual(ray_direction, vec3(0.0));
+    vec3 inverse_direction = mix(-stride, stride, forward);
+    vec3 next_crossing = mix(fract(grid_origin), 1.0 - fract(grid_origin), forward) * stride;
+    next_crossing = mix(next_crossing, vec3(1e30), equal(step_direction, ivec3(0)));
     vec3 face_normal = vec3(0.0);
     float entry_distance = 0.0;
     while (entry_distance < reach && worldContains(cell)) {
+        // A clear brick contains no occupied texel, even on cutout faces.
+        // Advance the same grid walk to its first exit plane in one step.
+        if ((brick_flags[brickIndex(cell)] & brick_occupied) == 0u) {
+            ivec3 offset = cell & 3;
+            ivec3 remaining = abs(3 * max(step_direction, ivec3(0)) - offset);
+            vec3 boundary = next_crossing + vec3(remaining) * stride;
+            entry_distance = min(boundary.x, min(boundary.y, boundary.z));
+            bvec3 crossed = lessThanEqual(boundary, vec3(entry_distance));
+            // Count intervening cell planes on the other axes. Force the
+            // exit axes across the boundary even at grazing incidence.
+            vec3 planes = floor((entry_distance - next_crossing) * abs(ray_direction)) + 1.0;
+            vec3 crossed_planes = mix(clamp(planes, vec3(0.0), vec3(remaining)), vec3(remaining + 1), crossed);
+            ivec3 steps = ivec3(crossed_planes);
+            cell += steps * step_direction;
+            next_crossing += vec3(steps) * stride;
+            face_normal = -vec3(ivec3(crossed) * step_direction);
+            continue;
+        }
         float exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
         uvec2 voxel = worldLoad(cell);
         uint kind = worldKind(voxel);
         int material_id = cellId(voxel.x);
-        if (material_id == MAT_FOLIAGE || crystal(material_id) || coral(material_id)) {
+        if (kind == KV_GLASS && material_id != MAT_ICE) {
+            transmittance *= glassTransmission(voxel);
+        } else if (material_id == MAT_FOLIAGE || crystal(material_id) || coral(material_id)) {
             if (crossHit(cell, voxel, ray_origin, ray_direction, entry_distance, min(exit_distance, reach),
                          surface_hit))
                 return true;
-        } else if (entry_distance > 0.0 && voxel.x != 0u && kind != KV_WATER && material_id != MAT_TINTED_GLASS
-                   && material_id != MAT_CLEAR_GLASS) {
+        } else if (entry_distance > 0.0 && voxel.x != 0u && kind != KV_WATER) {
             float hit_distance = entry_distance;
             vec3 face = face_normal;
             bool hit = true;
@@ -143,4 +165,9 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
         entry_distance = exit_distance;
     }
     return false;
+}
+
+bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit surface_hit) {
+    vec3 transmittance;
+    return traceWorld(ray_origin, ray_direction, reach, surface_hit, transmittance);
 }

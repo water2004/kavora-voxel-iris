@@ -134,7 +134,7 @@ void main() {
     barrier();
     for (int brick_index = int(lane); brick_index < candidates; brick_index += 64) {
         ivec3 brick_position = sourceBrick(base, brick_index);
-        if (worldContains(brick_position) && changes[brickIndex(brick_position)] != 0u) atomicOr(dirty, 1u);
+        if (brick_was_edited(brick_position)) atomicOr(dirty, 1u);
     }
     barrier();
     if (lane == 0u) lampDirty[tile] = dirty;

@@ -76,14 +76,14 @@ const bool render_clouds = false;
 #define KV_GI_FILTER 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 1.75 2.0]
 #define KV_BOUNCE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_AO_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5]
-#define KV_SSGI
-#ifdef KV_SSGI
-const bool enable_screen_gi = true;
+#define KV_DIFFUSE_TRACE
+#ifdef KV_DIFFUSE_TRACE
+const bool trace_diffuse = true;
 #else
-const bool enable_screen_gi = false;
+const bool trace_diffuse = false;
 #endif
-#define KV_SSGI_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
-#define KV_SSGI_AO 0.65 // [0.0 0.2 0.4 0.5 0.65 0.8 1.0]
+#define KV_DIFFUSE_SAMPLES 1 // [1 2 3 4]
+#define KV_DIFFUSE_WEIGHT 0.85 // [0.25 0.5 0.65 0.75 0.85 0.95 1.0]
 #define KV_SHADOW_TAPS 9 // [4 6 9 12 16 24]
 #define KV_SHADOW_SOFTNESS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
 #define KV_CONTACT_SHADOW
@@ -147,5 +147,5 @@ const bool enable_auto_exposure = false;
 #define KV_WARMTH 0.0 // [-1.0 -0.75 -0.5 -0.25 0.0 0.25 0.5 0.75 1.0]
 #define KV_EV 0.0 // [-2.0 -1.5 -1.0 -0.5 -0.25 0.0 0.25 0.5 1.0 1.5 2.0]
 #define KV_SATURATION 1.0 // [0.5 0.75 0.9 1.0 1.1 1.2 1.4]
-#define KV_DEBUG 0 // [0 1 2 3 4 5 6 7]
+#define KV_DEBUG 0 // [0 1 2 3 4 5 6 7 8]
 #endif

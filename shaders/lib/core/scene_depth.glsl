@@ -62,14 +62,14 @@ InterfaceLayer visible_interface(ivec2 pixel, float near_depth) {
     return InterfaceLayer(layer.xy, int(code & 255u), layer.w);
 }
 
-// The SSGI filter compares positive axial depths. Ray tests use negative camera Z.
+// Contact shadow rays use negative camera Z.
 float camera_z(float depth) {
     float ndc_z = depth * 2.0 - 1.0;
     return (gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
            / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
 }
 
-// Both contact shadows and SSGI exclude the sky and the near hand depth range.
+// Contact shadows exclude the sky and the near hand depth range.
 bool opaque_trace_depth(vec2 screen_uv, out float surface_z) {
     float depth = textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
     if (depth >= 1.0 || depth < 0.56) return false;
