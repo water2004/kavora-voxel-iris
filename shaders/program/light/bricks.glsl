@@ -1,7 +1,7 @@
 #include "/lib/world/scene.glsl"
+#include "/program/light/build_shapes.glsl"
 
 shared uint emitter_mask[2];
-shared uint shadow_layer[4];
 shared uint flags;
 
 // Direct light depends on the emitter and transmission, not the animated
@@ -18,35 +18,37 @@ bool changes_light(uvec2 previous, uvec2 voxel) {
 void main() {
     uint lane = gl_LocalInvocationIndex;
     if (lane < 2u) emitter_mask[lane] = 0u;
-    if (lane < 4u) shadow_layer[lane] = 0u;
     if (lane == 0u) flags = 0u;
     barrier();
 
     ivec3 cell = 4 * ivec3(gl_WorkGroupID) + worldOffset4(int(lane));
-    uint index = previousBase + 2u * uint(world_slot_index(cell));
+    uint slot = uint(world_slot_index(cell));
+    uint index = previousBase + 2u * slot;
     uvec2 voxel = worldLoad(cell);
     uint kind = worldKind(voxel);
+    uint cell_address = shape_cell(cell);
+    uint signature;
+    uint handle = build_shape(directory[cell_address], voxel, kind, signature);
+    directory[cell_address] = encode_blocker(voxel, kind, handle);
+    uint history = previous_shape + slot;
+    bool shape_changed = directory[history] != signature;
+    directory[history] = signature;
     if (worldEmission(voxel) > 0.0 && cellId(voxel.x) != MAT_LAVA)
         atomicOr(emitter_mask[lane >> 5u], 1u << (lane & 31u));
-    if (kind != KV_UNKNOWN && kind != KV_AIR && kind != KV_THIN) {
-        uint bit = 1u << (lane & 15u);
-        atomicOr(shadow_layer[lane >> 4u], kind == KV_SOLID ? bit << 16u : bit);
-    }
 
     uvec2 previous = directoryPair(index);
     uint cell_flags = kind == KV_WATER ? brick_has_water : voxel.x == 0u ? 0u : brick_has_surface;
-    if (frameCounter <= 1 || voxel != previous) {
+    if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
-        if (frameCounter <= 1 || changes_light(previous, voxel)) cell_flags |= brick_light_changed;
+        if (frameCounter <= 1 || shape_changed || changes_light(previous, voxel)) cell_flags |= brick_light_changed;
     }
     if (cell_flags != 0u) atomicOr(flags, cell_flags);
     directory[index] = voxel.x;
     directory[index + 1u] = voxel.y;
     barrier();
 
-    int brick = brickIndex(cell);
-    if (lane < 4u) shadow_layers[4 * brick + lane] = shadow_layer[lane];
     if (lane == 0u) {
+        int brick = brickIndex(cell);
         pointSources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
         brick_flags[brick] = flags;
     }

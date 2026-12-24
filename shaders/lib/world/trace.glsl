@@ -149,7 +149,7 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
             vec3 face = face_normal;
             bool hit = true;
             if (kind == KV_PARTIAL || kind == KV_THIN) {
-                hit = shapeHit(voxel, grid_origin - vec3(cell), inverse_direction, entry_distance,
+                hit = shapeHit(cell, voxel, grid_origin - vec3(cell), inverse_direction, entry_distance,
                                min(exit_distance, reach), face, hit_distance);
                 hit_distance = max(entry_distance, hit_distance);
             }

@@ -37,14 +37,15 @@ uint classifyBeam(ivec3 receiver, ivec3 target) {
                                     : axis == 1 ? ivec3(column, slab, row)
                                                 : ivec3(column, row, slab);
                 if (cell_offset == absolute_delta) continue;
-                uvec2 sample_voxel = worldLoad(receiver + cell_offset * cell_step);
-                uint kind = worldKind(sample_voxel);
-                if (kind == KV_UNKNOWN) return TRACE_BEAM;
-                if ((kind != KV_AIR && kind != KV_THIN)) {
+                // Both endpoints belong to the resident grid. Every cell
+                // in this sweep lies inside their axis-aligned bounds.
+                uint blocker = blocker_at(receiver + cell_offset * cell_step);
+                bool solid = (blocker >> shadow_shift) == shadow_solid;
+                if (blocker != 0u) {
                     open = false;
-                    if (kind != KV_SOLID) solid_cubes_only = false;
+                    if (!solid) solid_cubes_only = false;
                 }
-                if (kind != KV_SOLID && column >= blocking_min.x && column <= blocking_max.x
+                if (!solid && column >= blocking_min.x && column <= blocking_max.x
                     && row >= blocking_min.y && row <= blocking_max.y)
                     blocked = false;
             }

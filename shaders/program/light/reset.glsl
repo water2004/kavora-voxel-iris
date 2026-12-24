@@ -1,4 +1,4 @@
-#include "/lib/world/directory.glsl"
+#include "/lib/world/shape_pool.glsl"
 layout(local_size_x = 64) in;
 const ivec3 workGroups = ivec3(16384, 1, 1);
 uniform sampler2D blockSpecular;
@@ -41,6 +41,8 @@ void inspectMask(uint index) {
 void main() {
     if (gl_WorkGroupID.x < uint(maskCount)) inspectMask(gl_WorkGroupID.x);
     uint invocation_index = gl_GlobalInvocationID.x;
+    if (invocation_index == 0u) rectangle_count = mask_count = 0u;
+    directory[shape_heads + invocation_index] = 0u;
     if (invocation_index < tagCount) directory[invocation_index] = 0u;
     if (invocation_index < uint(activeBricks.length()))
         activeBricks[invocation_index] = extraBricks[invocation_index] = uvec2(0u);

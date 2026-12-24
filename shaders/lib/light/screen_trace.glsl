@@ -2,9 +2,8 @@
 #define KV_SCREEN_TRACE
 #include "/lib/core/view.glsl"
 
-// Short-range screen-space contact shadow ray march along a local light ray using depthtex1.
-// Catches fine sub-voxel geometry (grass blades, flowers, fences, modded shapes)
-// uniformly for all local lights without per-block special cases.
+// Optional contact for detail missing from the block capture. It follows
+// camera depth, so it can also occlude an already resolved penumbra.
 float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 dir_to_light, float max_trace_dist) {
     if (!enable_contact_shadows) return 1.0;
     float dist_to_camera = length(pos_relative_to_camera);

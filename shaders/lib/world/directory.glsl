@@ -21,14 +21,12 @@ struct LampBrick {
 // collisions by comparing both words, including cropped model faces.
 const uint maskCount = 4096u;
 layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
-    // Each horizontal 4x4 layer has two bit planes. Full cubes block
-    // immediately. Shapes and transmitting media need the original voxel.
-    uint shadow_layers[4 * local_brick_count];
     uvec2 pointSources[local_brick_count];
     uint brick_flags[local_brick_count];
     uvec2 activeBricks[sectionCount];
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // centre, extent, inspected, mean emissive mask
+    uint rectangle_count, mask_count;
     uint directory[];
 };
 // The fixed header describes bricks. Large tables live in a runtime-sized
@@ -164,12 +162,6 @@ RegionalLamp read_lamp(int brick_index, int cell_index, uint representative) {
 int brickIndex(ivec3 cell) {
     ivec3 brick = cell >> 2;
     return flatten(brick.xzy, extent.xz / 4);
-}
-
-uint shadow_cell(ivec3 cell) {
-    if (!worldContains(cell)) return 0u;
-    uint layer = shadow_layers[4 * brickIndex(cell) + (cell.y & 3)];
-    return (layer >> ((cell.x & 3) + 4 * (cell.z & 3))) & 0x10001u;
 }
 
 bool brick_was_edited(ivec3 cell) {

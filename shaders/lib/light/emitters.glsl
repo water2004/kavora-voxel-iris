@@ -98,7 +98,7 @@ bool cubeRay(vec3 ray_origin, vec3 ray_direction, ivec3 target, out vec3 box) {
     // A 14 m light radius plus subcell offsets crosses at most 26 planes.
     for (int crossing = 0; crossing < 27; crossing++) {
         if (cell == target) break;
-        if (worldKind(worldLoad(cell)) == KV_SOLID) {
+        if ((blocker_at(cell) >> shadow_shift) == shadow_solid) {
             box = vec3(cell);
             return true;
         }
@@ -227,7 +227,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
             highlight = max(0.0, dot(specular_lobe.normal, light_direction))
                         * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
-        vec3 source = worldTint(emitter) * intensity;
+        vec3 source = emitter_tint(emitter.x) * intensity;
         vec3 unoccluded = (light_cosine * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
         source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, secondary, unoccluded,

@@ -23,7 +23,7 @@ vec3 gatherLamp(ivec3 cell, ivec3 cell_step) {
         vec3 face_normal = -ray_direction;
         if (kind == KV_PARTIAL) {
             vec3 inverse_direction = mix(vec3(1e20), ray_direction, notEqual(cell_step, ivec3(0)));
-            if (!shapeHit(voxel, 0.5 - ray_direction, inverse_direction, 0.5, 1.5, face_normal)) continue;
+            if (!shapeHit(cell, voxel, 0.5 - ray_direction, inverse_direction, 0.5, 1.5, face_normal)) continue;
         }
         vec3 albedo = worldAlbedo(voxel);
         vec3 light = cosineResponse(lampAt(cell - cell_step), face_normal);

@@ -101,7 +101,7 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
                 lampIntensity(worldEmission(emitter_voxel), distance_squared, worldKind(emitter_voxel) == KV_SOLID);
             if (strength <= 0.0) continue;
             vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
-            vec3 incoming = worldTint(emitter_voxel) * (0.25 * strength);
+            vec3 incoming = emitter_tint(emitter_voxel.x) * (0.25 * strength);
             float nearWeight = nearLampWeight(distance_squared);
             unshadowed += incoming * nearWeight;
             if (target != cell) {

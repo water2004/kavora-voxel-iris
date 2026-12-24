@@ -62,7 +62,7 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
     }
     vec3 albedo = worldAlbedo(voxel);
     vec3 outgoing =
-        min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * worldTint(voxel) * worldEmission(voxel) * 0.06;
+        min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * emitter_tint(voxel.x) * worldEmission(voxel) * 0.06;
     if (kind == KV_LEAVES && !submerged) outgoing += albedo * albedo * foliage_skylight(face_normal, sky_access);
     return min(vec3(3.0), outgoing);
 }
@@ -107,7 +107,7 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         if (kind == KV_PARTIAL) {
             float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
             vec3 inverse_direction = mix(-stride, stride, greaterThanEqual(ray_direction, vec3(0.0)));
-            if (!shapeHit(voxel, vec3(origin.cell - ray_cell) + 0.5, inverse_direction, entry_distance,
+            if (!shapeHit(ray_cell, voxel, vec3(origin.cell - ray_cell) + 0.5, inverse_direction, entry_distance,
                           exit_distance, face_normal))
                 continue;
         }

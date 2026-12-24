@@ -60,8 +60,12 @@ uint encode_shape_vertex(vec3 offset_to_center, float sky_light_uv) {
     return (1u << vertex.x) | (1u << (9 + vertex.y)) | (1u << (18 + vertex.z)) | (1u << (27u + sky_level));
 }
 
+uvec3 unpack_model_axes(uint bounds) {
+    return (uvec3(bounds) >> uvec3(0, 9, 18)) & 511u;
+}
+
 uvec3 modelAxes(uvec2 voxel) {
-    return (uvec3(voxel.y) >> uvec3(0, 9, 18)) & 511u;
+    return unpack_model_axes(voxel.y);
 }
 
 float captured_sky_light(uvec2 voxel) {
