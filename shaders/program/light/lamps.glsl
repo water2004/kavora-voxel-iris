@@ -144,9 +144,10 @@ void main() {
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
-    // Water absorption depends on the viewer's biome. Refresh wet tiles
-    // on a scroll even if all their captured cells stayed unchanged.
-    if (windowMoved() && (changes & brick_has_water) != 0u) changes |= brick_light_changed;
+    // The smoothed biome weights can change even when the eye is still.
+    if ((changes & brick_has_water) != 0u && viewerClimate() != previous_lamp_climate
+        && lights[TILE_WORDS * tile] != 0u)
+        changes |= brick_light_changed;
     changes &= brick_light_changed | brick_edited;
     if (changes != 0u) atomicOr(dirty, changes);
     barrier();

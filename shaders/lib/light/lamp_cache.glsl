@@ -5,6 +5,7 @@ const int DETAIL_LIMIT = 8;
 const int TILE_WORDS = DETAIL_LIMIT + 2;
 const int receiver_tile_count = cellCount / (8 * 8 * 8);
 layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
+    vec4 previous_lamp_climate;
     uint lights[receiver_tile_count * TILE_WORDS];
     uint lampDirty[receiver_tile_count];
     uvec2 lampData[];
