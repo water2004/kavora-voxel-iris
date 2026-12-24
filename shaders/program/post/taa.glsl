@@ -25,7 +25,7 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             only_water = only_water && is_water_tag(neighbor.w);
             min_color = min(min_color, neighbor_color);
             max_color = max(max_color, neighbor_color);
-            vec2 sample_offset = vec2(offset_x, offset_y) + jitter(frameCounter);
+            vec2 sample_offset = vec2(offset_x, offset_y) - jitter(frameCounter);
             float sample_weight =
                 exp2(-4.5 * dot(sample_offset, sample_offset)) / (1.0 + 0.5 * luminance(neighbor_color));
             weighted_color += sample_weight * neighbor_color;

@@ -4,9 +4,6 @@ layout(location = 0) out vec2 sr_motion;
 layout(location = 1) out float sr_depth;
 void export_frame(float near_depth, vec2 uv, Reprojection motion) {
     vec2 delta = motion.history_uv - uv;
-    // reprojectPixel reconstructs the physical ray through uv-currentJitter().
-    // Compare both positions in that same unjittered coordinate system.
-    if (!motion.hand) delta += currentJitter();
     sr_motion = motion.in_front ? clamp(delta, vec2(-1.0), vec2(1.0)) : vec2(0.0);
     // A cloud in front of distant terrain follows sky motion, not the hidden surface.
     sr_depth = motion.sky ? 1.0 : near_depth;

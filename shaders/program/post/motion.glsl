@@ -52,7 +52,12 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
 
     vec4 previous_clip =
         gbufferPreviousProjection * gbufferPreviousModelView * vec4(previous_position, is_directional ? 0.0 : 1.0);
-    vec2 history_uv = previous_clip.xy / max(0.0001, previous_clip.w) * 0.5 + 0.5;
+    // The raster sample at screen_uv belongs to the ray at screen_uv - jitter.
+    // The resolved history lives on pixel centres. Transport the displacement
+    // between two unjittered projections to that grid. Otherwise even a still
+    // camera resamples history at a different subpixel offset every frame.
+    vec2 previous_uv = previous_clip.xy / max(0.0001, previous_clip.w) * 0.5 + 0.5;
+    vec2 history_uv = previous_uv + currentJitter();
 
     // First-person hand stays glued to the camera rather than moving with the world.
     bool is_hand = is_actor && unpackSurfaceId(face_meta) == MAT_HAND;
