@@ -13,6 +13,7 @@ vec4 upsample_irradiance(vec2 screen_uv, vec3 position, vec3 face, vec3 normal) 
     vec3 sum = vec3(0.0);
     float total = 0.0;
     float error_sum = 0.0;
+    float history_sum = 0.0;
     for (int corner = 0; corner < 4; ++corner) {
         ivec2 offset = ivec2(corner & 1, corner >> 1);
         ivec2 pixel = clamp(base + offset, ivec2(0), size - 1);
@@ -28,10 +29,17 @@ vec4 upsample_irradiance(vec2 screen_uv, vec3 position, vec3 face, vec3 normal) 
         // Adjacent estimates share spatial taps. Interpolate their standard
         // errors without counting the four corners as independent samples.
         error_sum += weight * sqrt(estimate.a);
+        history_sum += weight * receiver.w;
         sum += estimate.rgb * weight;
         total += weight;
     }
     float normalization = 1.0 / max(total, 1e-6);
     if (total <= 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
-    return vec4(sum * normalization, error_sum * normalization);
+    // A newly exposed surface has a current world estimate but no
+    // independent temporal observations yet. Combine errors before
+    // trusting the spatial estimate as much as a converged receiver.
+    float observations = history_sum * normalization * float(KV_DIFFUSE_SAMPLES);
+    vec3 mean = sum * normalization;
+    float error = error_sum * normalization;
+    return vec4(mean, length(vec2(error, length(mean) / observations)));
 }

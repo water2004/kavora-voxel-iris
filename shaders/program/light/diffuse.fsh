@@ -10,6 +10,21 @@ uniform sampler2D colortex1, colortex6, colortex19, colortex20;
 layout(location = 0) out vec4 irradiance_and_moment;
 layout(location = 1) out vec4 receiver_history;
 
+// A 4x4 tile visits every combination of four azimuths and four
+// equal-area bands once. Interleave the high bits in 2x2 neighbourhoods.
+// A cyclic shift moves the strata through each pixel over successive
+// frames. Blue noise only has to cover the interior of each stratum.
+vec2 diffuse_sample(ivec2 pixel) {
+    ivec2 local = pixel & 3;
+    ivec2 strata = ((local & 1) << 1) | (local.yx >> 1);
+    ivec2 tile = pixel >> 2;
+    vec2 scramble = blue_noise_pair(tile, false);
+    int phase = (frameCounter + int(scramble.x * 16.0)) & 15;
+    strata ^= ivec2((phase & 1) * 2 + ((phase >> 2) & 1), ((phase >> 1) & 1) * 2 + (phase >> 3));
+    vec2 sample_pair = (vec2(strata) + blue_noise_pair(pixel, true)) * 0.25;
+    return vec2(fract(sample_pair.x + scramble.y), sample_pair.y);
+}
+
 // Cosine-weighted sampling already includes the Lambert factor. Rotate into
 // the normal map's hemisphere but never launch through the supporting face.
 vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
@@ -115,7 +130,7 @@ void main() {
     vec3 normal = visibleNormal(face, octDecode(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
-    vec2 sequence = blue_noise_pair(ivec2(gl_FragCoord.xy), true);
+    vec2 sequence = diffuse_sample(ivec2(gl_FragCoord.xy));
     uint lamp_sequence = lamp_seed(ivec2(gl_FragCoord.xy));
     vec4 estimate = vec4(0.0);
     for (int index = 0; index < KV_DIFFUSE_SAMPLES; ++index) {

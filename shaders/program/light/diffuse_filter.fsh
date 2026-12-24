@@ -43,6 +43,7 @@ void main() {
     vec3 sum = center.rgb;
     float total = 1.0;
     float variance_sum = variance;
+    float weight_squared = 1.0;
     float second_moment = dot(center.rgb, center.rgb);
     for (int row = -1; row <= 1; ++row) {
         for (int column = -1; column <= 1; ++column) {
@@ -68,17 +69,21 @@ void main() {
                            * exp(-confidence * contrast);
             sum += sample_light.rgb * weight;
             variance_sum += sample_variance * weight * weight;
+            weight_squared += weight * weight;
             second_moment += dot(sample_light.rgb, sample_light.rgb) * weight;
             total += weight;
         }
     }
     vec3 result = sum / total;
     float result_variance = variance_sum / (total * total);
-    if (stride == 1) {
-        float spatial = max(0.0, second_moment / total - dot(result, result));
-        result_variance = max(result_variance, young * spatial / total);
-        // One isolated observation has no measured variance.
-        if (receiver.w * float(KV_DIFFUSE_SAMPLES) <= 1.0 && total <= 1.0) result_variance = -1.0;
-    }
+    // Later stencils overlap. Treat the measured spread of their means
+    // as additional evidence rather than assuming 9 independent histories
+    // at every pass. The effective count uses the actual plane weights.
+    float spread = max(0.0, second_moment / total - dot(result, result));
+    float effective_count = total * total / weight_squared;
+    float spatial_error = spread / max(1.0, effective_count - 1.0);
+    result_variance = max(result_variance, spatial_error);
+    if (stride == 1 && receiver.w * float(KV_DIFFUSE_SAMPLES) <= 1.0 && total <= 1.0)
+        result_variance = -1.0;
     filtered_irradiance = vec4(result, result_variance);
 }
