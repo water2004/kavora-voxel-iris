@@ -174,9 +174,10 @@ IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, v
     float wet = clamp(0.74 * rainStrength + 0.26 * thunderStrength, 0.0, 1.0);
     float kind = 0.34 + 1.26 * (front.g - 0.31) + 0.53 * (region.g - 0.31);
     float family_blend = mix(clamp(kind, 0.0, 1.0), 0.5, 0.42 * wet);
-    float cover = clamp(0.648 + 0.42 * (region.r - 0.651) + 0.80 * (front.r - 0.651) + 0.106 * wet
-                            + 0.21 * (cloudCover() - 1.0),
-                        0.0, 0.94);
+    // Both populations share the synoptic front but retain their own
+    // fine structure and optical density. Leave clear sky between banks.
+    float ice_humidity = 0.49 + 0.53 * (region.r - 0.651) + 1.14 * (front.r - 0.651) + 0.21 * wet;
+    float cover = min(0.94, cloud_availability(ice_humidity));
     vec3 family_weights = max(
         vec3(1.0 - 2.0 * family_blend, 1.0 - abs(2.0 * family_blend - 1.0), 2.0 * family_blend - 1.0), vec3(0.0));
     vec2 response = vec2(1.9 - 1.8 * cover, 0.727 * min(1.0, 2.0 * cover * cover * cover));
@@ -264,7 +265,7 @@ IceBank icePopulation(vec4 bounds, vec3 ray_direction, float curvature, bool upp
 
 vec4 iceVeil(vec3 ray_direction, float reach, out float distance) {
     distance = 0.0;
-    if (KV_ICE_DENSITY == 0.0 || reach <= 0.0) return vec4(0.0);
+    if (KV_ICE_DENSITY == 0.0 || cloudCover() <= 0.0 || reach <= 0.0) return vec4(0.0);
     if (reach == CLOUD_SKY) reach = ICE_HORIZON;
     float curvature = max(1.0e-12, 0.5 * dot(ray_direction.xz, ray_direction.xz) / ICE_RADIUS);
     vec4 fall = iceBounds(ICE_FALL, ray_direction.y, curvature, reach);

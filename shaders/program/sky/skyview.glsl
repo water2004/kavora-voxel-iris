@@ -1,6 +1,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(24, 14, 1);
 #include "/lib/sky/air_model.glsl"
+#include "/lib/cloud/state.glsl"
 layout(rgba16f) uniform writeonly image2D skyViewOut;
 
 // The flux scale is shared with Lambertian scene lighting. Moonlight and
@@ -125,10 +126,11 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
             mean += samplesSky[step_index];
         vec3 diffuse = mean.rgb / mean.a + stormLight();
         imageStore(skyViewOut, ivec2(4, 0), vec4(diffuse, 1.0));
-        // Statistical loss of the direct beam to diffuse cloud transmission.
-        // Use the rainStrength field for sharp cloud shadows in the surface pass.
+        // This term estimates light returned by clouds without tracing a
+        // hemisphere per frame. Clear sky has no cloud contribution.
+        float cloud_fraction = render_clouds ? saturate(cloudCover()) : 0.0;
         vec3 cloud = beams[2] * max(light_elevation_sine, 0.0) + beams[3] * max(-light_elevation_sine, 0.0);
-        imageStore(skyViewOut, ivec2(6, 0), vec4(diffuse + (0.082 / AIR_PI) * cloud, 1.0));
+        imageStore(skyViewOut, ivec2(6, 0), vec4(diffuse + (0.082 / AIR_PI) * cloud_fraction * cloud, 1.0));
     }
     if (lane_index == 7u || lane_index == 8u) {
         // Sample the beam at both deck boundaries, converted to km above sea level.

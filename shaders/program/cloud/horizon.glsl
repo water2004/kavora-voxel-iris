@@ -26,12 +26,7 @@ void main() {
         if (water > 0.0) addDeck(field, air, height_cell, front, water);
         float layer_thickness = cloudHeight(height_cell + 4.0) - cloudHeight(height_cell - 4.0);
         float optical = cloud_extinction() * layer_thickness * field.g;
-        // Approximate the probability that an eroded sample survives,
-        // instead of converting every partially occupied cell to fog.
-        float profile = max(0.001, field.r);
-        float kind = field.b / profile;
-        float halfP = 0.108 + 0.118 * kind;
-        float chance = exp2(-pow(halfP / profile, 2.25 + 4.0 * kind * kind));
+        float chance = surviving_cloud_fraction(field);
         float alpha = chance * (1.0 - exp(-1.55 * optical));
         float illumination = exp(-0.33 * optical_depth - 0.094 * optical);
         imageStore(outerOut, output_cell, vec4(alpha, alpha * illumination, 0.0, 0.0));

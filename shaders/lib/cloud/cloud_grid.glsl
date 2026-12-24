@@ -72,7 +72,8 @@ ivec2 cloudBlock(ivec2 cell, int level) {
 // progressively with layered condensate. Keep this envelope independent
 // of the four convective families and use it in every distance band.
 float deckFraction() {
-    return max(smoothstep(0.04, 0.86, rainStrength), smoothstep(1.07, 1.83, cloudCover()));
+    float rain_deck = smoothstep(0.04, 0.86, rainStrength) * saturate(cloudCover());
+    return max(rain_deck, smoothstep(1.07, 1.83, cloudCover()));
 }
 
 float layerWater(float front, float span) {
@@ -80,10 +81,20 @@ float layerWater(float front, float span) {
            * smoothstep(100.0, 480.0, span);
 }
 
+// Fraction of a coarse cell expected to survive detail erosion. Both the
+// distant horizon and the ground shadow integrate unresolved cloud edges.
+float surviving_cloud_fraction(vec4 material) {
+    float profile = max(0.001, material.r);
+    float kind = saturate(material.b / profile);
+    float half_coverage = 0.108 + 0.118 * kind;
+    return exp2(-pow(half_coverage / profile, 2.25 + 4.0 * kind * kind));
+}
+
 float convectiveGrowth(float height_cell, vec2 state, vec4 mass) {
     float height_factor = smoothstep(15.0, 78.0, height_cell);
     float humidity = mix(state.x, state.y, 0.19 + 0.54 * height_factor);
-    return smoothstep(-0.17, 0.075, humidity - mass.w / max(0.001, mass.r));
+    float threshold = mass.w / max(0.001, mass.r);
+    return smoothstep(max(0.0, threshold - 0.17), threshold + 0.075, humidity);
 }
 
 vec2 forecastOrigin() {

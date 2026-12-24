@@ -12,7 +12,7 @@ vec4 columnClimate(ivec2 column_cell) {
     vec4 cells = periodic2D(cloudWeatherTex, uv.yx + weatherDrift.zw);
     float moisture = 0.57 * air.x + 0.43 * region.x + 0.13 * cells.z;
     float convection = 0.61 * air.y + 0.39 * cells.y + 0.16 * region.w;
-    float cover = 0.48 * (cloudCover() - 1.0);
+
     // Stratiform water and vertical transport respond differently to rain.
     // Broad fronts and small cells influence both faces of the envelope.
     float rain = saturate(rainStrength);
@@ -26,8 +26,12 @@ vec4 columnClimate(ivec2 column_cell) {
                            + 91.0 * air.z + 340.0 * (fine_weather.x - 0.48) + 98.0 * fine_weather.w,
                        67.0, 1140.0);
     span = min(span * KV_DECK_THICKNESS * mix(1.0, KV_RAIN_DECK_THICKNESS, rain), CLOUD_BASE + CLOUD_EXTENT - base);
-    moisture += cover + 0.22 * rain + 0.23 * storm;
-    convection += 0.6 * cover + 0.11 * rain + 0.39 * storm;
-    vec2 state = clamp(vec2(moisture, convection), 0.0, 1.0);
-    return vec4(state, base, span);
+    // A dry air mass suppresses the whole column. Without this coupling a
+    // missing low cloud is usually filled in by a different tower above it.
+    // Rain closes those gaps gradually, before the continuous deck forms.
+    float front_humidity = mix(region.x, air.x, 0.35);
+    float drying = (1.0 - rain) * mix(0.365, 0.045, smoothstep(0.28, 0.75, front_humidity));
+    moisture += 0.22 * rain + 0.23 * storm - drying;
+    convection += 0.11 * rain + 0.39 * storm - drying;
+    return vec4(cloud_availability(moisture), cloud_availability(convection), base, span);
 }

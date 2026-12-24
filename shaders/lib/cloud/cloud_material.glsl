@@ -26,8 +26,9 @@ float macroWater(vec3 sample_position) {
     if (sample_position.y <= CLOUD_BASE || sample_position.y >= CLOUD_BASE + CLOUD_EXTENT) return 0.0;
     float horizontal_distance = length(sample_position.xz);
     if (horizontal_distance > CLOUD_RANGE) return 0.0;
-    return bulkWater(materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y),
-                                horizontal_distance));
+    vec4 material = materialAt(cloudLevel(horizontal_distance), sample_position.xz, heightCell(sample_position.y),
+                               horizontal_distance);
+    return bulkWater(material) * surviving_cloud_fraction(material);
 }
 
 // Empty distance is measured between 4 x 4 x 4 *bricks*. The distance

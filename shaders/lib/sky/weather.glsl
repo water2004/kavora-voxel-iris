@@ -30,7 +30,11 @@ float cloudShadow(vec3 pos_relative_to_camera) {
     visibility = mix(visibility, layer_transmittance.a, slice_blend.z);
     visibility = mix(visibility, 1.0, slice_blend.w);
 
-    float shadow_strength = 0.90 * smoothstep(0.04, 0.085, light_dir.y) * (1.0 - 0.36 * rainStrength);
+    // A cloud blocks the collimated beam but forwards some light from
+    // roughly the same direction. Overcast attenuation is already in beamAt.
+    float daylight = smoothstep(0.0, 0.25, sunDir().y);
+    float shadow_strength = mix(0.90, 0.60, daylight) * smoothstep(0.04, 0.085, light_dir.y)
+                            * (1.0 - 0.36 * rainStrength);
     return mix(1.0, visibility, shadow_strength * map_edge_fade * KV_CLOUD_SHADOW);
 }
 #else

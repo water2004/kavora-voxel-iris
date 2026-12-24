@@ -40,6 +40,14 @@ float cloudCover() {
     return KV_COVER * mix(1.0, KV_RAIN_COVER, rainStrength);
 }
 
+// Coverage selects which parcels can condense. Apply it after the weather
+// field (including rain) so zero clears every layer without changing the
+// optical density of a surviving cloud.
+float cloud_availability(float humidity) {
+    float cover = cloudCover();
+    return saturate(humidity * min(cover, 1.0) + 0.48 * max(0.0, cover - 1.0));
+}
+
 float cloudDensity() {
     return KV_DENSITY * mix(1.0, KV_RAIN_DENSITY, rainStrength);
 }
