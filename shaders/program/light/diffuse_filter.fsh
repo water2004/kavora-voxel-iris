@@ -59,9 +59,12 @@ void main() {
             float distance_squared = dot(delta, delta);
             float noise = variance + sample_variance;
             float agreement = distance_squared > noise ? noise / distance_squared : 1.0;
-            // With one ray there is no temporal estimate of noise yet.
-            if (stride == 1 && min(observations, metadata.w * float(KV_DIFFUSE_SAMPLES)) <= 1.0)
-                agreement = 1.0;
+            // Fractional history at a reveal can be much closer to one
+            // sample than two. One sample cannot establish an edge.
+            if (stride == 1) {
+                float common_count = min(observations, metadata.w * float(KV_DIFFUSE_SAMPLES));
+                agreement = mix(1.0, agreement, saturate(common_count - 1.0));
+            }
             float spatial_weight = column != 0 && row != 0 ? 0.5 : 0.75;
             float weight = spatial_weight * support * mix(0.2, 1.0, pow(alignment, 6.0)) * agreement;
             sum += sample_light.rgb * weight;

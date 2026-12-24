@@ -95,12 +95,15 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
     vec3 ambient = local.ambient * corner;
     if (trace_diffuse && !secondary && source.id != MAT_HAND && traced_irradiance.a >= 0.0) {
-        // Use the world lobes if the traced change is within the noise.
-        // A coherent patch can still reveal light beyond the probe range.
+        // The world field already supplies the base illumination. Test
+        // the traced correction against its error. A brightly lit wall
+        // alone does not make a noisy correction more trustworthy.
         float error = traced_irradiance.a;
+        float correction = length(traced_irradiance.rgb - ambient);
+        // Reject isolated bright samples even where the probe is dark.
         float reference = max(length(ambient), length(traced_irradiance.rgb) - 2.0 * error);
-        float relative_error = error / max(reference, 1e-5);
-        float confidence = 1.0 / (1.0 + relative_error * relative_error);
+        float signal = min(correction, reference);
+        float confidence = signal * signal / max(signal * signal + error * error, 1e-10);
         ambient = mix(ambient, traced_irradiance.rgb, KV_DIFFUSE_WEIGHT * confidence);
     }
     ambient *= surface.material_ao;
