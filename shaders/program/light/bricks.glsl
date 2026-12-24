@@ -37,7 +37,7 @@ void main() {
         directory[history] = signature;
     }
     directory[cell_address] = encode_blocker(voxel, kind, handle);
-    if (worldEmission(voxel) > 0.0 && cellId(voxel.x) != MAT_LAVA)
+    if (indexed_lamp(voxel.x))
         atomicOr(emitter_mask[lane >> 5u], 1u << (lane & 31u));
 
     uvec2 previous = directoryPair(index);
@@ -54,6 +54,8 @@ void main() {
     if (lane == 0u) {
         int brick = brickIndex(cell);
         pointSources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
+        if (trace_diffuse && (emitter_mask[0] | emitter_mask[1]) != 0u)
+            lit_bricks[atomicAdd(lit_brick_count, 1u)] = uint(brick);
         brick_flags[brick] = flags;
     }
 }

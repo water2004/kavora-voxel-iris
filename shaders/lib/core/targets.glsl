@@ -6,7 +6,7 @@ const int colortex2Format = RGBA8;    // LabPBR bytes, then sharp energy and fil
 const int colortex3Format = RGBA16;   // face normal, surface class, emission
 const int colortex4Format = RGBA8;    // front dielectric tint, opacity
 const int colortex5Format = RGBA16;   // interface normal, class and depth source, skylight
-const int colortex6Format = RGBA16F;  // unattenuated outgoing radiance and range for secondary rays
+const int colortex6Format = RGBA16F;  // outgoing radiance and signed range (negative for lamp surfaces)
 const int colortex7Format = RGBA16F;  // composed HDR
 const int colortex8Format = RGBA16F;  // forward transparency
 const int colortex9Format = RGBA16F;  // premultiplied cloud radiance and opacity
@@ -26,7 +26,7 @@ const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
 #ifdef KV_DIFFUSE_TRACE
-/* Half-resolution irradiance + second moment, and range + normal + history length.
+/* Half-resolution irradiance + second moment, and plane offset + face + history length.
 const int colortex19Format = RGBA16F;
 const int colortex20Format = RGBA16F;
 */

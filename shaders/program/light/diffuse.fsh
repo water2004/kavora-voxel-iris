@@ -6,7 +6,7 @@
 uniform sampler2D colortex1, colortex6, colortex19, colortex20;
 #include "/program/light/diffuse_history.glsl"
 
-/* RENDERTARGETS: 12,20 */
+/* RENDERTARGETS: 19,20 */
 layout(location = 0) out vec4 irradiance_and_moment;
 layout(location = 1) out vec4 receiver_history;
 
@@ -24,7 +24,7 @@ vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
 
 // A screen hit can use the previous unfogged opaque radiance only if the same
 // surface was in view. On disocclusion let the world query decide visibility.
-bool screen_radiance(ScreenHit hit, out vec3 radiance) {
+bool screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
     vec3 previous_position = hit.position + camera_displacement();
     vec2 history_uv;
@@ -32,7 +32,9 @@ bool screen_radiance(ScreenHit hit, out vec3 radiance) {
     vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * renderSize()), 0);
     float expected_range = length(previous_position);
     float tolerance = 0.04 + 3.0 * render_pixel_span(expected_range);
-    if (sample_data.a <= 0.0 || abs(sample_data.a - expected_range) > tolerance) return false;
+    if (sample_data.a == 0.0 || abs(abs(sample_data.a) - expected_range) > tolerance) return false;
+    if (sample_data.a < 0.0 && support > 0.0 && worldContains(ivec3(floor(cellSpace(hit.position)))))
+        return false;
     radiance = sample_data.rgb;
     return true;
 }
@@ -43,6 +45,8 @@ float voxel_support(vec3 position) {
     vec3 room = vec3(extent) * 0.5 - 4.0 - abs(position);
     return smoothstep(0.0, 8.0, min(room.x, min(room.y, room.z)));
 }
+
+#include "/program/light/sample_lamps.glsl"
 
 // The environment texture contains clouds but no solar disc. Direct sunlight
 // has its own shadow query. Below the horizon use the distant ground estimate.
@@ -62,20 +66,23 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
     ScreenHit screen;
     float screen_reach = max(length(vec3(extent)), length(origin));
     float confidence = screenRay(origin, direction, screen_reach, diffuse_trace, false, screen);
+    float support = voxel_support(origin);
     vec3 on_screen = vec3(0.0);
     if (confidence > 0.0) {
-        if (!screen_radiance(screen, on_screen)) confidence = 0.0;
+        if (!screen_radiance(screen, support, on_screen)) confidence = 0.0;
         if (confidence >= 0.999) return on_screen;
     }
 
-    float support = voxel_support(origin);
     vec3 transmission = vec3(1.0);
     float sky_escape = 0.0;
     if (support > 0.0) {
         OpticalHit hit;
         if (traceWorld(origin, direction, length(vec3(extent)), hit, transmission)) {
             float weight = min(support, voxel_support(hit.point));
-            vec3 incoming = transmission * hitRadiance(hit, direction, 0.0);
+            Shading shaded = shade_hit(hit, direction, 0.0);
+            vec3 outgoing = shaded.outgoing;
+            if (indexed_lamp(hit.cell.x)) outgoing -= shaded.emitted;
+            vec3 incoming = transmission * outgoing;
             if (weight < 1.0) incoming = mix(diffuse_boundary(direction, skylight, 0.0), incoming, weight);
             return mix(incoming, on_screen, confidence);
         }
@@ -93,7 +100,7 @@ void main() {
     receiver_history = vec4(0.0);
     // A single full-resolution texel owns each estimate. Fetch depth and
     // both normals at its center, even on an odd-sized render viewport.
-    ivec2 pixel = ivec2(gl_FragCoord.xy * renderSize() / vec2(textureSize(colortex20, 0)));
+    ivec2 pixel = receiver_pixel(ivec2(gl_FragCoord.xy), textureSize(colortex20, 0));
     vec2 receiver_uv = (vec2(pixel) + 0.5) * pixelSize();
     SceneHit receiver = opaque_hit(receiver_uv);
     if (!receiver.found) return;
@@ -107,16 +114,19 @@ void main() {
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
     vec2 sequence = blue_noise_pair(ivec2(gl_FragCoord.xy), true);
+    uint lamp_sequence = lamp_seed(ivec2(gl_FragCoord.xy));
     vec4 estimate = vec4(0.0);
     for (int index = 0; index < KV_DIFFUSE_SAMPLES; ++index) {
         vec2 sample_pair = fract(sequence + float(index) * vec2(1.0 / float(KV_DIFFUSE_SAMPLES), 0.61803399));
         vec3 direction = diffuse_direction(normal, face, sample_pair);
         vec3 incoming = trace_irradiance(origin, direction, material.w);
-        float brightness = luminance(incoming);
-        estimate += vec4(incoming, brightness * brightness);
+        incoming += sample_remote_lamps(origin, normal, face, lamp_sequence);
+        // The trace of the RGB covariance needs just one second moment.
+        // A saturated blue sample can have very low display luminance.
+        estimate += vec4(incoming, dot(incoming, incoming));
     }
     estimate /= float(KV_DIFFUSE_SAMPLES);
     float history_length;
-    irradiance_and_moment = accumulate_irradiance(receiver.position, normal, material_id, estimate, history_length);
-    receiver_history = vec4(range, octEncode(normal), history_length);
+    irradiance_and_moment = accumulate_irradiance(receiver.position, face, material_id, estimate, history_length);
+    receiver_history = receiver_plane(receiver.position, face, history_length);
 }

@@ -1,59 +1,84 @@
-#include "/lib/core/view.glsl"
+#include "/lib/core/scene_depth.glsl"
+#include "/program/light/irradiance_grid.glsl"
 
-in vec2 uv;
-uniform sampler2D colortex20;
+uniform sampler2D colortex20, colortex1;
+uniform sampler2D IRRADIANCE_INPUT;
 layout(location = 0) out vec4 filtered_irradiance;
 
-// Only the narrow kernel feeds back into temporal history. The second
-// pass reduces residual variance without accumulating a wide blur.
-#ifdef DIFFUSE_FINAL_FILTER
-/* RENDERTARGETS: 12 */
-uniform sampler2D colortex19;
-const int stride = 2;
-vec4 irradiance_at(ivec2 pixel) {
-    return texelFetch(colortex19, pixel, 0);
+// First pass receives E[dot(RGB, RGB)]. Later passes receive variance of the estimate.
+// A single new sample has no temporal variance yet, so the first stencil
+// also measures spatial variance among the compatible receivers.
+float estimate_variance(vec4 light, float age) {
+    if (stride > 1) return light.a;
+    float variance = max(0.0, light.a - dot(light.rgb, light.rgb));
+    return variance / max(1.0, age * float(KV_DIFFUSE_SAMPLES) - 1.0);
 }
-#else
-/* RENDERTARGETS: 19 */
-uniform sampler2D colortex12;
-const int stride = 1;
-vec4 irradiance_at(ivec2 pixel) {
-    return texelFetch(colortex12, pixel, 0);
-}
-#endif
 
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
-    vec4 receiver = texelFetch(colortex20, pixel, 0);
-    vec4 center = irradiance_at(pixel);
-    filtered_irradiance = center;
-    if (receiver.w <= 0.0) return;
-    vec3 normal = octDecode(receiver.yz);
-    float mean = luminance(center.rgb);
-    float variance = max(0.0, center.a - mean * mean);
-    float uncertainty = sqrt(variance / receiver.w);
-    float tolerance = 0.01 + 0.15 * mean + 3.0 * uncertainty;
-    float depth_scale = 0.04 + 4.0 * float(stride) * render_pixel_span(receiver.x);
     ivec2 size = textureSize(colortex20, 0);
-    vec4 sum = center;
+    vec4 receiver = texelFetch(colortex20, pixel, 0);
+    filtered_irradiance = vec4(0.0);
+    if (receiver.w <= 0.0) return;
+    ivec2 full_pixel = receiver_pixel(pixel, size);
+    vec3 position = opaque_hit((vec2(full_pixel) + 0.5) * pixelSize()).position;
+    float pixel_span = render_pixel_span(length(position));
+    vec3 face = octDecode(receiver.yz);
+    vec3 normal = octDecode(texelFetch(colortex1, full_pixel, 0).xy);
+
+    vec4 center = texelFetch(IRRADIANCE_INPUT, pixel, 0);
+    if (stride > 1 && center.a < 0.0) {
+        filtered_irradiance = center;
+        return;
+    }
+    float magnitude = length(center.rgb);
+    float variance = estimate_variance(center, receiver.w);
+    float uncertainty = sqrt(variance) / max(magnitude, 0.001);
+    float young = 1.0 - smoothstep(1.0, 8.0, receiver.w);
+    // As the footprint grows, leave resolved detail alone.
+    float filter_strength = stride == 1 ? 1.0 : max(young, smoothstep(0.025, 0.15, uncertainty));
+    filtered_irradiance = vec4(center.rgb, variance);
+    if (filter_strength <= 0.0) return;
+
+    vec3 sum = center.rgb;
     float total = 1.0;
+    float variance_sum = variance;
+    float second_moment = dot(center.rgb, center.rgb);
     for (int row = -1; row <= 1; ++row) {
         for (int column = -1; column <= 1; ++column) {
             if (column == 0 && row == 0) continue;
             ivec2 neighbor = pixel + stride * ivec2(column, row);
             if (any(greaterThanEqual(uvec2(neighbor), uvec2(size)))) continue;
             vec4 metadata = texelFetch(colortex20, neighbor, 0);
-            if (metadata.w <= 0.0) continue;
-            float alignment = max(0.0, dot(octDecode(metadata.yz), normal));
-            float separation = abs(metadata.x - receiver.x) / depth_scale;
-            vec4 sample_light = irradiance_at(neighbor);
-            float contrast = abs(luminance(sample_light.rgb) - mean) / tolerance;
-            float edge_stop = smoothstep(1.0, 6.0, min(receiver.w, metadata.w));
-            float kernel = column != 0 && row != 0 ? 0.5 : 0.75;
-            float weight = kernel * pow(alignment, 8.0) * exp(-separation - contrast * edge_stop);
-            sum += sample_light * weight;
+            float support = plane_weight(metadata, position, face, pixel_span);
+            if (support <= 0.0) continue;
+            vec3 neighbor_normal = octDecode(texelFetch(colortex1, receiver_pixel(neighbor, size), 0).xy);
+            float alignment = max(0.0, dot(neighbor_normal, normal));
+            vec4 sample_light = texelFetch(IRRADIANCE_INPUT, neighbor, 0);
+            if (stride > 1 && sample_light.a < 0.0) continue;
+            float sample_variance = estimate_variance(sample_light, metadata.w);
+            // A bright, uncertain tap must be able to share energy in both
+            // directions. A threshold based on the dark centre alone rejects it.
+            float tolerance = 0.001 + 0.08 * (magnitude + length(sample_light.rgb))
+                              + 3.0 * sqrt(variance + sample_variance);
+            float confidence = smoothstep(1.0, 6.0, min(receiver.w, metadata.w));
+            float contrast = length(sample_light.rgb - center.rgb) / tolerance;
+            float spatial_weight = column != 0 && row != 0 ? 0.5 : 0.75;
+            float weight = spatial_weight * support * filter_strength * mix(0.2, 1.0, pow(alignment, 6.0))
+                           * exp(-confidence * contrast);
+            sum += sample_light.rgb * weight;
+            variance_sum += sample_variance * weight * weight;
+            second_moment += dot(sample_light.rgb, sample_light.rgb) * weight;
             total += weight;
         }
     }
-    filtered_irradiance = sum / total;
+    vec3 result = sum / total;
+    float result_variance = variance_sum / (total * total);
+    if (stride == 1) {
+        float spatial = max(0.0, second_moment / total - dot(result, result));
+        result_variance = max(result_variance, young * spatial / total);
+        // One isolated observation has no measured variance.
+        if (receiver.w * float(KV_DIFFUSE_SAMPLES) <= 1.0 && total <= 1.0) result_variance = -1.0;
+    }
+    filtered_irradiance = vec4(result, result_variance);
 }

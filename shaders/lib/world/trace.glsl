@@ -24,6 +24,7 @@ struct OpticalHit {
     vec3 tangent;
     vec3 bitangent;
     uvec2 cell;
+    ivec3 cell_position;
     float maskFill;
 };
 const int BLOCK_FACE = 0;
@@ -38,7 +39,7 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     uint face_reference = faceReference(cell, face_normal, crossed_plane);
     if (face_reference == 0u) {
         surface_hit =
-            OpticalHit(point, face_normal, cellColor(voxel.x), vec2(0.0), -1.0, vec3(0.0), vec3(0.0), voxel, 0.0);
+            OpticalHit(point, face_normal, cellColor(voxel.x), vec2(0.0), -1.0, vec3(0.0), vec3(0.0), voxel, cell, 0.0);
         return !crossed_plane;
     }
     uvec2 sprite_region = directoryPair(spriteSlot(face_reference & (spriteCount - 1u)));
@@ -72,7 +73,7 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     if (albedo_sample.a < 0.5 && (crossed_plane || cellId(voxel.x) == MAT_LEAVES || worldEmission(voxel) > 0.0))
         return false;
     vec3 color = mix(cellColor(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
-    surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent, voxel,
+    surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent, voxel, cell,
                              worldEmission(voxel) > 0.0 ? spriteMaskFill(sprite_region) : 0.0);
     return true;
 }

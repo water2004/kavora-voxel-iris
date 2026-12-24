@@ -15,7 +15,7 @@ in vec2 uv;
 //   colortex2: sharp reflection & wet film factor
 //   colortex3: flat face normal & material_id
 //   colortex4: transparent surface color (water/glass)
-//   colortex6: deferred lit opaque radiance (rgb) + range (a)
+//   colortex6: deferred lit opaque radiance (rgb) + signed range (a)
 //   colortex8: forward-rendered overlays (particles, glint, beams, outlines)
 uniform sampler2D colortex0, colortex1, colortex2, colortex4, colortex6, colortex8;
 

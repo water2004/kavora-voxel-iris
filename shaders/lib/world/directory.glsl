@@ -27,8 +27,16 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // centre, extent, inspected, mean emissive mask
     uint rectangle_count, mask_count;
+    uint lit_brick_count;
+    uint lit_bricks[local_brick_count];
     uint directory[];
 };
+
+// Diffuse sampling and the local light solver share the same source set.
+// Lava surfaces are integrated as geometry, outside the point-light index.
+bool indexed_lamp(uint packed_cell) {
+    return cellGlow(packed_cell) > 0.0 && cellId(packed_cell) != MAT_LAVA;
+}
 // The fixed header describes bricks. Large tables live in a runtime-sized
 // tail: declaring millions of individual elements is expensive at GL link
 // time even for programs that only read the change mask. Units are uints.

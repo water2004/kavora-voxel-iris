@@ -21,6 +21,7 @@
 struct Shading {
     vec3 indirect;
     vec3 outgoing;
+    vec3 emitted;
     vec3 camera;
     vec3 sharp;
     vec3 transmittance;
@@ -92,7 +93,17 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     // Vertex AO estimates missing geometry between probes. A traced path
     // already sees that geometry. LabPBR AO describes detail below both scales.
     float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
-    vec3 ambient = mix(local.ambient * corner, traced_irradiance.rgb, traced_irradiance.a) * surface.material_ao;
+    vec3 ambient = local.ambient * corner;
+    if (trace_diffuse && !secondary && source.id != MAT_HAND && traced_irradiance.a >= 0.0) {
+        // Use the world lobes if the traced change is within the noise.
+        // A coherent patch can still reveal light beyond the probe range.
+        float error = traced_irradiance.a;
+        float reference = max(length(ambient), length(traced_irradiance.rgb) - 2.0 * error);
+        float relative_error = error / max(reference, 1e-5);
+        float confidence = 1.0 / (1.0 + relative_error * relative_error);
+        ambient = mix(ambient, traced_irradiance.rgb, KV_DIFFUSE_WEIGHT * confidence);
+    }
+    ambient *= surface.material_ao;
     if (isFoliage(source.id) && water_depth <= 0.0)
         ambient += foliage_skylight(face_normal, surface.sky_access) * surface.material_ao;
     if (source.id == MAT_FOLIAGE) {
@@ -104,14 +115,17 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     if (source.id == MAT_FOLIAGE && water_depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
     // Keep display gain out of feedback. The next bounce samples outgoing
     // radiance, so applying the slider to it would amplify light on each frame.
-    vec3 direct = KV_EMISSION * material.emission + diffuse * (sun.diffuse + local.diffuse + 0.0035);
+    vec3 emitted = KV_EMISSION * material.emission;
+    vec3 direct = emitted + diffuse * (sun.diffuse + local.diffuse + 0.0035);
     vec3 outgoing = direct + (diffuse + energy) * ambient;
     vec3 camera = direct + sun.specular + local.specular + (diffuse + energy - mirror_energy) * ambient * KV_BOUNCE;
     if (source.id == MAT_LAVA && !material.has_specular_map) {
-        outgoing = molten(material.albedo);
+        emitted = molten(material.albedo);
+        outgoing = emitted;
         camera = outgoing;
         mirror_energy = vec3(0.0);
     }
-    return Shading(ambient * KV_BOUNCE, outgoing, camera, mirror_energy, sun.transmission, roughness, material.wet_film);
+    return Shading(ambient * KV_BOUNCE, outgoing, emitted, camera, mirror_energy, sun.transmission, roughness,
+                   material.wet_film);
 }
 #endif

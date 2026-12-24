@@ -1,4 +1,6 @@
 #version 430 core
 #define KV_END
-#define DIFFUSE_FINAL_FILTER
+/* RENDERTARGETS: 11 */
+#define IRRADIANCE_INPUT colortex12
+const int stride = 2;
 #include "/program/light/diffuse_filter.fsh"

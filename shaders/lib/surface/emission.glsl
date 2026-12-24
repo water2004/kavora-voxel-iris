@@ -27,8 +27,12 @@ float nearLampWeight(float dist_squared) {
 // Physical inverse-square falloff with smooth zero cutoff at LAMP_RADIUS.
 // full_block = true uses a larger spread term so full glowing blocks (glowstone, sea lantern) don't blow out adjacent faces.
 const float LAMP_RADIUS = 14.0;
+float lamp_reach(float normalized_level) {
+    return min(LAMP_RADIUS, 4.0 + normalized_level * 15.0);
+}
+
 float lampIntensity(float normalized_level, float dist_squared, bool full_block) {
-    float reach_radius = min(LAMP_RADIUS, 4.0 + normalized_level * 15.0);
+    float reach_radius = lamp_reach(normalized_level);
     float edge_fade = max(0.0, 1.0 - dist_squared / (reach_radius * reach_radius));
     float area_spread = full_block ? 1.82 : 0.38;
     return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lampGain(normalized_level)

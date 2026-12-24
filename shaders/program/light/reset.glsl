@@ -37,6 +37,7 @@ void inspectMask(uint index) {
 void main() {
     if (gl_WorkGroupID.x < uint(maskCount)) inspectMask(gl_WorkGroupID.x);
     uint invocation_index = gl_GlobalInvocationID.x;
+    if (invocation_index == 0u) lit_brick_count = 0u;
     if (detailed_block_shadows) {
         if (invocation_index == 0u) rectangle_count = mask_count = 0u;
         directory[shape_heads + invocation_index] = 0u;

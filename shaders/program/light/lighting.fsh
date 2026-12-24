@@ -13,7 +13,7 @@ in vec2 uv;
 uniform sampler2D colortex0, colortex1, colortex2, colortex12;
 
 // Deferred lighting outputs:
-//   colortex6 (lit_scene_out):       rgb = outgoing radiance, a = range
+//   colortex6 (lit_scene_out):       rgb = outgoing radiance, a = signed range
 //   colortex0 (camera_light_out):    rgb = direct/indirect light for the camera, a = roughness
 //   colortex2 (sharp_reflection_out): rgb = sqrt(mirror reflection), a = wet film factor
 /* RENDERTARGETS: 6,0,2 */
@@ -65,7 +65,7 @@ void main() {
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND) {
         vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
-        irradiance = upsample_irradiance(uv, length(opaque.position), receiver_normal);
+        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
     }
 
     Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_ao.a,
@@ -75,9 +75,10 @@ void main() {
     Shading shaded = shade_surface(surface, source, dir_to_camera, is_under_water ? SUBMERGED_SURFACE : DIRECT_VIEW,
                                    water_depth, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
-    // Diffuse rays reproject into the same unfogged surface used by reflections.
-    // A zero range marks sky and first-person geometry as invalid history.
+    // Reflections keep the whole radiance. A negative range tells diffuse
+    // rays to resolve this lamp in the world, where emission is separable.
     float range = material_id == MAT_HAND ? 0.0 : length(opaque.position);
+    if (source.emission_level > 0.0 && material_id != MAT_LAVA && material_id != MAT_ENTITY) range = -range;
     lit_scene_out = vec4(shaded.outgoing, range);
     camera_light_out = vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness);
     sharp_reflection_out = vec4(sqrt(shaded.sharp), shaded.film);
