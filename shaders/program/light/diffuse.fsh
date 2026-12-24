@@ -3,8 +3,7 @@
 #include "/lib/light/secondary.glsl"
 #include "/lib/environment/incident_sky.glsl"
 
-uniform sampler2D colortex1, colortex3, colortex6, colortex19, colortex20;
-#include "/lib/world/screen_trace.glsl"
+uniform sampler2D colortex1, colortex6, colortex19, colortex20;
 #include "/program/light/diffuse_history.glsl"
 
 /* RENDERTARGETS: 12,20 */

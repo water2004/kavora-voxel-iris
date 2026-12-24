@@ -12,9 +12,15 @@ layout(location = 0) out vec4 shadow_transmittance_out;
 
 void main() {
     vec4 sample_color = texture(gtexture, texture_uv) * vertex_color;
-    if (sample_color.a < 0.1) discard;
+    // Minified cutouts contain fractional coverage. A low translucency
+    // cutoff closes every gap in a leaf sprite within the first few mips.
+    bool foliage = isFoliage(material_id);
+    if (sample_color.a < (foliage ? 0.5 : 0.1)) discard;
     vec3 transmittance = material_id == MAT_WATER
                              ? vec3(0.74, 0.9, 0.96)
                              : mix(vec3(1.0), sample_color.rgb * sample_color.rgb, sample_color.a);
-    shadow_transmittance_out = vec4(transmittance, 1.0);
+    // RGB filters the direct beam through glass and water. The unused
+    // alpha channel identifies vegetation at the first blocker. Clear
+    // texels and solid roofs both exclude leaf scattering.
+    shadow_transmittance_out = vec4(transmittance, foliage ? 0.0 : 1.0);
 }

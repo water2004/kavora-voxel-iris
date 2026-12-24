@@ -10,7 +10,7 @@ in vec2 uv;
 //   colortex1: xy = detailed normal (oct), z = packed block light + corner visibility, w = sky light
 //   colortex2: LabPBR specular/roughness/metalness texture
 //   colortex3: xy = flat face normal (oct), z = material_id + parallax depth, w = glow + parallax shadow + glow area ratio
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex12;
+uniform sampler2D colortex0, colortex1, colortex2, colortex12;
 
 // Deferred lighting outputs:
 //   colortex6 (lit_scene_out):       rgb = outgoing radiance, a = range

@@ -30,6 +30,14 @@ vec3 cellSpace(vec3 pos_relative_to_camera) {
     return pos_relative_to_camera + eyePoint();
 }
 
+// Local geometry fades relative to the eye before the eight-block
+// recentering step can remove a sampled cell. Input is in cell space.
+float voxel_window_weight(vec3 sample_position) {
+    vec3 eye_offset = sample_position - eyePoint();
+    return (1.0 - smoothstep(37.0, 53.0, length(eye_offset.xz)))
+           * (1.0 - smoothstep(12.0, 21.0, abs(eye_offset.y)));
+}
+
 // True when integer voxel position voxel_pos lies inside [0, grid_size).
 bool resident(ivec3 voxel_pos, ivec3 grid_size) {
     return all(lessThan(uvec3(voxel_pos), uvec3(grid_size)));

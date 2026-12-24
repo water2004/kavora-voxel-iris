@@ -9,7 +9,8 @@ vec3 atmosphericBeam() {
 
 // Apply the user's solar gain only to direct surface lighting.
 vec3 keyLight() {
-    float surface_gain = sun_is_key_light() ? 1.5 * KV_SUN : 1.0;
+    float daylight = smoothstep(0.02, 0.38, sunDir().y) * (1.0 - rainStrength);
+    float surface_gain = sun_is_key_light() ? mix(1.5, 2.5, daylight) * KV_SUN : 1.0;
     return atmosphericBeam() * surface_gain;
 }
 

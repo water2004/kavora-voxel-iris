@@ -1,9 +1,3 @@
-float volume_coverage(vec3 sample_position) {
-    vec3 eye_offset = sample_position - eyePoint();
-    return (1.0 - smoothstep(37.0, 53.0, length(eye_offset.xz)))
-           * (1.0 - smoothstep(12.0, 21.0, abs(eye_offset.y)));
-}
-
 vec3 probeScatter(int probe_index, vec3 ray, float anisotropy) {
     int first_axis = 3 * probe_index;
     vec3 lobe_sum = vec3(0.0), directional_moment = vec3(0.0);
@@ -50,7 +44,7 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
     vec3 grid_position = sample_position - 0.5;
     ivec3 base = ivec3(floor(grid_position));
     vec3 cell_fraction = fract(grid_position);
-    float local_coverage = volume_coverage(sample_position);
+    float local_coverage = voxel_window_weight(sample_position);
     float distant_sky_access = is_nether ? 0.0 : (is_end ? 1.0 : float(eyeBrightnessSmooth.y) / 240.0);
     float sky_weight = 0.0;
     // Missing cells have ambient sky, never a stale wrapped light sample.

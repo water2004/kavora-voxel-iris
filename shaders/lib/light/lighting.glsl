@@ -12,6 +12,7 @@
 
 #include "/lib/surface/material.glsl"
 #include "/lib/light/probe_sampling.glsl"
+#include "/lib/world/screen_trace.glsl"
 #include "/lib/light/direct_sun.glsl"
 #include "/lib/light/local_lighting.glsl"
 
@@ -29,10 +30,24 @@ struct Shading {
 // Crossed plants have no actual volume at the root. Approximate its
 // contact occlusion only above a supporting block. Upper segments of
 // tall plants stay continuous across the cell boundary.
-float plantExposure(vec3 point) {
+float plant_exposure(vec3 point) {
     ivec3 below = ivec3(floor(point)) - ivec3(0, 1, 0);
     if (worldKind(worldLoad(below)) != KV_SOLID) return 1.0;
-    return mix(0.72, 1.0, smoothstep(0.0, 0.78, fract(point.y)));
+    float root_density = 1.0 - smoothstep(0.0, 0.78, fract(point.y));
+    return 1.0 - 0.52 * root_density * voxel_window_weight(point);
+}
+
+// A leaf cube or crossed sprite stands in for many differently oriented
+// blades. Viewed edge-on, only a projected fraction of that proxy can
+// return the same highlight. Authored surface maps describe their own finish.
+float coherent_specular_area(int material_id, SurfaceMaterial material, float facing) {
+    if (material.has_specular_map) return 1.0;
+    float projected_area = saturate(facing);
+    if (isFoliage(material_id)) return projected_area;
+    // Dry, porous surfaces lose the grazing glint between grains. A wet
+    // film connects those grains and restores a continuous reflecting surface.
+    float grain = material.finish.porosity * material.finish.roughness * (1.0 - material.wet_film);
+    return mix(1.0, projected_area, grain);
 }
 
 // Secondary hits use probe lighting for subsequent bounces. Only the camera
@@ -49,8 +64,11 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     float roughness = max(0.045, material.finish.roughness);
     bool direct_view = view_path == DIRECT_VIEW;
     bool secondary = view_path == SECONDARY_HIT;
+    float facing = dot(face_normal, direction_to_camera);
+    float coherent_area = coherent_specular_area(source.id, material, facing);
+    float alpha = roughness * roughness;
     Highlight highlight = Highlight(shading_normal, direction_to_camera, material.finish.f0,
-                                    direct_view ? roughness * roughness * roughness * roughness : 0.0);
+                                    direct_view ? alpha * alpha : 0.0, coherent_area);
     vec3 base_reflectance = filmFresnel(material.finish, material.wet_film);
     vec4 integrated_lobe = lobe(dot(shading_normal, direction_to_camera), roughness);
     vec3 energy = reflectedFraction(integrated_lobe, base_reflectance);
@@ -64,8 +82,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
                              : ivec3(-1);
     LocalLighting local =
         local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary);
-    SunLighting sun =
-        sunlight(surface, source.id, material.scattering, water_depth, highlight, secondary ? 1 : KV_SHADOW_TAPS);
+    SunLighting sun = sunlight(surface, source.id, material.scattering, water_depth, highlight, secondary);
 
     // Mirror energy is reserved for a later reflection query. Counting
     // the same energy here would brighten smooth surfaces twice.
@@ -76,8 +93,13 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     // already sees that geometry. LabPBR AO describes detail below both scales.
     float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
     vec3 ambient = mix(local.ambient * corner, traced_irradiance.rgb, traced_irradiance.a) * surface.material_ao;
+    if (isFoliage(source.id) && water_depth <= 0.0)
+        ambient += foliage_skylight(face_normal, surface.sky_access) * surface.material_ao;
     if (source.id == MAT_FOLIAGE) {
-        ambient *= plantExposure(cellSpace(surface.position));
+        float root_visibility = plant_exposure(cellSpace(surface.position));
+        ambient *= root_visibility;
+        sun.diffuse *= root_visibility;
+        sun.specular *= root_visibility;
     }
     if (source.id == MAT_FOLIAGE && water_depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
     // Keep display gain out of feedback. The next bounce samples outgoing

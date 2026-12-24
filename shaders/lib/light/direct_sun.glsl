@@ -32,8 +32,36 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     return transmission;
 }
 
+// A crossed blade represents a tuft, a leaf face represents one side
+// of a crown. Keep the orientation of the latter for sunlit silhouettes.
+float foliage_response(int material_id, float cosine, float sun_height) {
+    float backlight = saturate(-cosine);
+    float wrap = 0.09 + 0.91 * max(0.0, cosine) + 0.12 * backlight;
+    if (material_id == MAT_FOLIAGE) {
+        float blade = 0.20 + 0.80 * saturate(sun_height);
+        wrap = mix(wrap, blade, 0.49);
+    }
+    return wrap * mix(1.0, KV_LEAF_LIGHT, backlight);
+}
+
+// The distant renderer writes camera depth but has no shadow pass.
+// Use visible terrain to complete missing occlusion as the last loaded
+// sections and the light projection run out, even when looking down.
+float distant_sun_visibility(Surface surface, vec3 shadow_normal, vec3 light_direction, float coverage) {
+    float range = length(surface.position);
+    float fallback_weight = max(1.0 - coverage, smoothstep(0.58 * far, far, range));
+    if (fallback_weight <= 0.0) return 1.0;
+
+    float pixel_width = render_pixel_span(range);
+    vec3 origin = surface.position + shadow_normal * max(0.04, 0.72 * pixel_width);
+    ScreenHit blocker;
+    float occlusion = screenRay(origin, light_direction, range, sunlight_trace, false, blocker);
+    float sky_visibility = smoothstep(0.58, 1.0, surface.sky_access);
+    return mix(1.0, sky_visibility * (1.0 - occlusion), fallback_weight);
+}
+
 SunLighting sunlight(Surface surface, int material_id, float scattering, float water_depth, Highlight highlight,
-                     int shadow_samples) {
+                     bool secondary) {
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
     vec3 light_direction = keyDir();
@@ -42,7 +70,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
     bool submerged = water_depth > 0.0;
     vec3 shadow_normal = leaves ? light_direction : face_normal;
     float cosine = dot(face_normal, light_direction);
-    vec3 direct = vec3(0.0);
+    float canopy_light = 0.0;
     vec3 transmission = vec3(0.0);
     vec3 specular = vec3(0.0);
     if (submerged) {
@@ -51,10 +79,17 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
                                               underwater_direction, water_depth);
         cosine = dot(face_normal, underwater_direction);
     } else if (surface.sky_access > 0.0 && (cosine > 0.0 || leaves)) {
-        transmission = material_id == MAT_HAND ? vec3(1.0)
-                                               : shadowAt(camera_relative_position, shadow_normal, shadow_samples)
-                                                     * cloudShadow(camera_relative_position);
-        transmission *= surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access);
+        float openness = surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access);
+        if (material_id == MAT_HAND) {
+            transmission = vec3(openness);
+        } else {
+            SunShadow shadow = sample_sun_shadow(camera_relative_position, shadow_normal, secondary ? 1 : KV_SHADOW_TAPS);
+            float incident = openness * cloudShadow(camera_relative_position);
+            transmission = incident * mix(vec3(1.0), shadow.beam, shadow.coverage);
+            if (is_overworld && !secondary && peak(transmission) > 0.0)
+                transmission *= distant_sun_visibility(surface, shadow_normal, light_direction, shadow.coverage);
+            canopy_light = incident * shadow.coverage * shadow.canopy;
+        }
         float shading = max(0.0, dot(highlight.normal, light_direction));
         // Apply the geometric horizon to specular and diffuse together.
         shading = min(shading, 2.0 * max(0.0, cosine));
@@ -64,31 +99,24 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
             specular = beam * transmission * shading * ggx(highlight, light_direction, angular_radius_squared);
         }
     }
-    float response;
-    if (material_id == MAT_FOLIAGE) {
-        float blade = mix(0.42 + 0.52 * abs(cosine), 0.36 + 0.64 * max(0.0, light_direction.y), 0.6);
-        response = blade * (cosine < 0.0 ? mix(0.65, 1.0, min(KV_LEAF_LIGHT, 1.0)) : 1.0);
-    } else if (material_id == MAT_LEAVES) {
-        response = (0.34 + 0.58 * abs(cosine)) * (cosine < 0.0 ? KV_LEAF_LIGHT : 1.0);
-    } else {
-        response = max(0.0, cosine);
-    }
-    direct = beam * transmission * response;
-    float subsurface_scattering = max(scattering, material_id == MAT_FOLIAGE  ? 0.55 * KV_GRASS_SSS
-                                                  : material_id == MAT_LEAVES ? 0.38 * KV_GRASS_SSS
-                                                                              : 0.0);
-    if (!submerged && subsurface_scattering > 0.0) {
-        float forward = pow(saturate(dot(light_direction, -highlight.view)), 3.0);
-        if (leaves) {
-            float transmit = max(0.35, -dot(highlight.normal, light_direction));
-            direct +=
-                beam * transmission * subsurface_scattering * KV_LEAF_LIGHT * transmit * (0.32 + 0.58 * forward);
-        } else if (dot(highlight.normal, light_direction) < 0.0) {
-            vec3 exit_position = camera_relative_position - face_normal * 1.025;
-            vec3 visibility = shadowAt(exit_position, -face_normal, 1) * cloudShadow(exit_position);
-            direct += beam * visibility * subsurface_scattering * max(0.0, -dot(highlight.normal, light_direction))
-                      * (0.36 + 0.52 * forward);
-        }
+    float response = leaves ? foliage_response(material_id, cosine, light_direction.y) : max(0.0, cosine);
+    vec3 direct = beam * transmission * response;
+    if (submerged) return SunLighting(direct, specular, transmission);
+
+    float forward = pow(saturate(dot(light_direction, -highlight.view)), 3.0);
+    if (leaves) {
+        float leaf_scattering = max(scattering, (material_id == MAT_FOLIAGE ? 0.52 : 0.39) * KV_GRASS_SSS);
+        // A bright rim appears looking toward the light through the leaf.
+        // Scattered light from other leaves carries no sharp specular image.
+        float backlight = saturate(0.5 - 0.5 * dot(highlight.normal, light_direction));
+        float through_leaf = leaf_scattering * backlight * (0.24 + 0.74 * forward);
+        vec3 intercepted = transmission * through_leaf + canopy_light * (0.052 + 0.16 * through_leaf);
+        direct += beam * intercepted * KV_LEAF_LIGHT;
+    } else if (scattering > 0.0 && dot(highlight.normal, light_direction) < 0.0) {
+        vec3 exit_position = camera_relative_position - face_normal * 1.025;
+        vec3 visibility = shadowAt(exit_position, -face_normal, 1) * cloudShadow(exit_position);
+        direct += beam * visibility * scattering * max(0.0, -dot(highlight.normal, light_direction))
+                  * (0.36 + 0.52 * forward);
     }
     return SunLighting(direct, specular, transmission);
 }

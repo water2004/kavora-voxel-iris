@@ -63,7 +63,7 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
     vec3 albedo = worldAlbedo(voxel);
     vec3 outgoing =
         min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * worldTint(voxel) * worldEmission(voxel) * 0.06;
-    if (kind == KV_LEAVES) outgoing += vec3(0.15, 0.28, 0.1) * illumination.sky * sky_access;
+    if (kind == KV_LEAVES && !submerged) outgoing += albedo * albedo * foliage_skylight(face_normal, sky_access);
     return min(vec3(3.0), outgoing);
 }
 
@@ -142,8 +142,7 @@ void main() {
     }
     vec3 sky = skyIrradiance();
     vec3 light_direction = keyDir();
-    vec3 direct = atmosphericBeam();
-    if (is_overworld && dot(sunDir(), light_direction) > 0.0) direct *= 1.25 * KV_SUN;
+    vec3 direct = keyLight();
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
     mat3 positive_face_irradiance = mat3(0.0), negative_face_irradiance = mat3(0.0);

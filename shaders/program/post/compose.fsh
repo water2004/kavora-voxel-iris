@@ -17,7 +17,7 @@ in vec2 uv;
 //   colortex4: transparent surface color (water/glass)
 //   colortex6: deferred lit opaque radiance (rgb) + range (a)
 //   colortex8: forward-rendered overlays (particles, glint, beams, outlines)
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex6, colortex8;
+uniform sampler2D colortex0, colortex1, colortex2, colortex4, colortex6, colortex8;
 
 #include "/lib/water/optics.glsl"
 #include "/program/post/mist.glsl"

@@ -3,6 +3,7 @@ struct Highlight {
     vec3 view;
     vec3 f0;
     float alpha2;
+    float coherent_area;
 };
 
 // The reflected image integrates the narrow peak. Represent only the
@@ -35,7 +36,7 @@ vec3 ggx(Highlight highlight, vec3 light_direction, float radius2) {
     float edge = 1.0 - saturate(dot(highlight.view, half_vector));
     float edge2 = edge * edge;
     return mix(highlight.f0, vec3(1.0), edge * edge2 * edge2)
-           * (smith * effective_alpha_squared / (distribution_denominator * distribution_denominator));
+           * (highlight.coherent_area * smith * effective_alpha_squared / (distribution_denominator * distribution_denominator));
 }
 
 vec3 visibleNormal(vec3 geometric_normal, vec3 shading_normal, vec3 view_direction) {
