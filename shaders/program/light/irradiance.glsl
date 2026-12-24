@@ -49,10 +49,19 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
         illumination.sky * mix(sky_access, sky_access * sky_access, 0.45) * (0.65 + 0.35 * face_normal.y);
     vec3 previous_eye = eyePoint() - camera_displacement();
     ivec3 previous_probe = adjacent - ivec3(floor(previous_eye)) + gridSize / 2;
-    if (KV_GI_FEEDBACK > 0.0 && frameCounter > 1 && inGrid(previous_probe)
-        && !lamp_field_updated(adjacent) && held_light_change(vec3(adjacent) + 0.5 - eyePoint()) < 1.0) {
-        vec3 previous = energy(filteredLobe(3 * gridIndex(previous_probe) + face)[side]);
-        ambient = mix(ambient, previous, KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - previous_eye));
+    if (KV_GI_FEEDBACK > 0.0 && inGrid(previous_probe)) {
+        bool reset = frameCounter <= 1 || lamp_field_updated(adjacent)
+                     || held_light_change(vec3(adjacent) + 0.5 - eyePoint()) >= 1.0;
+        float feedback = KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - previous_eye);
+        if (reset) {
+            // The outer field integrates the current stationary lamps. It
+            // preserves their bounce when a handheld source disappears,
+            // without importing the old source or dropping all room light.
+            ambient += feedback * KV_LAMPS * outerIrradiance(adjacent, 2.0 * face_normal);
+        } else {
+            vec3 previous = energy(filteredLobe(3 * gridIndex(previous_probe) + face)[side]);
+            ambient = mix(ambient, previous, feedback);
+        }
     }
     vec3 flux = ambient + KV_LAMPS * lampIrradiance(adjacent, face_normal);
     float cosine = max(0.0, dot(face_normal, submerged ? refractedSun(illumination.light_direction)
