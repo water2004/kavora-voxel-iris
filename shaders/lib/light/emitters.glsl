@@ -4,27 +4,19 @@ vec2 shadowShift(ivec2 pixel) {
     return blue_noise_pair(pixel, temporal_sampling_enabled);
 }
 
-// One bit per position on the light. Keep the sample set identical across
-// packet traversal, transmissive materials and ray queries.
 const int LAMP_SAMPLES = 13;
-struct LampBeam {
-    vec3 origin;
-    vec3 delta;
-    float radius;
-    vec3 phase;
-    int samples;
-    float budget;
-};
 
-vec3 lampRay(LampBeam beam, int sample_index) {
-    // Traverse the original (1,3,5) lattice in steps of three modulo 13.
-    // Prefixes span all axes and adding a tap never moves its predecessors.
-    vec3 unit_sample = fract(beam.phase + float(sample_index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
-    return beam.delta + beam.radius * (2.0 * unit_sample - 1.0);
+// A box can present up to three faces to the receiver. Choose a face by
+// projected area, then sample its interior. The visible domain no longer
+// rotates by 90 degrees when the dominant component of the ray changes.
+vec3 visible_faces(vec3 to_light) {
+    vec3 projected = max(abs(to_light) - 0.5, vec3(0.0));
+    return projected / max(1e-8, dot(projected, vec3(1.0)));
 }
 
-float lampWeight(LampBeam beam, int sample_index) {
-    return min(1.0, beam.budget - float(sample_index));
+vec3 face_delta(vec3 to_light, int axis) {
+    to_light[axis] -= sign(to_light[axis]) * 0.5;
+    return to_light;
 }
 
 // Fade only the outer part of each light before crossing a crowded tile.
@@ -109,48 +101,68 @@ bool cubeRay(vec3 ray_origin, vec3 ray_direction, ivec3 target, out vec3 box) {
     return false;
 }
 
-// The corner-rectangle proof applies only to solid cubes. Sample the
-// interior of the source for arbitrary silhouettes, including gaps entirely
-// surrounded by opaque edges. Shift the lattice with the same blue noise
-// as the solar disk, so the sample boundaries cannot project as stripes.
-vec3 apertureLight(vec3 receiver_position, vec3 to_light, ivec3 cell, float radius, float contribution) {
+// Cutouts and transmitting materials need samples inside the aperture.
+// Only the light budget varies with contrast, never the sample positions
+// with a change of the dominant axis.
+vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float contribution) {
     vec2 shift = shadowShift(ivec2(gl_FragCoord.xy));
-    // Spend the full budget on strong local lights, highlights, and frames
-    // without temporal integration. Never use the first few hits to decide.
     float budget = float(LAMP_SAMPLES);
     if (temporal_sampling_enabled && frameCounter > 1)
         budget = mix(5.0, budget, smoothstep(0.0, 1.0, contribution));
-    LampBeam beam = LampBeam(receiver_position, to_light, radius, vec3(shift, fract(shift.x + shift.y)),
-                             int(ceil(budget)), budget);
+    vec3 faces = visible_faces(to_light);
+    float radius = emitterRadius(type);
+    vec3 phase = vec3(shift, fract(shift.x + shift.y));
     vec3 sum = vec3(0.0);
-    for (int sample_index = 0; sample_index < beam.samples; sample_index++)
-        sum += lampWeight(beam, sample_index) * lampSegment(beam.origin, lampRay(beam, sample_index), cell);
+    for (int index = 0; index < int(ceil(budget)); index++) {
+        vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
+        vec3 offset = radius * (2.0 * lattice - 1.0);
+        if (type == KV_SOLID) {
+            float stratum_width = min(1.0, budget - float(index));
+            float choice = (float(index) + phase.z * stratum_width) / budget;
+            int axis = choice < faces.x ? 0 : choice < faces.x + faces.y ? 1 : 2;
+            offset = vec3(0.0);
+            offset[axis] = -0.5 * sign(to_light[axis]);
+            offset[(axis + 1) % 3] = radius * (2.0 * lattice.x - 1.0);
+            offset[(axis + 2) % 3] = radius * (2.0 * lattice.y - 1.0);
+        }
+        float weight = min(1.0, budget - float(index));
+        sum += weight * lampSegment(receiver, to_light + offset, cell);
+    }
     return sum / budget;
 }
 
-vec3 lampVisibility(vec3 receiver_position, vec3 to_light, vec3 light_direction, ivec3 cell, uint type,
-                    bool only_cubes, float contribution) {
-    float radius = emitterRadius(type);
-    if (!only_cubes) return apertureLight(receiver_position, to_light, cell, radius, contribution);
-    vec3 absolute_direction = abs(light_direction);
-    int axis = absolute_direction.x > max(absolute_direction.y, absolute_direction.z) ? 0
-               : absolute_direction.y > absolute_direction.z                          ? 1
-                                                                                      : 2;
+// Resolve a square in its own plane. A blocker beside a recessed light
+// hides its side, but cannot cast a wedge across its exposed front face.
+float square_visibility(vec3 receiver, vec3 to_face, ivec3 cell, float radius, int axis) {
     vec4 width = vec4(0.0), height = vec4(0.0);
     for (int corner_index = 0; corner_index < 4; corner_index++) {
         vec2 corner = 2.0 * vec2(corner_index >> 1, corner_index & 1) - 1.0;
-        vec3 corner_ray = to_light;
+        vec3 corner_ray = to_face;
         corner_ray[(axis + 1) % 3] += radius * corner.x;
         corner_ray[(axis + 2) % 3] += radius * corner.y;
-        corner_ray = normalize(corner_ray);
         vec3 box;
-        if (cubeRay(receiver_position, corner_ray, cell, box)) {
-            vec2 size = projectedOccluder(receiver_position, to_light, box, axis, corner, radius);
+        if (cubeRay(receiver, corner_ray, cell, box)) {
+            vec2 size = projectedOccluder(receiver, to_face, box, axis, corner, radius);
             width[corner_index] = size.x;
             height[corner_index] = size.y;
         }
     }
-    return vec3(apertureArea(width, height));
+    return apertureArea(width, height);
+}
+
+vec3 lampVisibility(vec3 receiver, vec3 to_light, ivec3 cell, uint type, bool only_cubes, float contribution) {
+    if (!only_cubes || type != KV_SOLID) return apertureLight(receiver, to_light, cell, type, contribution);
+    vec3 faces = visible_faces(to_light);
+    float visible = 0.0;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (faces[axis] <= 0.0) continue;
+        ivec3 outside = cell;
+        outside[axis] -= int(sign(to_light[axis]));
+        if (kind_at(outside) == KV_SOLID) continue;
+        vec3 to_face = face_delta(to_light, axis);
+        visible += faces[axis] * square_visibility(receiver, to_face, cell, emitterRadius(type), axis);
+    }
+    return vec3(visible);
 }
 
 struct LampRay {
@@ -176,7 +188,7 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
         float peak_radiance = max(lit.x, max(lit.y, lit.z));
         float contribution = peak_radiance / (peak_radiance + background);
         bool only_cubes = (visibility.cubes_only & lamp_bit) != 0u;
-        transmittance = lampVisibility(receiver_position, ray.to_light, ray.direction, ray.cell, ray.kind,
+        transmittance = lampVisibility(receiver_position, ray.to_light, ray.cell, ray.kind,
                                        only_cubes, contribution);
     }
     if (!secondary && ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
