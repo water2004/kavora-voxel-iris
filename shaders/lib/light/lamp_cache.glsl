@@ -1,6 +1,8 @@
 #ifndef KV_LAMP_CACHE_STORAGE
 #define KV_LAMP_CACHE_STORAGE
 #include "/lib/world/directory.glsl"
+// A tile can be rebuilt without changing any light at its receivers.
+const uint lamp_field_changed = 16u;
 const int DETAIL_LIMIT = 8;
 const int TILE_WORDS = DETAIL_LIMIT + 2;
 const int receiver_tile_count = cellCount / (8 * 8 * 8);

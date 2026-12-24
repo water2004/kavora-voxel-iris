@@ -1,4 +1,5 @@
 #include "/lib/temporal/history_filter.glsl"
+#include "/lib/light/history.glsl"
 
 // The current frame gives us both a colour range for history clipping and
 // a filtered fallback when the previous frame cannot be used.
@@ -82,14 +83,18 @@ float disocclusion_weight(float expected_distance, float previous_distance, floa
     return smoothstep(0.02, 0.09, distance_error) * smoothstep(0.05, 0.90, parallax_pixels);
 }
 
-bool receiver_was_edited(Reprojection motion, HistorySurface previous) {
+// Reconstructing a voxel address from half-float history range creates
+// concentric acceptance bands on block planes. Classify the two sides of
+// the current face. Consult an old blocker only for an actual depth break.
+bool receiver_was_edited(Reprojection motion, HistorySurface previous, vec3 face, float expected_distance,
+                         float distance_error) {
     if (motion.sky) return false;
-    ivec3 current_cell = ivec3(floor(eyePoint() + motion.position));
-    if (brick_was_edited(current_cell)) return true;
-    if (previous.sky) return false;
-    // Breaking a block reveals a new surface whose own brick may be unchanged.
-    ivec3 previous_cell = ivec3(floor(eyePoint() + normalize(motion.position) * previous.distance_to_eye));
-    return brick_was_edited(previous_cell);
+    vec3 receiver = cellSpace(motion.position);
+    if (brick_was_edited(ivec3(floor(receiver - face * 0.026)))
+        || brick_was_edited(ivec3(floor(receiver + face * 0.026)))) return true;
+    if (previous.sky || distance_error <= 0.025) return false;
+    vec3 old_hit = motion.previous_position * (previous.distance_to_eye / expected_distance);
+    return brick_was_edited(ivec3(floor(cellSpace(old_hit - camera_displacement()))));
 }
 
 // Geometry decides whether the previous receiver can be reused. Keep
@@ -99,11 +104,11 @@ struct HistoryValidity {
     float expected_distance;
     float distance_error;
     float disocclusion;
-    float moving_light_influence;
+    float light_change;
     bool near_edit;
 };
 
-HistoryValidity assess_history(Reprojection motion, HistorySurface previous, float camera_travel,
+HistoryValidity assess_history(Reprojection motion, HistorySurface previous, vec3 face, float camera_travel,
                                float image_height) {
     float expected_distance = motion.sky ? 1e4 : max(length(motion.previous_position), 0.1);
     float distance_error =
@@ -111,20 +116,17 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, flo
     float disocclusion = disocclusion_weight(expected_distance, previous.distance_to_eye, distance_error,
                                              camera_travel, image_height);
     float history_weight = 1.0 - disocclusion;
-    bool near_edit = receiver_was_edited(motion, previous);
+    bool near_edit = receiver_was_edited(motion, previous, face, expected_distance, distance_error);
     if (near_edit && distance_error > 0.025) history_weight = 0.0;
 
-    // A hand source can light a stationary wall while the view turns.
-    // Use the current neighbourhood to bound this radiance change.
-    float moving_light_influence =
-        has_moving_lights() && !motion.sky ? 1.0 - smoothstep(2.0, 14.0, expected_distance) : 0.0;
-    history_weight *= 1.0 - 0.35 * moving_light_influence;
+    float light_change = motion.sky ? 0.0 : lighting_change(motion.position, face);
+    history_weight *= 1.0 - light_change;
     if (motion.actor != previous.actor)
         history_weight = 0.0;
     else if (motion.actor)
         history_weight *= (motion.hand ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
 
-    return HistoryValidity(history_weight, expected_distance, distance_error, disocclusion, moving_light_influence,
+    return HistoryValidity(history_weight, expected_distance, distance_error, disocclusion, light_change,
                            near_edit);
 }
 
@@ -153,7 +155,8 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
                                                : textureLod(colortex10, previous_uv, 0.0).rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(colortex10, previous_uv);
-    HistoryValidity validity = assess_history(motion, previous, camera_travel, float(render_size.y));
+    vec3 face = octDecode(texelFetch(colortex3, pixel, 0).xy);
+    HistoryValidity validity = assess_history(motion, previous, face, camera_travel, float(render_size.y));
     float history_weight = validity.weight;
     if (render_clouds && isEyeInWater != 1 && !motion.actor && !previous.actor && coverage == 0.0) {
         bool can_recover_background = !motion.liquid && current_sample.w != GLASS_TAG
@@ -182,7 +185,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
                                    * (1.0 - smoothstep(0.005, 0.025, validity.distance_error))
                              : 0.0;
     unclipped_weight = max(unclipped_weight, stable_water);
-    unclipped_weight *= 1.0 - validity.moving_light_influence;
+    unclipped_weight *= 1.0 - validity.light_change;
     vec3 clipped_history = mix(supported_color, previous_color, unclipped_weight);
     float contrast =
         abs(luminance(clipped_history - color)) / (0.06 + luminance(color) + luminance(clipped_history));

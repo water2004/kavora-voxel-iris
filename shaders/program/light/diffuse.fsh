@@ -26,6 +26,8 @@ vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
 // surface was in view. On disocclusion let the world query decide visibility.
 bool screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
+    vec3 face = octDecode(texelFetch(colortex3, ivec2(hit.uv * renderSize()), 0).xy);
+    if (lighting_change(hit.position, face) >= 1.0) return false;
     vec3 previous_position = hit.position + camera_displacement();
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return false;

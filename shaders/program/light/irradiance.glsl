@@ -1,12 +1,14 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/lattice.glsl"
+#include "/lib/light/history.glsl"
 #include "/lib/water/medium.glsl"
 bool refreshProbe(ivec3 cell) {
     ivec3 previous_probe = cell - ivec3(floor(eyePoint() - camera_displacement())) + gridSize / 2;
     int mask = KV_GI_INTERVAL - 1;
     int phase = (cell.y + ((cell.z + cellOrigin().z) >> 4)) & mask;
     return frameCounter <= 1 || !inGrid(previous_probe) || windowMoved() || phase == (frameCounter & mask)
-           || brick_was_edited(cell);
+           || brick_was_edited(cell) || lamp_field_updated(cell)
+           || held_light_change(vec3(cell) + 0.5 - eyePoint()) >= 1.0;
 }
 
 float probeSky(ivec3 cell, uvec2 origin_voxel) {
@@ -47,7 +49,8 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
         illumination.sky * mix(sky_access, sky_access * sky_access, 0.45) * (0.65 + 0.35 * face_normal.y);
     vec3 previous_eye = eyePoint() - camera_displacement();
     ivec3 previous_probe = adjacent - ivec3(floor(previous_eye)) + gridSize / 2;
-    if (KV_GI_FEEDBACK > 0.0 && frameCounter > 1 && inGrid(previous_probe)) {
+    if (KV_GI_FEEDBACK > 0.0 && frameCounter > 1 && inGrid(previous_probe)
+        && !lamp_field_updated(adjacent) && held_light_change(vec3(adjacent) + 0.5 - eyePoint()) < 1.0) {
         vec3 previous = energy(filteredLobe(3 * gridIndex(previous_probe) + face)[side]);
         ambient = mix(ambient, previous, KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - previous_eye));
     }

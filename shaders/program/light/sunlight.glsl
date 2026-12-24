@@ -16,8 +16,15 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
 }
 
 void main() {
-    if (gl_GlobalInvocationID == uvec3(0))
-        light_viewport[frameCounter & 1] = vec4(currentJitter(), renderSize());
+    if (gl_GlobalInvocationID == uvec3(0)) {
+        int frame_slot = frameCounter & 1;
+        light_viewport[frame_slot] = vec4(currentJitter(), renderSize());
+        for (int hand = 0; hand < 2; hand++) {
+            int slot = 2 * frame_slot + hand;
+            hand_sources[slot] = held_source(hand);
+            hand_offsets[slot] = vec4(held_offset(hand), 0.0);
+        }
+    }
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = gridBase() + probe_cell;
     vec3 center = vec3(cell) + 0.5;

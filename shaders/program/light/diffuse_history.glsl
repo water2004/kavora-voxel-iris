@@ -1,4 +1,5 @@
 #include "/program/light/irradiance_grid.glsl"
+#include "/lib/light/history.glsl"
 
 // Both the hit and the receiver are stored on last frame's jittered grid.
 bool previous_projection(vec3 previous_position, out vec2 previous_uv) {
@@ -15,6 +16,8 @@ bool previous_projection(vec3 previous_position, out vec2 previous_uv) {
 // estimate the displayed light without feeding a blur back into history.
 vec4 accumulate_irradiance(vec3 position, vec3 face, int material_id, vec4 current, out float history_length) {
     history_length = 1.0;
+    float change = lighting_change(position, face);
+    if (change >= 1.0) return current;
     vec3 previous_position = position + camera_displacement();
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return current;
@@ -44,10 +47,10 @@ vec4 accumulate_irradiance(vec3 position, vec3 face, int material_id, vec4 curre
 
     // The voxel revision follows edits, not camera movement. Animated models
     // have no per-object motion here, so keep their history short.
-    ivec3 cell = ivec3(floor(cellSpace(position)));
-    bool lighting_changed = worldContains(cell) && (lampDirty[receiverTile(cell)] & brick_light_changed) != 0u;
-    bool edited = brick_was_edited(cell) || lighting_changed;
+    ivec3 owner = ivec3(floor(cellSpace(position) - face * 0.026));
+    bool edited = brick_was_edited(owner);
     float limit = edited || material_id == MAT_ENTITY ? 4.0 : (isFoliage(material_id) ? 10.0 : 24.0);
-    history_length = min(limit, count_sum / weight_sum * smoothstep(0.0, 0.5, weight_sum) + 1.0);
+    float retained = count_sum / weight_sum * smoothstep(0.0, 0.5, weight_sum);
+    history_length = min(limit, (1.0 - change) * retained + 1.0);
     return mix(history_sum / weight_sum, current, 1.0 / history_length);
 }

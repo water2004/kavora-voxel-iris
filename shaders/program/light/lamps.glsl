@@ -153,15 +153,23 @@ void main() {
     changes &= brick_light_changed | brick_edited;
     if (changes != 0u) atomicOr(dirty, changes);
     barrier();
-    if (lane == 0u) lampDirty[tile] = dirty;
-    if ((dirty & brick_light_changed) == 0u) return;
+    if ((dirty & brick_light_changed) == 0u) {
+        if (lane == 0u) lampDirty[tile] = dirty;
+        return;
+    }
     collect(base, lane);
     if (lane == 0u) detailList(base, TILE_WORDS * tile);
+    bool changed = false;
     for (int cell_y = 0; cell_y < 8; cell_y++) {
         ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
         int slot = world_slot_index(cell);
         uvec2 distant;
-        lampData[slot] = directAt(cell, base, distant);
+        uvec2 direct = directAt(cell, base, distant);
+        changed = changed || direct != lampData[slot] || distant != lampData[distantBase + slot];
+        lampData[slot] = direct;
         lampData[distantBase + slot] = distant;
     }
+    if (changed) atomicOr(dirty, lamp_field_changed);
+    barrier();
+    if (lane == 0u) lampDirty[tile] = dirty;
 }

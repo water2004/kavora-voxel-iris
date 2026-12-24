@@ -12,6 +12,9 @@ layout(std430, binding = KV_BIND_LIGHT_GRID) buffer LightGrid {
     // xy is the actual jitter in logical UVs, zw is the active render size.
     // The external upscaler only exposes jitter for the current frame.
     vec4 light_viewport[2];
+    // Two hands per frame. Zero power is an empty or unlit hand.
+    vec4 hand_sources[4];
+    vec4 hand_offsets[4];
     uvec2 probeData[];
 };
 uvec2 filteredLobe(int index) {
