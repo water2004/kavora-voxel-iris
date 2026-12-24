@@ -101,30 +101,48 @@ bool cubeRay(vec3 ray_origin, vec3 ray_direction, ivec3 target, out vec3 box) {
     return false;
 }
 
-// Cutouts and transmitting materials need samples inside the aperture.
-// Only the light budget varies with contrast, never the sample positions
-// with a change of the dominant axis.
+// A finite stratum on a box belongs to one face. Weight that face
+// continuously, even when it occupies less than one stratum. Otherwise
+// every sample that switches from a covered side to the top flashes.
+vec3 box_transmission(vec3 receiver, vec3 to_light, ivec3 cell, vec2 shift, float budget) {
+    vec3 faces = visible_faces(to_light);
+    float radius = emitterRadius(KV_SOLID);
+    vec3 total = vec3(0.0);
+    for (int axis = 0; axis < 3; ++axis) {
+        if (faces[axis] <= 0.0) continue;
+        ivec3 outside = cell;
+        outside[axis] -= int(sign(to_light[axis]));
+        if (kind_at(outside) == KV_SOLID) continue;
+
+        vec3 to_face = face_delta(to_light, axis);
+        float samples = max(1.0, budget * faces[axis]);
+        vec3 face_sum = vec3(0.0);
+        for (int index = 0; index < int(ceil(samples)); ++index) {
+            float weight = min(1.0, samples - float(index));
+            vec2 point = vec2((float(index) + shift.x * weight) / samples,
+                              fract(shift.y + float(index) * 0.61803399));
+            vec3 ray = to_face;
+            ray[(axis + 1) % 3] += radius * (2.0 * point.x - 1.0);
+            ray[(axis + 2) % 3] += radius * (2.0 * point.y - 1.0);
+            face_sum += weight * lampSegment(receiver, ray, cell);
+        }
+        total += (faces[axis] / samples) * face_sum;
+    }
+    return total;
+}
+
 vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float contribution) {
     vec2 shift = shadowShift(ivec2(gl_FragCoord.xy));
     float budget = float(LAMP_SAMPLES);
     if (temporal_sampling_enabled && frameCounter > 1)
         budget = mix(5.0, budget, smoothstep(0.0, 1.0, contribution));
-    vec3 faces = visible_faces(to_light);
-    float radius = emitterRadius(type);
+    if (type == KV_SOLID) return box_transmission(receiver, to_light, cell, shift, budget);
+
     vec3 phase = vec3(shift, fract(shift.x + shift.y));
     vec3 sum = vec3(0.0);
     for (int index = 0; index < int(ceil(budget)); index++) {
         vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
-        vec3 offset = radius * (2.0 * lattice - 1.0);
-        if (type == KV_SOLID) {
-            float stratum_width = min(1.0, budget - float(index));
-            float choice = (float(index) + phase.z * stratum_width) / budget;
-            int axis = choice < faces.x ? 0 : choice < faces.x + faces.y ? 1 : 2;
-            offset = vec3(0.0);
-            offset[axis] = -0.5 * sign(to_light[axis]);
-            offset[(axis + 1) % 3] = radius * (2.0 * lattice.x - 1.0);
-            offset[(axis + 2) % 3] = radius * (2.0 * lattice.y - 1.0);
-        }
+        vec3 offset = emitterRadius(type) * (2.0 * lattice - 1.0);
         float weight = min(1.0, budget - float(index));
         sum += weight * lampSegment(receiver, to_light + offset, cell);
     }

@@ -14,7 +14,8 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
     vec2 span = vec2(axis == 0 ? absolute_delta.yz : axis == 1 ? absolute_delta.xz : absolute_delta.xy);
     ivec3 cell_step = sign(delta);
     // Inset of the source in its cell, including its offset along Y.
-    float source_inset = 0.499 - emitterRadius(emitter_kind) - emitterRise(emitter_kind);
+    // A luminous cube reaches the face plane along every viewing axis.
+    float source_inset = emitter_kind == KV_SOLID ? 0.0 : 0.499 - emitterRadius(emitter_kind) - emitterRise(emitter_kind);
     float slab_count = float(count);
     // Sweep from the full receiver cell to the smaller emitter. At each
     // slab along the longest axis, these slopes bound the other two axes.
