@@ -42,8 +42,8 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access) {
     float humidity = 0.425 + dot(climate, vec4(0.575, -0.378, -0.11, -0.055));
     float height_above_sea = world.y - 64.0;
     float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, sky_access));
-    float morning = sunDir().x > 0.0 ? 1.0 - smoothstep(0.27, 0.85, sunDir().y)
-                                     : (0.37 - 0.37 * smoothstep(0.19, 0.55, sunDir().y));
+    float morning = sunDir().x > 0.0 ? 1.0 - smoothstep(0.23, 0.63, sunDir().y)
+                                     : (0.37 - 0.37 * smoothstep(0.16, 0.41, sunDir().y));
     morning *= smoothstep(-0.19, 0.04, sunDir().y);
     float mist_strength = max(KV_MORNING_MIST * morning, 0.82 * rainStrength);
     float mist = 0.0;

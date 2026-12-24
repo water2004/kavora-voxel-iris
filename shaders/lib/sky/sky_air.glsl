@@ -27,10 +27,14 @@ vec3 skyAir(vec3 ray_dir, vec3 sun_dir, float rain_amount) {
     if (ray_dir.y < horizon_cos) {
         float down_y = 17.5 - 16.0 * sqrt((horizon_cos - ray_dir.y) / (1.0 + horizon_cos));
         vec3 ground_bounce = textureLod(skyView, vec2(lut_x, down_y) / lut_size, 0.0).rgb;
-        float vertical_depth = (0.235 + 0.46 * rain_amount) * (1.0 - exp(-altitude_km / 0.145));
+        // Below the skyline the sky-view LUT includes the ground return.
+        // Scattering over the unresolved terrain approaches the horizon
+        // colour along shallow rays. Keep the sky gradient at high altitude.
+        float vertical_depth = (0.28 + 0.46 * rain_amount) * (1.0 - exp(-altitude_km / 0.145));
         float haze_opacity = 1.0 - exp(-vertical_depth / max(0.023, -ray_dir.y));
-        vec3 haze_color = mix(sky_color, airLight(6), 0.32 * smoothstep(0.02, 0.60, -ray_dir.y));
-        ground_bounce = mix(ground_bounce * vec3(0.63, 0.82, 0.62), haze_color, haze_opacity);
+        vec3 sky_irradiance = airLight(6);
+        vec3 haze_color = mix(sky_color, sky_irradiance, 0.48 * smoothstep(0.02, 0.60, -ray_dir.y));
+        ground_bounce = mix(ground_bounce, haze_color, haze_opacity);
         sky_color = mix(sky_color, ground_bounce, smoothstep(0.0, 0.085, horizon_cos - ray_dir.y));
     }
     return sky_color;

@@ -24,7 +24,11 @@ vec3 hazeTint(vec4 climate) {
 
 // Sea-level atmospheric haze extinction density (in inverse blocks), modulated by biome and rain.
 float hazeDensity(vec4 climate, float rain_amount) {
-    return (0.00072 + dot(climate, vec4(0.00076, 0.00048, 0.00025, 0.00054)))
+    // Let the molecular atmosphere carry most of a dry afternoon.
+    // The separate mist banks and rain term still set wet visibility.
+    float dry_daylight = smoothstep(0.12, 0.51, sunDir().y) * (1.0 - rain_amount);
+    float aerosol = 0.00072 + dot(climate, vec4(0.00076, 0.00048, 0.00025, 0.00054));
+    return aerosol * (1.0 - 0.61 * dry_daylight)
            + 0.0035 * rain_amount * (1.0 - 0.85 * climate.y + 0.24 * climate.z);
 }
 
