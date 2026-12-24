@@ -10,10 +10,6 @@ shared float fill[64];
 // mask authoritative, including intentionally unlit pixels and cutouts.
 void inspectMask(uint index) {
     uint lane = gl_LocalInvocationIndex;
-    if (frameCounter == 0) {
-        if (lane == 0u) spriteMasks[index] = uvec4(0u);
-        return;
-    }
     uvec4 entry = spriteMasks[index];
     if (entry.x == 0u || entry.y == 0u || entry.z != 0u) return;
     float sum = 0.0;

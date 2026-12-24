@@ -42,6 +42,9 @@ float lampIntensity(float normalized_level, float dist_squared) {
 // Compensates self-luminous surface brightness by the glowing area fraction of the texture:
 // small glowing filaments (low area ratio) appear brighter per pixel than full glowing blocks.
 float maskGain(float glowing_area_ratio) {
+    // A luminous texel without a measured area is still awaiting inspection.
+    // Keep its authored value until we know it is a small filament.
+    if (glowing_area_ratio <= 0.0) return 1.0;
     return 5.0 / (1.0 + 4.0 * glowing_area_ratio);
 }
 
