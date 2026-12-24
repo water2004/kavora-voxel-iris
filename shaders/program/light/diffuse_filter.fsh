@@ -31,14 +31,8 @@ void main() {
         filtered_irradiance = center;
         return;
     }
-    float magnitude = length(center.rgb);
     float variance = estimate_variance(center, receiver.w);
-    float uncertainty = sqrt(variance) / max(magnitude, 0.001);
-    float young = 1.0 - smoothstep(1.0, 8.0, receiver.w);
-    // As the footprint grows, leave resolved detail alone.
-    float filter_strength = stride == 1 ? 1.0 : max(young, smoothstep(0.025, 0.15, uncertainty));
-    filtered_irradiance = vec4(center.rgb, variance);
-    if (filter_strength <= 0.0) return;
+    float observations = receiver.w * float(KV_DIFFUSE_SAMPLES);
 
     vec3 sum = center.rgb;
     float total = 1.0;
@@ -58,15 +52,18 @@ void main() {
             vec4 sample_light = texelFetch(IRRADIANCE_INPUT, neighbor, 0);
             if (stride > 1 && sample_light.a < 0.0) continue;
             float sample_variance = estimate_variance(sample_light, metadata.w);
-            // A bright, uncertain tap must be able to share energy in both
-            // directions. A threshold based on the dark centre alone rejects it.
-            float tolerance = 0.001 + 0.08 * (magnitude + length(sample_light.rgb))
-                              + 3.0 * sqrt(variance + sample_variance);
-            float confidence = smoothstep(1.0, 6.0, min(receiver.w, metadata.w));
-            float contrast = length(sample_light.rgb - center.rgb) / tolerance;
+            // The same small relative difference may be a resolved edge on
+            // one wall and pure sampling error on another. Compare the two
+            // means against their joint noise, independently of brightness.
+            vec3 delta = sample_light.rgb - center.rgb;
+            float distance_squared = dot(delta, delta);
+            float noise = variance + sample_variance;
+            float agreement = distance_squared > noise ? noise / distance_squared : 1.0;
+            // With one ray there is no temporal estimate of noise yet.
+            if (stride == 1 && min(observations, metadata.w * float(KV_DIFFUSE_SAMPLES)) <= 1.0)
+                agreement = 1.0;
             float spatial_weight = column != 0 && row != 0 ? 0.5 : 0.75;
-            float weight = spatial_weight * support * filter_strength * mix(0.2, 1.0, pow(alignment, 6.0))
-                           * exp(-confidence * contrast);
+            float weight = spatial_weight * support * mix(0.2, 1.0, pow(alignment, 6.0)) * agreement;
             sum += sample_light.rgb * weight;
             variance_sum += sample_variance * weight * weight;
             weight_squared += weight * weight;
@@ -83,7 +80,7 @@ void main() {
     float effective_count = total * total / weight_squared;
     float spatial_error = spread / max(1.0, effective_count - 1.0);
     result_variance = max(result_variance, spatial_error);
-    if (stride == 1 && receiver.w * float(KV_DIFFUSE_SAMPLES) <= 1.0 && total <= 1.0)
+    if (stride == 1 && observations <= 1.0 && total <= 1.0)
         result_variance = -1.0;
     filtered_irradiance = vec4(result, result_variance);
 }

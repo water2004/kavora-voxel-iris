@@ -10,19 +10,22 @@ uniform sampler2D colortex1, colortex6, colortex19, colortex20;
 layout(location = 0) out vec4 irradiance_and_moment;
 layout(location = 1) out vec4 receiver_history;
 
-// A 4x4 tile visits every combination of four azimuths and four
-// equal-area bands once. Interleave the high bits in 2x2 neighbourhoods.
-// A cyclic shift moves the strata through each pixel over successive
-// frames. Blue noise only has to cover the interior of each stratum.
+// Neighbouring pixels and successive frames both subdivide the cosine
+// hemisphere. Shuffle the four quadrants separately for each group. A
+// shared permutation across a whole tile draws stripes on static walls.
+ivec2 quadrant(ivec2 pixel, int frame, int scale) {
+    ivec2 group = pixel >> (scale + 1);
+    ivec2 shuffle = ivec2(blue_noise_pair(group, false) * 2.0);
+    ivec2 phase = ivec2(frame, frame >> 1) >> (2 * scale);
+    return ((pixel >> scale) ^ shuffle ^ phase) & 1;
+}
+
 vec2 diffuse_sample(ivec2 pixel) {
-    ivec2 local = pixel & 3;
-    ivec2 strata = ((local & 1) << 1) | (local.yx >> 1);
-    ivec2 tile = pixel >> 2;
-    vec2 scramble = blue_noise_pair(tile, false);
-    int phase = (frameCounter + int(scramble.x * 16.0)) & 15;
-    strata ^= ivec2((phase & 1) * 2 + ((phase >> 2) & 1), ((phase >> 1) & 1) * 2 + (phase >> 3));
-    vec2 sample_pair = (vec2(strata) + blue_noise_pair(pixel, true)) * 0.25;
-    return vec2(fract(sample_pair.x + scramble.y), sample_pair.y);
+    // Read the index from coarse to fine. Each aligned 2x2, 4x4 and
+    // 8x8 patch visits each stratum of its own size exactly once.
+    ivec2 strata = (quadrant(pixel, frameCounter, 0) << 2) | (quadrant(pixel, frameCounter, 1).yx << 1)
+                   | quadrant(pixel, frameCounter, 2);
+    return (vec2(strata) + blue_noise_pair(pixel, true)) / 8.0;
 }
 
 // Cosine-weighted sampling already includes the Lambert factor. Rotate into
