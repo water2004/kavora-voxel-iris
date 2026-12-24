@@ -23,7 +23,8 @@ const uint maskCount = 4096u;
 layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uvec2 pointSources[local_brick_count];
     uint brick_flags[local_brick_count];
-    uvec2 activeBricks[sectionCount];
+    // A mixed brick appears in both sets. Each mask is published independently.
+    uvec2 vanillaBricks[sectionCount];
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // centre, extent, inspected, mean emissive mask
     uint rectangle_count, mask_count;

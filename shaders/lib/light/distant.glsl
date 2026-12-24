@@ -25,21 +25,25 @@ struct RegionalLighting {
 void add_regional_lamp(RegionalLamp lamp, vec3 to_light, vec3 normal, float block_light, float crowding,
                        inout RegionalLighting lighting) {
     int material_id = lamp.material;
-    vec3 color = useSpriteColour(material_id) ? spriteTint(lamp.tint) : lampFlux(material_id);
     if (coral(material_id) || material_id == MAT_WARM_LIGHT || material_id == MAT_SOUL_LIGHT
         || material_id == MAT_END_ROD)
         to_light.y += emitterRise(KV_THIN);
+
+    bool extra = defaultMask(material_id) > 0.0;
+    float distance_squared = dot(to_light, to_light);
+    float facing = dot(normal, to_light);
+    if (facing <= 0.0 || (extra && distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS)) return;
 
     // Vanilla loses one level per block. Excess attenuation beyond the
     // shortest grid path suggests an occluder between receiver and source.
     float path_length = dot(abs(to_light), vec3(1.0));
     float detour = nativeLevel(material_id, lamp.level) - 15.0 * block_light - path_length;
     float visibility = 1.0 - smoothstep(1.0, 3.0, detour);
-    float distance_squared = dot(to_light, to_light);
-    float cosine = max(0.0, dot(normal, to_light)) * inversesqrt(max(0.0001, distance_squared));
+    float cosine = facing * inversesqrt(max(0.0001, distance_squared));
+    vec3 color = useSpriteColour(material_id) ? spriteTint(lamp.tint) : lampFlux(material_id);
     float intensity = lampIntensity(lamp.level / 15.0, distance_squared, panelLight(material_id));
     vec3 contribution = color * (cosine * crowding * intensity) * visibility;
-    if (defaultMask(material_id) > 0.0)
+    if (extra)
         lighting.extra += contribution * nearLampWeight(distance_squared);
     else
         lighting.vanilla += contribution;
@@ -47,12 +51,20 @@ void add_regional_lamp(RegionalLamp lamp, vec3 to_light, vec3 normal, float bloc
 
 void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 owner, vec3 normal,
                            float radius_squared, float block_light, inout RegionalLighting lighting) {
-    uvec2 bricks = block_light > 0.0 ? activeBricks[page] : extraBricks[page];
+    uvec2 vanilla = block_light > 0.0 ? vanillaBricks[page] : uvec2(0);
+    uvec2 bricks = vanilla | extraBricks[page];
     while ((bricks.x | bricks.y) != 0u) {
         int brick_index = worldTakeBit(bricks);
         vec3 brick_offset = section_offset + vec3(worldOffset4(brick_index) * 4);
         vec3 to_bounds = max(abs(brick_offset + 2.0) - 2.0, vec3(0.0));
-        if (dot(to_bounds, to_bounds) >= radius_squared) continue;
+        float min_distance_squared = dot(to_bounds, to_bounds);
+        if (min_distance_squared >= radius_squared) continue;
+
+        // Short-range lamps stop contributing before they stop suppressing
+        // the lightmap fallback. Preserve the latter test at its original radius.
+        bool has_vanilla = (vanilla[brick_index >> 5] & (1u << (brick_index & 31))) != 0u;
+        bool outside_reach = !has_vanilla && min_distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
+        if (outside_reach && (lighting.has_source || block_light <= 0.0)) continue;
 
         int region_brick = page * 64 + brick_index;
         LampBrick lamps = loadLampBrick(region_brick);
@@ -74,6 +86,7 @@ void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 o
             }
             if (dot(to_light, to_light) >= radius_squared) continue;
             lighting.has_source = true;
+            if (outside_reach) break;
             RegionalLamp lamp = read_lamp(region_brick, cell_index, lamps.representative);
             add_regional_lamp(lamp, to_light, normal, block_light, crowding, lighting);
         }

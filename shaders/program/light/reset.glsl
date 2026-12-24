@@ -43,8 +43,8 @@ void main() {
         directory[shape_heads + invocation_index] = 0u;
     }
     if (invocation_index < tagCount) directory[invocation_index] = 0u;
-    if (invocation_index < uint(activeBricks.length()))
-        activeBricks[invocation_index] = extraBricks[invocation_index] = uvec2(0u);
+    if (invocation_index < uint(vanillaBricks.length()))
+        vanillaBricks[invocation_index] = extraBricks[invocation_index] = uvec2(0u);
     if (invocation_index < spriteCount) {
         uint slot = spriteSlot(invocation_index);
         directory[slot] = directory[slot + 1u] = 0u;
