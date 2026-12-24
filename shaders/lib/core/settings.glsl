@@ -19,15 +19,7 @@ const bool is_nether = true;
 const bool is_nether = false;
 #endif
 
-#if defined(SR_ENABLE) && SR_ENABLE == 1 && SR_CONFIG_SCHEMA_VERSION >= 3
-#define KV_SR 1
-#if SR_SHOULD_APPLY_SCALE == 1
-#define KV_UPSCALE 1
-#if SR_SHOULD_APPLY_JITTER == 1
-#define KV_SR_JITTER 1
-#endif
-#endif
-#endif
+#include "/lib/core/viewport_options.glsl"
 #define KV_SUN 1.0 // [0.0 0.25 0.5 0.7 0.85 1.0 1.15 1.3 1.5 1.75 2.0 2.25 2.5]
 #define KV_MOON 0.6 // [0.1 0.25 0.4 0.6 0.8 1.0 1.5]
 #define KV_SKY 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
@@ -135,12 +127,6 @@ const bool enable_parallax = false;
 #define KV_CHOP 1.0 // [0.0 0.25 0.5 0.8 1.0 1.25 1.5 2.0]
 #define KV_WATER_DENSITY 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SSR_STEPS 24 // [8 12 16 20 24 32 48]
-#define KV_TAA
-#ifdef KV_TAA
-#ifndef KV_UPSCALE
-#define KV_PACK_TAA 1
-#endif
-#endif
 #if defined(KV_SR_JITTER) || defined(KV_PACK_TAA)
 const bool temporal_sampling_enabled = true;
 #else

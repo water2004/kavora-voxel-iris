@@ -1,4 +1,4 @@
-#include "/lib/core/settings.glsl"
+#include "/lib/core/viewport_options.glsl"
 {
     "version": 1,
     "opaqueDrawBuffers": [0, 1, 2, 3],
