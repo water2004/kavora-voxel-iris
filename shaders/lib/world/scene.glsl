@@ -23,7 +23,7 @@ uint worldKind(uvec2 voxel) {
             return cellGlow(voxel.x) > 0.0 && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
     }
     // A composite shape may reach every outer plane without filling the block.
-    return has_detail(voxel) ? KV_PARTIAL : KV_SOLID;
+    return detailed_block_shadows && has_detail(voxel) ? KV_PARTIAL : KV_SOLID;
 }
 
 float worldEmission(uvec2 voxel) {
@@ -61,13 +61,13 @@ bool model_hit(uint handle, uint bounds, vec3 local_origin, vec3 inverse_directi
     float start = max(enter, hit_distance);
     float stop = min(leave, min(high.x, min(high.y, high.z)));
     if (stop <= start) return false;
-    if (handle == 0u) return true;
+    if (!detailed_block_shadows || handle == 0u) return true;
     return detail_hit(handle, local_origin, inverse_direction, start, stop, hit_normal, hit_distance);
 }
 
 bool shapeHit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
               out vec3 hit_normal, out float hit_distance) {
-    uint handle = shadow_handle(directory[shape_cell(cell)]);
+    uint handle = detailed_block_shadows ? shadow_handle(directory[shape_cell(cell)]) : 0u;
     return model_hit(handle, voxel.y, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 

@@ -86,6 +86,12 @@ const bool trace_diffuse = false;
 #define KV_DIFFUSE_WEIGHT 0.85 // [0.25 0.5 0.65 0.75 0.85 0.95 1.0]
 #define KV_SHADOW_TAPS 9 // [4 6 9 12 16 24]
 #define KV_SHADOW_SOFTNESS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5]
+#define KV_DETAILED_SHADOWS
+#ifdef KV_DETAILED_SHADOWS
+const bool detailed_block_shadows = true;
+#else
+const bool detailed_block_shadows = false;
+#endif
 //#define KV_CONTACT_SHADOW
 #ifdef KV_CONTACT_SHADOW
 const bool enable_contact_shadows = true;

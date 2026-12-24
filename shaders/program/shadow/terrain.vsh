@@ -47,7 +47,8 @@ void main() {
     capture_cell = -1;
     model_position = ivec3(round(32.0 - at_midBlock.xyz));
     if (resident(voxel_cell, volume_size)) {
-        if (terrain_material_id != MAT_WATER && !isFoliage(terrain_material_id) && !isGlassBlock(terrain_material_id))
+        if (detailed_block_shadows && terrain_material_id != MAT_WATER
+            && !isFoliage(terrain_material_id) && !isGlassBlock(terrain_material_id))
             capture_cell = flatten(voxel_cell.xzy, extent.xz);
         // Publish each face once from its low-UV corner; never let water overwrite a waterlogged plant cutout.
         if (terrain_material_id != MAT_WATER && all(lessThan(terrain_uv, mc_midTexCoord))) {

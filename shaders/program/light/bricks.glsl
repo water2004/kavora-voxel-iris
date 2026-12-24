@@ -27,12 +27,16 @@ void main() {
     uvec2 voxel = worldLoad(cell);
     uint kind = worldKind(voxel);
     uint cell_address = shape_cell(cell);
-    uint signature;
-    uint handle = build_shape(directory[cell_address], voxel, kind, signature);
+    uint handle = 0u;
+    bool shape_changed = false;
+    if (detailed_block_shadows) {
+        uint signature;
+        handle = build_shape(directory[cell_address], voxel, kind, signature);
+        uint history = previous_shape + slot;
+        shape_changed = directory[history] != signature;
+        directory[history] = signature;
+    }
     directory[cell_address] = encode_blocker(voxel, kind, handle);
-    uint history = previous_shape + slot;
-    bool shape_changed = directory[history] != signature;
-    directory[history] = signature;
     if (worldEmission(voxel) > 0.0 && cellId(voxel.x) != MAT_LAVA)
         atomicOr(emitter_mask[lane >> 5u], 1u << (lane & 31u));
 

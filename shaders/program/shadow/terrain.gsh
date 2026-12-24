@@ -68,7 +68,8 @@ void capture_rectangle(uint cell) {
 }
 
 void main() {
-    if (capture_cell[0] >= 0 && capture_cell[0] == capture_cell[1] && capture_cell[0] == capture_cell[2])
+    if (detailed_block_shadows && capture_cell[0] >= 0
+        && capture_cell[0] == capture_cell[1] && capture_cell[0] == capture_cell[2])
         capture_rectangle(uint(capture_cell[0]));
     for (int corner = 0; corner < 3; corner++) {
         gl_Position = gl_in[corner].gl_Position;

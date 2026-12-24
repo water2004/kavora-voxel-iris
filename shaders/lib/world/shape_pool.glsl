@@ -40,7 +40,7 @@ uint encode_blocker(uvec2 voxel, uint kind, uint handle) {
 }
 
 uint shadow_handle(uint record) {
-    return (record >> shadow_shift) == shadow_mask ? record & shadow_payload : 0u;
+    return detailed_block_shadows && (record >> shadow_shift) == shadow_mask ? record & shadow_payload : 0u;
 }
 
 uint shape_cell(ivec3 cell) {
