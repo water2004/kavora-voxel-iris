@@ -4,7 +4,7 @@
 uniform sampler2D normals, specular;
 uniform float alphaTestRef;
 
-layout(location = 0) out vec4 color_and_corner_shadow_out;
+layout(location = 0) out vec4 color_and_material_ao;
 layout(location = 1) out vec4 normal_and_light_out;
 layout(location = 2) out vec4 material_pbr_out;
 layout(location = 3) out vec4 extra_surface_data_out;
@@ -38,15 +38,15 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
         max(length(uv_step_x * pbr_texture_size), length(uv_step_y * pbr_texture_size));
     float mip_level = log2(max(screen_pixel_size_in_texture, 1.0));
     vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, mip_level);
-    float corner_shadow;
-    vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, corner_shadow);
+    float material_ao;
+    vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, material_ao);
     if (dot(relief.wall_normal, relief.wall_normal) > 0.0) {
         detailed_normal = safeUnit(mix(detailed_normal, relief.wall_normal, KV_PARALLAX_SIDE));
     }
-    corner_shadow *= vertex_occlusion;
+    float block_and_corner = pack_block_and_corner(block_and_sky_light.x, vertex_occlusion);
 
-    color_and_corner_shadow_out = vec4(base_color.rgb, corner_shadow);
-    normal_and_light_out = vec4(octEncode(detailed_normal), block_and_sky_light);
+    color_and_material_ao = vec4(base_color.rgb, material_ao);
+    normal_and_light_out = vec4(octEncode(detailed_normal), block_and_corner, block_and_sky_light.y);
     material_pbr_out = pbr_texture_sample;
     extra_surface_data_out =
         vec4(octEncode(flat_face_normal), packFaceMeta(material_id, relief.displacement),

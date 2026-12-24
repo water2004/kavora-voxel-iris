@@ -1,6 +1,19 @@
 #ifndef KV_GBUFFER
 #define KV_GBUFFER
 
+// colortex1.z is UNORM16. Keep the interpolated block light and terrain
+// corner visibility separate from the material's own small-scale occlusion.
+// All sixteen Minecraft light levels are exact multiples of 17 / 255.
+float pack_block_and_corner(float block_light, float corner_visibility) {
+    vec2 bytes = round(clamp(vec2(block_light, corner_visibility), 0.0, 1.0) * 255.0);
+    return (bytes.x + 256.0 * bytes.y) / 65535.0;
+}
+
+vec2 unpack_block_and_corner(float encoded) {
+    uint word = uint(round(encoded * 65535.0));
+    return vec2(word & 255u, word >> 8u) / 255.0;
+}
+
 // Packing and unpacking for colortex3 (RGBA16):
 //   xy: oct-encoded geometric face normal
 //   z:  (materialId << 8) | quantizedPomDepth

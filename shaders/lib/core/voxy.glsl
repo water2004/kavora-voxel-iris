@@ -21,7 +21,7 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
     kvSurface = packInterface(encoded_normal, id, lightmap_uv.y, true);
 #else
     kvAlbedo = vec4(tinted_color.rgb, 1.0);
-    kvSurface = vec4(encoded_normal, lightmap_uv);
+    kvSurface = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0), lightmap_uv.y);
     kvSpecular = vec4(0.0, 0.0, 0.0, 1.0);
     int material = int(id);
     float light = defaultMask(material) > 0.0  ? maskLevel(material)

@@ -72,9 +72,10 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 reflected_energy =
         material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
     vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
-    // A first hit already accounts for visibility. Replace the corresponding
-    // fraction of the probe estimate instead of adding another bounce on top.
-    vec3 ambient = mix(local.ambient, traced_irradiance.rgb, traced_irradiance.a) * surface.ambient_occlusion;
+    // Vertex AO estimates missing geometry between probes. A traced path
+    // already sees that geometry. LabPBR AO describes detail below both scales.
+    float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
+    vec3 ambient = mix(local.ambient * corner, traced_irradiance.rgb, traced_irradiance.a) * surface.material_ao;
     if (source.id == MAT_FOLIAGE) {
         ambient *= plantExposure(cellSpace(surface.position));
     }

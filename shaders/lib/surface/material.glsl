@@ -7,7 +7,8 @@ struct Surface {
     vec3 position;
     vec3 face_normal;
     vec3 shading_normal;
-    float ambient_occlusion;
+    float material_ao;
+    float corner_visibility;
     float height_visibility;
     float sky_access;
     float block_light;

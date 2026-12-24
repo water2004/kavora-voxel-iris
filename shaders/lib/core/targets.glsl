@@ -1,7 +1,7 @@
 // All scene inputs stay unlit until composite. Only layer 8 uses hardware blending.
 /* Iris reads the symbolic buffer formats before GLSL compilation.
-const int colortex0Format = RGBA16F;  // albedo and AO, then camera radiance and roughness
-const int colortex1Format = RGBA16;   // shading normal, block and sky light
+const int colortex0Format = RGBA16F;  // albedo and material AO, then camera radiance and roughness
+const int colortex1Format = RGBA16;   // shading normal, block light + corner visibility, sky light
 const int colortex2Format = RGBA8;    // LabPBR bytes, then sharp energy and film
 const int colortex3Format = RGBA16;   // face normal, surface class, emission
 const int colortex4Format = RGBA8;    // front dielectric tint, opacity

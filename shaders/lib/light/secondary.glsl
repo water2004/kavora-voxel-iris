@@ -14,7 +14,7 @@ vec3 hitRadiance(OpticalHit hit, vec3 ray_direction, float water_depth) {
             decode_surface_normal(normal_sample, mat3(hit.tangent, hit.bitangent, hit.face), ambient_occlusion);
     }
     Surface surface =
-        Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, skyAccess(hit.cell), 0.0);
+        Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, 1.0, skyAccess(hit.cell), 0.0);
     MaterialSample source =
         MaterialSample(cellId(hit.cell.x), hit.base, specular_map, cellGlow(hit.cell.x), hit.maskFill);
     // Secondary receivers reuse the cached per-light visibility. They
