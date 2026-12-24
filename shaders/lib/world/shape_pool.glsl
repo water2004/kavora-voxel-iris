@@ -3,7 +3,7 @@
 #include "/lib/world/directory.glsl"
 
 // Shadow capture links face rectangles by cell. Prepare consumes each list
-// and reuses its head for the blocker read by all rays for the rest of the frame.
+// and reuses its head for the geometry record read by all subsequent rays.
 const uint cell_slots = uint(cellCount);
 const uint shape_heads = regionalBase + 3u * cell_slots;
 const uint previous_shape = shape_heads + cell_slots;
@@ -17,38 +17,43 @@ const uint cutout_shape = 0x01000000u;
 const uint unsupported_shape = 0x80000000u;
 const uint mask_words = 16u * 16u * 16u / 32u;
 
-// The lower 28 bits store the box axes, a one-based mask handle, or the
-// original tint and material used by transmission(). Empty cells store zero.
-const uint shadow_solid = 1u;
-const uint shadow_water = 2u;
-const uint shadow_filter = 3u;
-const uint shadow_box = 4u;
-const uint shadow_mask = 5u;
-const uint shadow_shift = 28u;
-const uint shadow_payload = 0x0fffffffu;
+// Classify once after capture. All traversals use the same three-bit KV kind.
+// Partial blocks carry either three 9-bit axes or a mask handle. Glass and
+// leaves keep the original material and RGB needed for transmission.
+const uint geometry_payload = 0x0fffffffu;
+const uint has_shape_mask = 1u << 28u;
 
-uint encode_blocker(uvec2 voxel, uint kind, uint handle) {
-    if (kind == KV_SOLID) return shadow_solid << shadow_shift;
-    if (kind == KV_PARTIAL) {
-        if (handle != 0u) return (shadow_mask << shadow_shift) | handle;
-        return (shadow_box << shadow_shift) | (voxel.y & shadow_payload);
-    }
-    if (kind == KV_WATER) return shadow_water << shadow_shift;
-    if (kind == KV_GLASS || kind == KV_LEAVES)
-        return (shadow_filter << shadow_shift) | (voxel.x & shadow_payload);
-    return 0u;
+uint encode_geometry(uvec2 voxel, uint kind, uint handle) {
+    uint record = kind << 29u;
+    if (kind == KV_PARTIAL)
+        return record | (handle == 0u ? (voxel.y & geometry_payload) : (has_shape_mask | handle));
+    if (kind == KV_GLASS || kind == KV_LEAVES) return record | (voxel.x & geometry_payload);
+    return record;
+}
+
+uint geometry_kind(uint record) {
+    return record >> 29u;
 }
 
 uint shadow_handle(uint record) {
-    return detailed_block_shadows && (record >> shadow_shift) == shadow_mask ? record & shadow_payload : 0u;
+    return (record & has_shape_mask) != 0u ? record & geometry_payload : 0u;
 }
 
 uint shape_cell(ivec3 cell) {
     return shape_heads + uint(flatten(cell.xzy, extent.xz));
 }
 
-uint blocker_at(ivec3 cell) {
+uint geometry_at(ivec3 cell) {
     return worldContains(cell) ? directory[shape_cell(cell)] : 0u;
+}
+
+uint kind_at(ivec3 cell) {
+    return geometry_kind(geometry_at(cell));
+}
+
+// Thin sprites are visible to optical rays but do not seal a lamp beam.
+bool blocks_lamp(uint kind) {
+    return kind != KV_UNKNOWN && kind != KV_AIR && kind != KV_THIN;
 }
 
 uint mask_offset(uint handle) {

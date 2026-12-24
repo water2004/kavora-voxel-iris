@@ -36,7 +36,7 @@ void main() {
         shape_changed = directory[history] != signature;
         directory[history] = signature;
     }
-    directory[cell_address] = encode_blocker(voxel, kind, handle);
+    directory[cell_address] = encode_geometry(voxel, kind, handle);
     if (indexed_lamp(voxel.x))
         atomicOr(emitter_mask[lane >> 5u], 1u << (lane & 31u));
 

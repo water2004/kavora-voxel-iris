@@ -50,7 +50,7 @@ ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_a
         float weight = axis_weight.x * axis_weight.y * axis_weight.z;
         if (weight < 0.0005) continue;
         ivec3 cell = base_cell + cell_offset;
-        uint kind = worldKind(worldLoad(cell));
+        uint kind = kind_at(cell);
         if (kind == KV_SOLID || kind == KV_UNKNOWN) continue;
         lamps += cosineResponse(distantLight(world_slot_index(cell)), surface_normal) * weight;
         valid_weight += weight;

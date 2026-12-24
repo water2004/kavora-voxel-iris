@@ -33,7 +33,7 @@ struct Shading {
 // tall plants stay continuous across the cell boundary.
 float plant_exposure(vec3 point) {
     ivec3 below = ivec3(floor(point)) - ivec3(0, 1, 0);
-    if (worldKind(worldLoad(below)) != KV_SOLID) return 1.0;
+    if (kind_at(below) != KV_SOLID) return 1.0;
     float root_density = 1.0 - smoothstep(0.0, 0.78, fract(point.y));
     return 1.0 - 0.52 * root_density * voxel_window_weight(point);
 }

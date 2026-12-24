@@ -101,20 +101,20 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
     float entry_fraction = 0.0;
     for (int crossing = 0; crossing < 27 && cell != target; crossing++) {
         float exit_fraction = min(1.0, min(next.x, min(next.y, next.z)));
-        uint record = blocker_at(cell);
-        uint kind = record >> shadow_shift;
-        if (kind == shadow_solid) return vec3(0.0);
-        if (kind == shadow_box || kind == shadow_mask) {
+        uint record = geometry_at(cell);
+        uint kind = geometry_kind(record);
+        if (kind == KV_SOLID) return vec3(0.0);
+        if (kind == KV_PARTIAL) {
             uint handle = shadow_handle(record);
             uint axes = handle == 0u ? record : texelFetch(voxelBounds, cell, 0).r;
             vec3 hit_normal;
             float hit_distance;
             if (model_hit(handle, axes, ray_origin - vec3(cell), inverse_delta, entry_fraction, exit_fraction,
                           hit_normal, hit_distance)) return vec3(0.0);
-        } else if (kind == shadow_water)
+        } else if (kind == KV_WATER)
             transmittance *= exp(-waterAttenuation(viewerClimate()) * ((exit_fraction - entry_fraction) * length(delta)));
-        else if (kind == shadow_filter)
-            transmittance *= transmission(record & shadow_payload);
+        else if (kind == KV_GLASS || kind == KV_LEAVES)
+            transmittance *= transmission(record & geometry_payload);
         if (exit_fraction >= 1.0) break;
         ivec3 stepMask = ivec3(lessThanEqual(next, vec3(exit_fraction)));
         cell += stepMask * stepDir;

@@ -9,11 +9,11 @@ float beamLength(vec3 ray_origin, vec3 ray_direction, float reach, out vec3 tint
         mix(fract(ray_origin), 1.0 - fract(ray_origin), greaterThanEqual(ray_direction, vec3(0.0))) * cell_stride;
     while (worldContains(cell)) {
         float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
-        uvec2 voxel = worldLoad(cell);
-        uint kind = worldKind(voxel);
+        uint record = geometry_at(cell);
+        uint kind = geometry_kind(record);
         if (kind == KV_SOLID) return -1.0;
         if (kind == KV_WATER) return exit_distance;
-        if (kind == KV_LEAVES || kind == KV_GLASS) tint *= transmission(voxel.x);
+        if (kind == KV_LEAVES || kind == KV_GLASS) tint *= transmission(record & geometry_payload);
         if (exit_distance >= reach) break;
         ivec3 crossed = ivec3(lessThanEqual(boundary_distances, vec3(exit_distance)));
         cell += stepDir * crossed;

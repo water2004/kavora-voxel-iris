@@ -53,12 +53,12 @@ vec3 sample_remote_lamps(vec3 origin, vec3 normal, vec3 face, inout uint sequenc
         float distance_squared = dot(delta, delta);
         float projected = dot(normal, delta) + 0.5 * dot(abs(normal), vec3(1.0));
         if (projected <= 0.0) continue;
-        uvec2 voxel = worldLoad(cell);
-        float level = worldEmission(voxel);
+        uint emitter = texelFetch(voxelScene, cell, 0).r;
+        float level = cellGlow(emitter);
         float share = remote_share(distance_squared, level);
         if (share <= 0.0) continue;
-        float area = emitterRadius(worldKind(voxel));
-        float power = level * level * area * area * luminance(emitter_tint(voxel.x));
+        float area = emitterRadius(kind_at(cell));
+        float power = level * level * area * area * luminance(emitter_tint(emitter));
         float importance = share * power * projected * inversesqrt(distance_squared) / distance_squared;
         float weight = population * importance;
         weight_sum += weight;

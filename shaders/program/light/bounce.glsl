@@ -59,7 +59,7 @@ void main() {
         tile_origin + 2 * ivec3(local_lane.x & 3, (local_lane.x >> 2) + (local_lane.z >> 2) * 2, local_lane.z & 3);
     uint open_corners = 0u;
     for (int sample_index = 0; sample_index < 8; sample_index++) {
-        uint kind = worldKind(worldLoad(base + cornerOffset(sample_index)));
+        uint kind = kind_at(base + cornerOffset(sample_index));
         if (kind != KV_SOLID && kind != KV_UNKNOWN && kind != KV_GLASS) open_corners |= 1u << sample_index;
     }
     vec3 total = vec3(0.0), first_moment = vec3(0.0);

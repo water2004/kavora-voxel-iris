@@ -136,28 +136,30 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
             continue;
         }
         float exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
-        uvec2 voxel = worldLoad(cell);
-        uint kind = worldKind(voxel);
-        int material_id = cellId(voxel.x);
-        if (kind == KV_GLASS && material_id != MAT_ICE) {
-            transmittance *= glassTransmission(voxel);
-        } else if (material_id == MAT_FOLIAGE || crystal(material_id) || coral(material_id)) {
-            if (crossHit(cell, voxel, ray_origin, ray_direction, entry_distance, min(exit_distance, reach),
-                         surface_hit))
-                return true;
-        } else if (entry_distance > 0.0 && voxel.x != 0u && kind != KV_WATER) {
-            float hit_distance = entry_distance;
-            vec3 face = face_normal;
-            bool hit = true;
-            if (kind == KV_PARTIAL || kind == KV_THIN) {
-                hit = shapeHit(cell, voxel, grid_origin - vec3(cell), inverse_direction, entry_distance,
-                               min(exit_distance, reach), face, hit_distance);
-                hit_distance = max(entry_distance, hit_distance);
+        uint record = geometry_at(cell);
+        uint kind = geometry_kind(record);
+        if (kind == KV_GLASS && cellId(record) != MAT_ICE) {
+            transmittance *= transmission(record & geometry_payload);
+        } else if (kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_WATER) {
+            uvec2 voxel = worldLoad(cell);
+            int material_id = cellId(voxel.x);
+            if (material_id == MAT_FOLIAGE || crystal(material_id) || coral(material_id)) {
+                if (crossHit(cell, voxel, ray_origin, ray_direction, entry_distance, min(exit_distance, reach),
+                             surface_hit))
+                    return true;
+            } else if (entry_distance > 0.0) {
+                float hit_distance = entry_distance;
+                vec3 face = face_normal;
+                bool hit = true;
+                if (kind == KV_PARTIAL || kind == KV_THIN) {
+                    hit = model_hit(shadow_handle(record), voxel.y, grid_origin - vec3(cell), inverse_direction,
+                                    entry_distance, min(exit_distance, reach), face, hit_distance);
+                    hit_distance = max(entry_distance, hit_distance);
+                }
+                if (hit && sampleHit(cell, voxel, ray_origin, ray_direction, safeUnit(face), hit_distance,
+                                     kind == KV_PARTIAL ? PARTIAL_FACE : BLOCK_FACE, surface_hit))
+                    return true;
             }
-            if (hit
-                && sampleHit(cell, voxel, ray_origin, ray_direction, safeUnit(face), hit_distance,
-                             kind == KV_PARTIAL ? PARTIAL_FACE : BLOCK_FACE, surface_hit))
-                return true;
         }
         ivec3 crossed_axes = ivec3(lessThanEqual(next_crossing, vec3(exit_distance)));
         face_normal = -vec3(crossed_axes * step_direction);

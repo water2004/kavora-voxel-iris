@@ -98,7 +98,7 @@ bool cubeRay(vec3 ray_origin, vec3 ray_direction, ivec3 target, out vec3 box) {
     // A 14 m light radius plus subcell offsets crosses at most 26 planes.
     for (int crossing = 0; crossing < 27; crossing++) {
         if (cell == target) break;
-        if ((blocker_at(cell) >> shadow_shift) == shadow_solid) {
+        if (kind_at(cell) == KV_SOLID) {
             box = vec3(cell);
             return true;
         }
@@ -223,7 +223,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         } else if (!nextLamp(cursor, tile, count, receiver_position, !secondary, cell, lamp_bit)) break;
         if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
         uint emitter = texelFetch(voxelScene, cell, 0).r;
-        if (cached_count < 0) kind = worldKind(uvec2(emitter, texelFetch(voxelBounds, cell, 0).r));
+        if (cached_count < 0) kind = kind_at(cell);
         vec3 to_light = lampCenter(cell, kind) - receiver_position;
         float distance_squared = dot(to_light, to_light);
         float weight = mix(nearLampWeight(distance_squared), 1.0, detail);

@@ -64,9 +64,9 @@ void detailList(ivec3 base, int tile) {
         uvec2 mask = worldPointMask(brick);
         while ((mask.x | mask.y) != 0u && light_count <= DETAIL_LIMIT) {
             ivec3 cell = worldTakePoint(mask, brick);
-            uvec2 voxel = worldLoad(cell);
-            vec3 distance_to_tile = max(abs(lampCenter(cell - base, worldKind(voxel)) - 4.0) - 4.0, vec3(0.0));
-            if (lampIntensity(worldEmission(voxel), dot(distance_to_tile, distance_to_tile)) <= 0.0) continue;
+            float level = cellGlow(texelFetch(voxelScene, cell, 0).r);
+            vec3 distance_to_tile = max(abs(lampCenter(cell - base, kind_at(cell)) - 4.0) - 4.0, vec3(0.0));
+            if (lampIntensity(level, dot(distance_to_tile, distance_to_tile)) <= 0.0) continue;
             if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(world_slot_index(cell));
             light_count++;
         }
@@ -81,7 +81,7 @@ void detailList(ivec3 base, int tile) {
 uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
     distant = uvec2(0);
     if (count == 0u) return uvec2(0);
-    uint receiver_kind = worldKind(worldLoad(cell));
+    uint receiver_kind = kind_at(cell);
     if (receiver_kind == KV_UNKNOWN || receiver_kind == KV_SOLID) return uvec2(0);
     vec3 receiver_position = vec3(cell) + 0.5;
     vec3 total = vec3(0.0), first_moment = vec3(0.0);
@@ -94,14 +94,14 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
         uvec2 mask = worldPointMask(brick);
         while ((mask.x | mask.y) != 0u) {
             ivec3 target = worldTakePoint(mask, brick);
-            uvec2 emitter_voxel = worldLoad(target);
-            vec3 delta = lampCenter(target, worldKind(emitter_voxel)) - receiver_position;
+            uint emitter = texelFetch(voxelScene, target, 0).r;
+            uint kind = kind_at(target);
+            vec3 delta = lampCenter(target, kind) - receiver_position;
             float distance_squared = dot(delta, delta);
-            float strength =
-                lampIntensity(worldEmission(emitter_voxel), distance_squared, worldKind(emitter_voxel) == KV_SOLID);
+            float strength = lampIntensity(cellGlow(emitter), distance_squared, kind == KV_SOLID);
             if (strength <= 0.0) continue;
             vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
-            vec3 incoming = emitter_tint(emitter_voxel.x) * (0.25 * strength);
+            vec3 incoming = emitter_tint(emitter) * (0.25 * strength);
             float nearWeight = nearLampWeight(distance_squared);
             unshadowed += incoming * nearWeight;
             if (target != cell) {
