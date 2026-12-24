@@ -1,6 +1,6 @@
 #ifndef KV_OPTICAL_SCENE
 #define KV_OPTICAL_SCENE
-#include "/lib/core/cell.glsl"
+#include "/lib/world/directory.glsl"
 #include "/lib/sky/climate.glsl"
 uniform usampler3D voxelScene, voxelBounds;
 uvec2 worldLoad(ivec3 cell) {
@@ -87,18 +87,21 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
     float entry_fraction = 0.0;
     for (int crossing = 0; crossing < 27 && cell != target; crossing++) {
         float exit_fraction = min(1.0, min(next.x, min(next.y, next.z)));
-        uvec2 voxel = worldLoad(cell);
-        uint kind = worldKind(voxel);
-        if (kind == KV_SOLID) return vec3(0.0);
-        if (kind == KV_PARTIAL) {
-            vec3 hit_normal;
-            if (shapeHit(voxel, ray_origin - vec3(cell), inverse_delta, entry_fraction, exit_fraction, hit_normal))
-                return vec3(0.0);
-        } else if (kind == KV_WATER)
-            transmittance *=
-                exp(-waterAttenuation(viewerClimate()) * ((exit_fraction - entry_fraction) * length(delta)));
-        else if (kind == KV_GLASS || kind == KV_LEAVES)
-            transmittance *= transmission(voxel.x);
+        uint blocker = shadow_cell(cell);
+        if (blocker == 0x10000u) return vec3(0.0);
+        if (blocker != 0u) {
+            uvec2 voxel = worldLoad(cell);
+            uint kind = worldKind(voxel);
+            if (kind == KV_PARTIAL) {
+                vec3 hit_normal;
+                if (shapeHit(voxel, ray_origin - vec3(cell), inverse_delta, entry_fraction, exit_fraction, hit_normal))
+                    return vec3(0.0);
+            } else if (kind == KV_WATER)
+                transmittance *=
+                    exp(-waterAttenuation(viewerClimate()) * ((exit_fraction - entry_fraction) * length(delta)));
+            else if (kind == KV_GLASS || kind == KV_LEAVES)
+                transmittance *= transmission(voxel.x);
+        }
         if (exit_fraction >= 1.0) break;
         ivec3 stepMask = ivec3(lessThanEqual(next, vec3(exit_fraction)));
         cell += stepMask * stepDir;

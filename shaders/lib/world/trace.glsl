@@ -116,9 +116,9 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
     vec3 face_normal = vec3(0.0);
     float entry_distance = 0.0;
     while (entry_distance < reach && worldContains(cell)) {
-        // A clear brick contains no occupied texel, even on cutout faces.
+        // A surface ray passes through both air and water. Keep every cutout.
         // Advance the same grid walk to its first exit plane in one step.
-        if ((brick_flags[brickIndex(cell)] & brick_occupied) == 0u) {
+        if ((brick_flags[brickIndex(cell)] & brick_has_surface) == 0u) {
             ivec3 offset = cell & 3;
             ivec3 remaining = abs(3 * max(step_direction, ivec3(0)) - offset);
             vec3 boundary = next_crossing + vec3(remaining) * stride;

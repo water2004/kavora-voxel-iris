@@ -124,21 +124,34 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
     return packDirect(vec3(0.0), total, first_moment);
 }
 
+// The cache wraps in world coordinates. Scrolling changes the available
+// source halo only at the entering and leaving sides of the window.
+bool halo_changed(ivec3 base) {
+    ivec3 old_base = base + cellOrigin() - cell_origin_at(previousCameraPositionInt);
+    const ivec3 margin = ivec3(4 * halo);
+    return min(base, margin) != min(old_base, margin)
+           || min(extent - base - 8, margin) != min(extent - old_base - 8, margin);
+}
+
 void main() {
     ivec3 base = 8 * ivec3(gl_WorkGroupID.xzy);
     int tile = receiverTile(base);
     uint lane = gl_LocalInvocationIndex;
-    // The shadow stream has no section revisions. Compare the two
-    // optical words per cell and invalidate the entire source halo.
-    if (lane == 0u) dirty = uint(frameCounter <= 1 || windowMoved());
+    if (lane == 0u) dirty = frameCounter <= 1 || halo_changed(base) ? brick_light_changed : 0u;
     barrier();
+    uint changes = 0u;
     for (int brick_index = int(lane); brick_index < candidates; brick_index += 64) {
         ivec3 brick_position = sourceBrick(base, brick_index);
-        if (brick_was_edited(brick_position)) atomicOr(dirty, 1u);
+        if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
+    // Water absorption depends on the viewer's biome. Refresh wet tiles
+    // on a scroll even if all their captured cells stayed unchanged.
+    if (windowMoved() && (changes & brick_has_water) != 0u) changes |= brick_light_changed;
+    changes &= brick_light_changed | brick_edited;
+    if (changes != 0u) atomicOr(dirty, changes);
     barrier();
     if (lane == 0u) lampDirty[tile] = dirty;
-    if (dirty == 0u) return;
+    if ((dirty & brick_light_changed) == 0u) return;
     collect(base, lane);
     if (lane == 0u) detailList(base, TILE_WORDS * tile);
     for (int cell_y = 0; cell_y < 8; cell_y++) {
