@@ -80,6 +80,9 @@ void main() {
     float effective_count = total * total / weight_squared;
     float spatial_error = spread / max(1.0, effective_count - 1.0);
     result_variance = max(result_variance, spatial_error);
+    // The spatially filtered estimate still has only one temporal
+    // observation on disocclusion. Carry that error into the gather.
+    if (stride == 4) result_variance += dot(result, result) / (observations * observations);
     if (stride == 1 && observations <= 1.0 && total <= 1.0)
         result_variance = -1.0;
     filtered_irradiance = vec4(result, result_variance);

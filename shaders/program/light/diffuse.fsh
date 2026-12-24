@@ -42,21 +42,21 @@ vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
 
 // A screen hit can use the previous unfogged opaque radiance only if the same
 // surface was in view. On disocclusion let the world query decide visibility.
-bool screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
+float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
     vec3 face = octDecode(texelFetch(colortex3, ivec2(hit.uv * renderSize()), 0).xy);
-    if (lighting_change(hit.position, face) >= 1.0) return false;
+    if (lighting_change(hit.position, face) >= 1.0) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
     vec2 history_uv;
-    if (!previous_projection(previous_position, history_uv)) return false;
+    if (!previous_projection(previous_position, history_uv)) return 0.0;
     vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * renderSize()), 0);
     float expected_range = length(previous_position);
     float tolerance = 0.04 + 3.0 * render_pixel_span(expected_range);
-    if (sample_data.a == 0.0 || abs(abs(sample_data.a) - expected_range) > tolerance) return false;
+    if (sample_data.a == 0.0 || abs(abs(sample_data.a) - expected_range) > tolerance) return 0.0;
     if (sample_data.a < 0.0 && support > 0.0 && worldContains(ivec3(floor(cellSpace(hit.position)))))
-        return false;
+        return 0.0;
     radiance = sample_data.rgb;
-    return true;
+    return incoming_support(hit.uv, history_uv);
 }
 
 // The grid moves by eight blocks. Blend over one scroll step inside its
@@ -89,7 +89,7 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
     float support = voxel_support(origin);
     vec3 on_screen = vec3(0.0);
     if (confidence > 0.0) {
-        if (!screen_radiance(screen, support, on_screen)) confidence = 0.0;
+        confidence *= screen_radiance(screen, support, on_screen);
         if (confidence >= 0.999) return on_screen;
     }
 
@@ -147,6 +147,7 @@ void main() {
     }
     estimate /= float(KV_DIFFUSE_SAMPLES);
     float history_length;
-    irradiance_and_moment = accumulate_irradiance(receiver.position, face, material_id, estimate, history_length);
+    irradiance_and_moment =
+        accumulate_irradiance(receiver_uv, receiver.position, face, material_id, estimate, history_length);
     receiver_history = receiver_plane(receiver.position, face, history_length);
 }

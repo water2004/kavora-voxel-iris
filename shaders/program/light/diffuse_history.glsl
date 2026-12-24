@@ -12,9 +12,21 @@ bool previous_projection(vec3 previous_position, out vec2 previous_uv) {
     return all(lessThan(abs(previous_uv - 0.5), vec2(0.5)));
 }
 
+// An incoming strip can border a fully converged surface. Over the
+// distance swept this frame, ramp in the previous viewport's support.
+// Use the entering edge only. A stationary view retains its full history.
+float incoming_support(vec2 current_uv, vec2 previous_uv) {
+    vec2 previous_jitter = light_viewport[1 - (frameCounter & 1)].xy;
+    vec2 displacement = (previous_uv - previous_jitter) - (current_uv - currentJitter());
+    vec2 margin = mix(1.0 - previous_uv, previous_uv, lessThan(displacement, vec2(0.0)));
+    vec2 support = smoothstep(vec2(0.0), max(abs(displacement), 0.5 * pixelSize()), margin);
+    return support.x * support.y;
+}
+
 // Only unfiltered irradiance and E[dot(RGB, RGB)] survive the frame. Spatial taps
 // estimate the displayed light without feeding a blur back into history.
-vec4 accumulate_irradiance(vec3 position, vec3 face, int material_id, vec4 current, out float history_length) {
+vec4 accumulate_irradiance(vec2 receiver_uv, vec3 position, vec3 face, int material_id, vec4 current,
+                           out float history_length) {
     history_length = 1.0;
     float change = lighting_change(position, face);
     if (change >= 1.0) return current;
@@ -51,6 +63,7 @@ vec4 accumulate_irradiance(vec3 position, vec3 face, int material_id, vec4 curre
     bool edited = brick_was_edited(owner);
     float limit = edited || material_id == MAT_ENTITY ? 4.0 : (isFoliage(material_id) ? 10.0 : 24.0);
     float retained = count_sum / weight_sum * smoothstep(0.0, 0.5, weight_sum);
-    history_length = min(limit, (1.0 - change) * retained + 1.0);
+    float support = incoming_support(receiver_uv, history_uv);
+    history_length = min(limit, (1.0 - change) * retained * support + 1.0);
     return mix(history_sum / weight_sum, current, 1.0 / history_length);
 }
