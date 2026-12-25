@@ -109,11 +109,9 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
     vec3 grid_origin = cellSpace(ray_origin);
     ivec3 cell = ivec3(floor(grid_origin));
     ivec3 step_direction = ivec3(sign(ray_direction));
-    vec3 stride = 1.0 / max(abs(ray_direction), vec3(1e-6));
-    bvec3 forward = greaterThanEqual(ray_direction, vec3(0.0));
-    vec3 inverse_direction = mix(-stride, stride, forward);
-    vec3 next_crossing = mix(fract(grid_origin), 1.0 - fract(grid_origin), forward) * stride;
-    next_crossing = mix(next_crossing, vec3(1e30), equal(step_direction, ivec3(0)));
+    vec3 inverse_direction = grid_inverse(ray_direction);
+    vec3 stride = abs(inverse_direction);
+    vec3 next_crossing = first_crossing(grid_origin, ray_direction, inverse_direction);
     vec3 face_normal = vec3(0.0);
     float entry_distance = 0.0;
     while (entry_distance < reach && worldContains(cell)) {
@@ -137,7 +135,7 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
         }
         float exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
         uint record = geometry_at(cell);
-        uint kind = geometry_kind(record);
+        uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
         if (kind == KV_GLASS && cellId(record) != MAT_ICE) {
             transmittance *= transmission(record & geometry_payload);
         } else if (kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_WATER) {

@@ -89,20 +89,34 @@ vec3 glassTransmission(uvec2 voxel) {
     return transmission(voxel.x);
 }
 
+// Parametric distances work for unit rays and for finite segments whose
+// endpoint is t = 1. A parallel axis never crosses a plane, including
+// when the ray starts exactly on a grid boundary.
+vec3 grid_inverse(vec3 direction) {
+    vec3 stride = 1.0 / max(abs(direction), vec3(1e-20));
+    return mix(-stride, stride, greaterThanEqual(direction, vec3(0.0)));
+}
+
+vec3 first_crossing(vec3 origin, vec3 direction, vec3 inverse_direction) {
+    vec3 fraction = fract(origin);
+    vec3 gap = mix(fraction, 1.0 - fraction, greaterThanEqual(direction, vec3(0.0)));
+    return mix(gap * abs(inverse_direction), vec3(1e30), equal(direction, vec3(0.0)));
+}
+
 // Transmission on a finite interval ending in a source. Only the
 // emitter itself is excluded. A wall in the preceding cell is tested.
 vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
-    ivec3 cell = ivec3(floor(ray_origin)), stepDir = ivec3(sign(delta));
-    vec3 inverse_delta =
-        mix(vec3(-1.0), vec3(1.0), greaterThanEqual(delta, vec3(0.0))) / max(abs(delta), vec3(0.000001));
+    ivec3 cell = ivec3(floor(ray_origin));
+    ivec3 step_direction = ivec3(sign(delta));
+    vec3 inverse_delta = grid_inverse(delta);
     vec3 stride = abs(inverse_delta);
-    vec3 next = (vec3(cell + max(stepDir, ivec3(0))) - ray_origin) * inverse_delta;
+    vec3 next = first_crossing(ray_origin, delta, inverse_delta);
     vec3 transmittance = vec3(1.0);
     float entry_fraction = 0.0;
     for (int crossing = 0; crossing < 27 && cell != target; crossing++) {
         float exit_fraction = min(1.0, min(next.x, min(next.y, next.z)));
         uint record = geometry_at(cell);
-        uint kind = geometry_kind(record);
+        uint kind = exit_fraction > entry_fraction ? geometry_kind(record) : KV_AIR;
         if (kind == KV_SOLID) return vec3(0.0);
         if (kind == KV_PARTIAL) {
             uint handle = shadow_handle(record);
@@ -116,9 +130,9 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
         else if (kind == KV_GLASS || kind == KV_LEAVES)
             transmittance *= transmission(record & geometry_payload);
         if (exit_fraction >= 1.0) break;
-        ivec3 stepMask = ivec3(lessThanEqual(next, vec3(exit_fraction)));
-        cell += stepMask * stepDir;
-        next += vec3(stepMask) * stride;
+        ivec3 crossed = ivec3(lessThanEqual(next, vec3(exit_fraction)));
+        cell += crossed * step_direction;
+        next += vec3(crossed) * stride;
         entry_fraction = exit_fraction;
     }
     return transmittance;
