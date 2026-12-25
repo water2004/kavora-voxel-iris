@@ -77,7 +77,7 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
     LampCursor cursor = beginLamps(tile, count);
     ivec3 lamp;
     uint lamp_bit;
-    while (nextLamp(cursor, tile, count, vec3(cell) + 0.5, true, lamp, lamp_bit)) {
+    while (nextLamp(cursor, tile, count, cell, lamp, lamp_bit)) {
         // Small tiles already have an exact list. For crowded tiles keep
         // the same order as the brick walk, including fully occluded lights.
         // On overflow the header stays zero and pixels walk all bricks.

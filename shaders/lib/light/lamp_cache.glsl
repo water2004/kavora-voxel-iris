@@ -76,31 +76,26 @@ uint beam_bit(int ordinal) {
     return ordinal < 24 ? 1u << ordinal : 0u;
 }
 
-// Cached visibility is shared by every point in a cell. Its ordinal
-// must therefore depend only on the cell, even near a cutoff. Secondary
-// hits use aggregate transmission and can cull against the point itself.
-bool nextLamp(inout LampCursor cursor, int tile, int count, vec3 receiver_position, bool use_beam_masks,
-              out ivec3 cell, out uint bit) {
+// Every point in a receiver cell must enumerate the same lights in
+// the same order, including lights near the edge of their range.
+bool nextLamp(inout LampCursor cursor, int tile, int count, ivec3 receiver, out ivec3 cell, out uint bit) {
     if (count <= DETAIL_LIMIT) {
         if (cursor.index == count) return false;
         bit = 1u << cursor.index;
         cell = emitterCell(tile, cursor.index++);
         return true;
     }
-    ivec3 receiver = ivec3(floor(receiver_position));
-    vec3 center = use_beam_masks ? vec3(receiver) + 0.5 : receiver_position;
-    float half_width = use_beam_masks ? 2.5 : 2.0;
+    vec3 center = vec3(receiver) + 0.5;
     bit = 0u;
     for (;;) {
         while ((cursor.points.x | cursor.points.y) == 0u) {
             if ((cursor.bricks.x | cursor.bricks.y) == 0u) return false;
             cursor.brick = (receiver & ~7) + 4 * (worldOffset4(worldTakeBit(cursor.bricks)) - 1);
-            vec3 gap = max(abs(vec3(cursor.brick) + 2.0 - center) - half_width, vec3(0.0));
+            vec3 gap = max(abs(vec3(cursor.brick) + 2.0 - center) - 2.5, vec3(0.0));
             if (dot(gap, gap) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
             cursor.points = worldPointMask(cursor.brick);
         }
         cell = worldTakePoint(cursor.points, cursor.brick);
-        if (!use_beam_masks) return true;
         vec3 gap = max(vec3(abs(cell - receiver)) - 0.5 - vec3(0.0, emitterRise(KV_THIN), 0.0), vec3(0.0));
         if (dot(gap, gap) < NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) break;
     }

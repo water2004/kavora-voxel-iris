@@ -65,7 +65,6 @@ float coherent_specular_area(int material_id, SurfaceMaterial material, float fa
 const int DIRECT_VIEW = 0;
 const int SUBMERGED_SURFACE = 1;
 const int SECONDARY_HIT = 2;
-const int DIFFUSE_HIT = 3;
 
 Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, int view_path,
                       float water_depth, vec4 traced_irradiance) {
@@ -74,7 +73,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
     float roughness = max(0.045, material.finish.roughness);
     bool direct_view = view_path == DIRECT_VIEW;
-    bool secondary = view_path == SECONDARY_HIT || view_path == DIFFUSE_HIT;
+    bool secondary = view_path == SECONDARY_HIT;
     float facing = dot(face_normal, direction_to_camera);
     float coherent_area = coherent_specular_area(source.id, material, facing);
     float alpha = roughness * roughness;
@@ -92,8 +91,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
                              ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
                              : ivec3(-1);
     LocalLighting local =
-        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary,
-                       view_path == DIFFUSE_HIT);
+        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary);
     SunLighting sun = sunlight(surface, source.id, material.scattering, water_depth, highlight, secondary);
 
     // Mirror energy is reserved for a later reflection query. Counting

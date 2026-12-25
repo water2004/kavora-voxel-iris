@@ -30,7 +30,7 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) 
         OpticalHit hit;
         if (traceWorld(origin, direction, length(vec3(extent)), hit, transmission)) {
             float weight = min(support, voxel_support(hit.point));
-            Shading shaded = shade_hit(hit, direction, 0.0, DIFFUSE_HIT);
+            Shading shaded = shade_hit(hit, direction, 0.0);
             vec3 outgoing = shaded.outgoing;
             if (indexed_lamp(hit.cell.x)) outgoing -= shaded.emitted;
             vec3 incoming = transmission * outgoing;

@@ -191,15 +191,12 @@ struct LampRay {
     float distance_squared;
 };
 
-// Screen contact shadows belong only to the camera ray. A reflected
-// hit can be off screen and uses the cached transmission instead.
 vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, BeamMasks visibility, uint lamp_bit,
-                  bool secondary, vec3 unoccluded, float background) {
+                  vec3 unoccluded, float background) {
     ivec3 receiver = ivec3(floor(receiver_position));
     if (ray.cell == receiver) return vec3(1.0);
     vec3 transmittance = vec3(1.0);
     if ((visibility.clear_path & lamp_bit) == 0u) {
-        if (secondary) return unpackUnorm4x8(distantLight(world_slot_index(receiver)).x).rgb;
         // Estimate the shadow's contrast before tracing. A bright
         // specular response can dominate even on a dark conductor.
         vec3 lit = unoccluded * KV_LAMPS;
@@ -209,7 +206,7 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
         transmittance = lampVisibility(receiver_position, ray.to_light, ray.cell, ray.kind,
                                        only_cubes, contribution);
     }
-    if (!secondary && ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
+    if (ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
         float emitter_half_extent = ray.kind == KV_SOLID ? 0.5 : max(emitterRadius(ray.kind), 0.2);
         float projected_half_extent =
             emitter_half_extent / max(abs(ray.direction.x), max(abs(ray.direction.y), abs(ray.direction.z)));
@@ -221,21 +218,21 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
 }
 
 vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 distant, Highlight specular_lobe,
-                   vec3 diffuse, float background, bool secondary, out vec3 specular) {
+                   vec3 diffuse, float background, out vec3 specular) {
     specular = vec3(0.0);
     int tile = lightTile(receiver_position);
     int count = int(lights[tile]);
     if (count == 0) return distant;
     ivec3 receiver = ivec3(floor(receiver_position));
     bool dense = count > DETAIL_LIMIT;
-    float detail = secondary || dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
+    float detail = dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
     vec3 sum = distant * (1.0 - detail);
     LampCursor cursor = beginLamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
     int list_base = 0;
     int cached_count = -1;
-    if ((!dense || !secondary) && inGrid(probe_cell)) {
+    if (inGrid(probe_cell)) {
         int probe_index = gridIndex(probe_cell);
         visibility = read_beam_masks(probe_index, dense);
         if (dense) {
@@ -250,7 +247,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
             if (cursor.index == cached_count) break;
             load_lamp(list_base, cursor.index, cell, kind);
             lamp_bit = beam_bit(cursor.index++);
-        } else if (!nextLamp(cursor, tile, count, receiver_position, !secondary, cell, lamp_bit)) break;
+        } else if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
         if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
         uint emitter = texelFetch(voxelScene, cell, 0).r;
         if (cached_count < 0) kind = kind_at(cell);
@@ -273,8 +270,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         vec3 source = emitter_tint(emitter) * intensity;
         vec3 unoccluded = (light_cosine * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
-        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, secondary, unoccluded,
-                               background);
+        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded, background);
         sum += source * light_cosine;
         specular += source * highlight;
     }

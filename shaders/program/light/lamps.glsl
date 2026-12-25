@@ -86,7 +86,6 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
     vec3 receiver_position = vec3(cell) + 0.5;
     vec3 total = vec3(0.0), first_moment = vec3(0.0);
     vec3 distant_energy = vec3(0.0), distant_moment = vec3(0.0);
-    vec3 unshadowed = vec3(0.0);
     for (int brick_index = 0; brick_index < int(count); brick_index++) {
         ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
         vec3 near = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
@@ -103,7 +102,6 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
             vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
             vec3 incoming = emitter_tint(emitter) * (0.25 * strength);
             float nearWeight = nearLampWeight(distance_squared);
-            unshadowed += incoming * nearWeight;
             if (target != cell) {
                 incoming *= lampSegment(receiver_position, delta, target);
             }
@@ -117,10 +115,7 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
             distant_moment += moment * farWeight;
         }
     }
-    // The otherwise unused RGB slot carries the incident-weighted local
-    // transmission for secondary hits without a per-emitter visibility bit.
-    vec3 visibility = (total - distant_energy) / max(vec3(1e-7), unshadowed);
-    distant = packDirect(visibility, distant_energy, distant_moment);
+    distant = packDirect(vec3(0.0), distant_energy, distant_moment);
     return packDirect(vec3(0.0), total, first_moment);
 }
 

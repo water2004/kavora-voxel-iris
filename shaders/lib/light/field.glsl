@@ -53,15 +53,6 @@ vec3 lampIrradiance(ivec3 cell, vec3 surface_normal) {
     return probe_lamp_irradiance(probe_cell, surface_normal, stationary);
 }
 
-vec3 held_irradiance(ivec3 cell, vec3 surface_normal) {
-    ivec3 probe_cell = cell - gridBase();
-    if (!has_moving_lights() || !inGrid(probe_cell)) return vec3(0.0);
-    // Secondary hits already evaluated the stationary lights.
-    vec3 stationary = cosineResponse(lampAt(cell), surface_normal);
-    vec3 combined = probe_lamp_irradiance(probe_cell, surface_normal, stationary);
-    return max(vec3(0.0), combined - stationary);
-}
-
 vec3 lampEstimate(ivec3 cell) {
     uvec2 entry = lampAt(cell);
     ivec3 probe_cell = cell - gridBase();

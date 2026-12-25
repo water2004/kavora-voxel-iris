@@ -52,8 +52,8 @@ ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_a
         ivec3 cell = base_cell + cell_offset;
         uint kind = kind_at(cell);
         if (kind == KV_SOLID || kind == KV_UNKNOWN) continue;
-        // A diffuse cone spans many lights at its next hit. Reuse the
-        // total directional field there, including moving sources.
+        // Primary receivers resolve nearby lamps separately. Secondary
+        // hits need the full field, including the player's moving lights.
         vec3 direct = all_lamps ? lampIrradiance(cell, surface_normal)
                                 : cosineResponse(distantLight(world_slot_index(cell)), surface_normal);
         lamps += direct * weight;
