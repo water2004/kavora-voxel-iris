@@ -2,6 +2,7 @@
 uniform sampler2D gtexture;
 
 in vec2 texture_uv, block_and_sky_light;
+in vec2 wind_motion;
 in vec4 vertex_color;
 in vec3 face_normal, pos_relative_to_camera;
 in vec4 texture_right_dir_and_flip;

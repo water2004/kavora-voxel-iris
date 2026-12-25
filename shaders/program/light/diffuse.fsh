@@ -4,6 +4,7 @@
 #include "/lib/environment/incident_sky.glsl"
 #include "/program/light/incident.glsl"
 #include "/lib/light/surface_grid.glsl"
+#include "/lib/surface/vegetation.glsl"
 
 uniform sampler2D colortex1, colortex6, colortex20;
 #include "/program/light/irradiance_grid.glsl"
@@ -53,6 +54,7 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     }
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
+    if (isFoliage(unpackSurfaceId(surface))) previous_position.xz += wind_displacement(surface);
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return 0.0;
     vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * renderSize()), 0);

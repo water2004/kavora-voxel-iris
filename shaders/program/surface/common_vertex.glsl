@@ -10,6 +10,7 @@ in vec3 vaNormal;
 
 // Interpolated outputs passed to the opaque and transparent fragment programs.
 out vec2 texture_uv;
+out vec2 wind_motion;
 out vec2 block_and_sky_light;
 out vec4 vertex_color;
 out vec3 face_normal, pos_relative_to_camera;
@@ -26,6 +27,7 @@ vec4 init_surface_vertex(vec3 local_pos) {
     vec4 camera_space_pos = modelViewMatrix * vec4(local_pos, 1.0);
     pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
     texture_uv = transformed_texture_uv();
+    wind_motion = vec2(0.0);
     block_and_sky_light = vertex_light_levels();
     vertex_color = vaColor;
     mat3 normal_to_world_axes = mat3(gbufferModelViewInverse) * normalMatrix;

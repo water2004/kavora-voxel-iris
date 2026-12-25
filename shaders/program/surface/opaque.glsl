@@ -48,7 +48,7 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     color_and_material_ao = vec4(base_color.rgb, material_ao);
     normal_and_light_out = vec4(octEncode(detailed_normal), block_and_corner, block_and_sky_light.y);
     material_pbr_out = pbr_texture_sample;
-    extra_surface_data_out =
-        vec4(octEncode(flat_face_normal), packFaceMeta(material_id, relief.displacement),
-             packSourceMeta(glow_strength, relief.sun_visibility, glowing_area_ratio_of_texture));
+    vec2 metadata = pack_surface_meta(material_id, relief.displacement, relief.sun_visibility,
+                                      glow_strength, glowing_area_ratio_of_texture, wind_motion);
+    extra_surface_data_out = vec4(octEncode(flat_face_normal), metadata);
 }

@@ -115,6 +115,15 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, vec
         motion.sky != previous.sky ? 1.0 : abs(previous.distance_to_eye - expected_distance) / expected_distance;
     float disocclusion = disocclusion_weight(expected_distance, previous.distance_to_eye, distance_error,
                                              camera_travel, image_height);
+    // A cutout can cross a stationary background even with a still camera.
+    // The newly visible pixel has no record of the departing vertex, so
+    // bound its travel at the old depth using the same two wind phases.
+    if (motion.foliage || previous.foliage) {
+        float plant_range = motion.foliage ? expected_distance : previous.distance_to_eye;
+        float sway_pixels = length(wind_travel(previous_wind_delta())) / render_pixel_span(plant_range);
+        float different_layer = motion.foliage != previous.foliage ? 1.0 : smoothstep(0.02, 0.09, distance_error);
+        disocclusion = max(disocclusion, different_layer * smoothstep(0.0, 1.0, sway_pixels));
+    }
     float history_weight = 1.0 - disocclusion;
     bool near_edit = receiver_was_edited(motion, previous, face, expected_distance, distance_error);
     if (near_edit && distance_error > 0.025) history_weight = 0.0;

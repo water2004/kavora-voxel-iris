@@ -9,7 +9,7 @@ in vec2 uv;
 //   colortex0: rgb = base color, a = material AO
 //   colortex1: xy = detailed normal (oct), z = packed block light + corner visibility, w = sky light
 //   colortex2: LabPBR specular/roughness/metalness texture
-//   colortex3: xy = flat face normal (oct), z = material_id + parallax depth, w = glow + parallax shadow + glow area ratio
+//   colortex3: xy = flat face normal (oct), zw = packed material metadata (lib/core/gbuffer.glsl)
 uniform sampler2D colortex0, colortex1, colortex2, colortex12;
 
 // Deferred lighting outputs:
@@ -46,7 +46,7 @@ void main() {
     vec3 dir_to_camera = normalize(-opaque.position);
 
     int material_id = unpackSurfaceId(extra_surface_data);
-    SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data);
+    SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data, material_id);
     float sky_light = is_end ? 1.0 : normal_and_light.w;
 
     // Compute vertical water depth above this opaque pixel (used for underwater caustics).

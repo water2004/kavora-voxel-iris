@@ -4,10 +4,13 @@
 const float SKY_HISTORY = -1.0;
 const float FORWARD_HISTORY = -1.5;
 const float ACTOR_HISTORY = -2.0;
-float encode_history(vec3 position, bool sky, bool actor, float overlay_alpha) {
+// (-1, 0) holds the inverse range of wind-deformed geometry. Reciprocal
+// depth keeps half-float relative precision without reserving a far plane.
+float encode_history(vec3 position, bool sky, bool actor, bool foliage, float overlay_alpha) {
     if (overlay_alpha > 0.0) return FORWARD_HISTORY;
     if (sky) return SKY_HISTORY;
     float distance_metres = min(60000.0, length(position));
+    if (foliage) return -1.0 / (1.0 + distance_metres);
     return actor ? ACTOR_HISTORY - distance_metres : distance_metres;
 }
 
@@ -18,11 +21,12 @@ vec4 nearest_history(sampler2D history, vec2 screen_uv) {
     return texelFetch(history, pixel, 0);
 }
 
-// Signed history tags distinguish sky, actors and opaque surfaces. Take the
+// Signed history tags distinguish sky, actors, foliage and static surfaces. Take the
 // nearest tag even when the colour itself has been filtered across pixels.
 struct HistorySurface {
     float tag;
     bool actor;
+    bool foliage;
     bool sky;
     float distance_to_eye;
 };
@@ -30,11 +34,14 @@ struct HistorySurface {
 HistorySurface previous_surface(sampler2D history_color, vec2 previous_uv) {
     float tag = nearest_history(history_color, previous_uv).a;
     bool actor = tag < FORWARD_HISTORY;
-    bool sky = tag < 0.0 && !actor;
+    bool sky = tag == SKY_HISTORY || tag == FORWARD_HISTORY;
+    bool foliage = tag > SKY_HISTORY && tag < 0.0;
     float distance_to_eye = max(tag, 0.1);
     if (actor)
         distance_to_eye = max(0.1, ACTOR_HISTORY - tag);
+    else if (foliage)
+        distance_to_eye = max(0.1, -1.0 / tag - 1.0);
     else if (sky)
         distance_to_eye = 1e4;
-    return HistorySurface(tag, actor, sky, distance_to_eye);
+    return HistorySurface(tag, actor, foliage, sky, distance_to_eye);
 }

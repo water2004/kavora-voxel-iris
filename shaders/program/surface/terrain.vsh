@@ -20,8 +20,9 @@ void main() {
     block_texture_half_size_uv = abs(texture_uv - block_texture_center_uv);
 
     if (isFoliage(material_id)) {
-        pos_relative_to_camera.xz +=
-            windOffset(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
+        vec4 vertex = wind_vertex(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
+        pos_relative_to_camera.xz += evaluate_wind(wind_basis[frameCounter & 1], vertex);
+        wind_motion = normalized_wind_motion(vertex);
         camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
     }
     gl_Position = sceneClip(projectionMatrix * camera_space_pos);

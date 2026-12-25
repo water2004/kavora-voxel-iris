@@ -21,6 +21,8 @@ struct LampBrick {
 // collisions by comparing both words, including cropped model faces.
 const uint maskCount = 4096u;
 layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
+    // The two most recent terrain draws, indexed by frame parity.
+    vec4 wind_basis[2];
     uvec2 pointSources[local_brick_count];
     uint brick_flags[local_brick_count];
     // A mixed brick appears in both sets. Each mask is published independently.

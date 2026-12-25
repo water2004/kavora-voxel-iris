@@ -27,6 +27,6 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
     float light = defaultMask(material) > 0.0  ? maskLevel(material)
                   : material >= MAT_WARM_LIGHT ? nativeLevel(material, round(lightmap_uv.x * 15.0))
                                                : 0.0;
-    kvFace = vec4(encoded_normal, packFaceMeta(material, 0.0), packSourceMeta(light / 15.0, 1.0, 0.0));
+    kvFace = vec4(encoded_normal, pack_surface_meta(material, 0.0, 1.0, light / 15.0, 0.0, vec2(0.0)));
 #endif
 }

@@ -1,4 +1,4 @@
-#include "/lib/core/gbuffer.glsl"
+#include "/lib/surface/vegetation.glsl"
 #include "/lib/temporal/surface_tag.glsl"
 #include "/lib/water/water_motion.glsl"
 
@@ -11,6 +11,7 @@ struct Reprojection {
     vec2 pixels;
     float optical_confidence;
     float parallax_depth;
+    bool foliage;
     bool in_front;
     bool sky;
     bool actor;
@@ -26,12 +27,17 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
 
     vec3 view_ray = worldRay(screen_uv);
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
-    float parallax_depth =
-        !is_sky && !is_actor && !is_liquid && surface_tag != GLASS_TAG ? unpackPomDist(face_meta) : 0.0;
+    // Only the visible opaque layer owns these bytes. Glass and water
+    // can have an independently swaying surface behind them.
+    bool terrain = front.found && surface_tag == OPAQUE_TAG;
+    bool plant = terrain && isFoliage(unpackSurfaceId(face_meta));
+    bool foliage = plant && front.near_depth < 1.0 && KV_WAVING > 0.0;
+    float parallax_depth = terrain && !plant ? unpackPomDist(face_meta) : 0.0;
     if (parallax_depth > 0.0) current_position += view_ray * parallax_depth;
 
     // Position relative to the previous frame's camera.
     vec3 previous_position = is_sky ? view_ray : current_position + camera_displacement();
+    if (foliage) previous_position.xz += wind_displacement(face_meta);
     bool is_directional = is_sky;
 #ifdef KV_OVERWORLD
     // Cloud pixels encode inverse distance in negative surface_tag (< -1.0);
@@ -66,5 +72,5 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
         previous_position = current_position;
     }
     return Reprojection(current_position, previous_position, history_uv, (history_uv - screen_uv) * renderSize(),
-                        optical_trust, parallax_depth, previous_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid);
+                        optical_trust, parallax_depth, foliage, previous_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid);
 }

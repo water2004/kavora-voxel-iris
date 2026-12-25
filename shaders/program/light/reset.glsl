@@ -1,4 +1,5 @@
 #include "/lib/world/shape_pool.glsl"
+#include "/lib/surface/vegetation.glsl"
 layout(local_size_x = 64) in;
 const ivec3 workGroups = ivec3(16384, 1, 1);
 uniform sampler2D blockSpecular;
@@ -37,6 +38,7 @@ void inspectMask(uint index) {
 void main() {
     if (gl_WorkGroupID.x < uint(maskCount)) inspectMask(gl_WorkGroupID.x);
     uint invocation_index = gl_GlobalInvocationID.x;
+    if (invocation_index == 0u) wind_basis[frameCounter & 1] = current_wind_basis();
     if (detailed_block_shadows) {
         if (invocation_index == 0u) rectangle_count = mask_count = 0u;
         directory[shape_heads + invocation_index] = 0u;
