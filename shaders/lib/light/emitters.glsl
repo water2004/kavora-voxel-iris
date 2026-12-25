@@ -91,17 +91,19 @@ vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float 
     for (int axis = cube ? 0 : dominant; axis < (cube ? 3 : dominant + 1); ++axis) {
         if (faces[axis] <= 0.0) continue;
         vec3 to_face = to_light;
+        // A ray to a cube stops at its near face. The entire layer
+        // behind that plane has zero length in this visibility integral.
+        ivec3 last_cell = cell;
         if (cube) {
-            ivec3 outside = cell;
-            outside[axis] -= int(sign(to_light[axis]));
-            if (kind_at(outside) == KV_SOLID) continue;
+            last_cell[axis] -= int(sign(to_light[axis]));
+            if (kind_at(last_cell) == KV_SOLID) continue;
             to_face = face_delta(to_light, axis);
         }
 
         Aperture light = Aperture(to_face, axis, emitterRadius(kind));
         FaceVisibility face = FaceVisibility(vec4(0.0), vec4(0.0), mat4x3(0.0), uvec4(0u));
         if (!segments)
-            segments = !project_shaft(face, receiver, light, cell, emitter_inset(kind));
+            segments = !project_shaft(face, receiver, light, cell, last_cell, emitter_inset(kind));
         if (segments && !cube) return sampled_volume(receiver, to_light, cell, kind, budget);
         vec3 transmitted;
         if (segments)

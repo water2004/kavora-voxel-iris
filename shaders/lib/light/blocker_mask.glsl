@@ -78,8 +78,7 @@ void project_panel(inout uvec4 coverage, Aperture light, vec3 cell_corner, uint 
 
 // Use the same captured rectangles as detailed ray queries. Alpha cutouts
 // retain the exact occupancy traversal instead of casting a solid shadow.
-bool project_model(inout uvec4 coverage, Aperture light, ivec3 cell, vec3 cell_corner) {
-    uint geometry = geometry_at(cell);
+bool project_model(inout uvec4 coverage, Aperture light, uint geometry, vec3 cell_corner) {
     uint handle = shadow_handle(geometry);
     if (handle == 0u) {
         uvec3 axes = unpack_model_axes(geometry);

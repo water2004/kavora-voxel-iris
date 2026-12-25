@@ -117,7 +117,8 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
     while (entry_distance < reach && worldContains(cell)) {
         // A surface ray passes through both air and water. Keep every cutout.
         // Advance the same grid walk to its first exit plane in one step.
-        if ((brick_flags[brickIndex(cell)] & brick_has_surface) == 0u) {
+        int brick = brickIndex(cell);
+        if ((brick_flags[brick] & brick_has_surface) == 0u) {
             ivec3 offset = cell & 3;
             ivec3 remaining = abs(3 * max(step_direction, ivec3(0)) - offset);
             vec3 boundary = next_crossing + vec3(remaining) * stride;
@@ -134,7 +135,10 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
             continue;
         }
         float exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
-        uint record = geometry_at(cell);
+        int bit_index = offsetIndex(cell & 3);
+        uint occupancy = occupied_cells[brick][bit_index >> 5];
+        bool occupied = (occupancy & (1u << (bit_index & 31))) != 0u;
+        uint record = occupied ? directory[shape_cell(cell)] : 0u;
         uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
         if (kind == KV_GLASS && cellId(record) != MAT_ICE) {
             transmittance *= glass_transmission(record & geometry_payload, min(exit_distance, reach) - entry_distance);

@@ -68,12 +68,13 @@ struct FaceVisibility {
     uvec4 model_coverage;
 };
 
-bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 cell, uint kind) {
+bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 cell, uint geometry) {
+    uint kind = geometry_kind(geometry);
     vec3 lower = vec3(cell) - receiver;
     if (kind == KV_SOLID) {
         project_blocker(lamp_bounds(light, lower, lower + 1.0), face.widths, face.heights);
     } else if (kind == KV_PARTIAL) {
-        return project_model(face.model_coverage, light, cell, lower);
+        return project_model(face.model_coverage, light, geometry, lower);
     } else {
         vec4 distance_in_medium = medium_lengths(lower, light.center, light.axis, light.radius);
         if (kind == KV_WATER) {
@@ -81,7 +82,7 @@ bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
             // disconnected intervals and multiple layers of glass.
             face.optical_depth += outerProduct(waterAttenuation(viewerClimate()) * log2(exp(1.0)), distance_in_medium);
         } else {
-            vec3 tint = transmission(geometry_at(cell) & geometry_payload);
+            vec3 tint = transmission(geometry & geometry_payload);
             // Foliage is a single canopy filter per cell, not a volume.
             if (kind == KV_LEAVES) distance_in_medium = vec4(greaterThan(distance_in_medium, vec4(0.0)));
             face.optical_depth -= outerProduct(log2(tint), distance_in_medium);
@@ -90,21 +91,32 @@ bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
     return true;
 }
 
-// Resolve inconclusive beams from the shared world directory.
-// An alpha cutout requires the detailed mask traversal.
-bool project_shaft(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, float inset) {
+// Both endpoints are in the resident grid. Clip each brick to the
+// receiver and light face, then apply the prepass slab bounds before
+// reading material or detailed shape data.
+bool project_shaft(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, ivec3 last_cell,
+                   float inset) {
     ivec3 origin = ivec3(floor(receiver));
     LampShaft shaft = lamp_shaft(target - origin, inset);
-    for (int slab = 0; slab <= shaft.length_cells; ++slab) {
-        ivec2 first_cell, last_cell;
-        shaft_bounds(shaft, slab, first_cell, last_cell);
-        for (int row = first_cell.y; row <= last_cell.y; ++row) {
-            for (int column = first_cell.x; column <= last_cell.x; ++column) {
-                ivec3 cell = origin + shaft_offset(shaft, slab, row, column);
-                if (cell == target) continue;
-                uint kind = kind_at(cell);
-                if (!blocks_lamp(kind)) continue;
-                if (!project_cell(face, receiver, light, cell, kind)) return false;
+    ivec3 first = min(origin, last_cell), last = max(origin, last_cell);
+    for (int y = first.y & ~3; y <= last.y; y += 4) {
+        for (int z = first.z & ~3; z <= last.z; z += 4) {
+            for (int x = first.x & ~3; x <= last.x; x += 4) {
+                ivec3 base = ivec3(x, y, z);
+                uvec2 candidates = occupied_cells[brickIndex(base)];
+                candidates &= brick_box(max(first - base, ivec3(0)), min(last - base, ivec3(3)));
+                while ((candidates.x | candidates.y) != 0u) {
+                    ivec3 cell = worldTakePoint(candidates, base);
+                    if (cell == target) continue;
+                    ivec3 offset = abs(cell - origin);
+                    ivec2 transverse_cell = shaft.axis == 0 ? offset.yz : shaft.axis == 1 ? offset.xz : offset.xy;
+                    ivec2 lower, upper;
+                    shaft_bounds(shaft, offset[shaft.axis], lower, upper);
+                    if (any(lessThan(transverse_cell, lower)) || any(greaterThan(transverse_cell, upper))) continue;
+                    uint geometry = directory[shape_cell(cell)];
+                    if (!blocks_lamp(geometry_kind(geometry))) continue;
+                    if (!project_cell(face, receiver, light, cell, geometry)) return false;
+                }
             }
         }
     }

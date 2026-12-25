@@ -2,6 +2,7 @@
 #include "/program/light/build_shapes.glsl"
 
 shared uint emitter_mask[2];
+shared uint occupancy[2];
 shared uint flags;
 
 // Direct light depends on the emitter and transmission, not the animated
@@ -17,7 +18,10 @@ bool changes_light(uvec2 previous, uvec2 voxel) {
 
 void main() {
     uint lane = gl_LocalInvocationIndex;
-    if (lane < 2u) emitter_mask[lane] = 0u;
+    if (lane < 2u) {
+        emitter_mask[lane] = 0u;
+        occupancy[lane] = 0u;
+    }
     if (lane == 0u) flags = 0u;
     barrier();
 
@@ -37,6 +41,8 @@ void main() {
         directory[history] = signature;
     }
     directory[cell_address] = encode_geometry(voxel, kind, handle);
+    if (voxel.x != 0u)
+        atomicOr(occupancy[lane >> 5u], 1u << (lane & 31u));
     if (indexed_lamp(voxel.x))
         atomicOr(emitter_mask[lane >> 5u], 1u << (lane & 31u));
 
@@ -54,6 +60,7 @@ void main() {
     if (lane == 0u) {
         int brick = brickIndex(cell);
         pointSources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
+        occupied_cells[brick] = uvec2(occupancy[0], occupancy[1]);
         brick_flags[brick] = flags;
     }
 }

@@ -24,6 +24,9 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     // The two most recent terrain draws, indexed by frame parity.
     vec4 wind_basis[2];
     uvec2 pointSources[local_brick_count];
+    // One bit per resident cell, including media and cutout geometry.
+    // Like the emitter index the order is x + 4*z + 16*y.
+    uvec2 occupied_cells[local_brick_count];
     uint brick_flags[local_brick_count];
     // A mixed brick appears in both sets. Each mask is published independently.
     uvec2 vanillaBricks[sectionCount];
@@ -186,6 +189,17 @@ int worldTakeBit(inout uvec2 mask) {
 
 ivec3 worldTakePoint(inout uvec2 mask, ivec3 cell) {
     return (cell & ~3) + worldOffset4(worldTakeBit(mask));
+}
+
+// Inclusive clipping in brick-local coordinates. Each 16-bit layer
+// contains four Z rows of four consecutive X bits.
+uvec2 brick_box(ivec3 lower, ivec3 upper) {
+    uint columns = 0x11111111u * ((2u << upper.x) - (1u << lower.x));
+    uint rows = 0x00010001u * ((0xffffu >> (4 * (3 - upper.z))) & (0xffffu << (4 * lower.z)));
+    uint layers = (2u << upper.y) - (1u << lower.y);
+    uvec2 pair = uvec2(layers, layers >> 2u);
+    uvec2 slices = (pair & 1u) * 0xffffu | ((pair >> 1u) & 1u) * 0xffff0000u;
+    return slices & (columns & rows);
 }
 
 uvec2 worldPointMask(ivec3 cell) {
