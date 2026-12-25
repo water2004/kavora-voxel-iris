@@ -1,6 +1,6 @@
 #include "/program/light/irradiance_grid.glsl"
 
-// Apply the same plane test as reprojection. Keep fine shading normals
+// Apply the same plane test as the angular gather. Keep fine shading normals
 // separate from the geometric test so relief never splits a flat wall.
 uniform sampler2D colortex20;
 
@@ -10,9 +10,7 @@ vec4 upsample_irradiance(vec2 screen_uv, vec3 position, vec3 face, vec3 normal) 
     ivec2 base = ivec2(floor(texel));
     vec2 fraction = fract(texel);
     float span = render_pixel_span(length(position));
-    vec3 sum = vec3(0.0);
-    float total = 0.0;
-    float error_sum = 0.0;
+    vec4 sum = vec4(0.0);
     for (int corner = 0; corner < 4; ++corner) {
         ivec2 offset = ivec2(corner & 1, corner >> 1);
         ivec2 pixel = clamp(base + offset, ivec2(0), size - 1);
@@ -23,15 +21,39 @@ vec4 upsample_irradiance(vec2 screen_uv, vec3 position, vec3 face, vec3 normal) 
         float alignment = max(0.0, dot(neighbor_normal, normal));
         vec2 axis_weight = mix(1.0 - fraction, fraction, vec2(offset));
         float weight = axis_weight.x * axis_weight.y * (0.25 + 0.75 * pow(alignment, 8.0)) * support;
-        vec4 estimate = texelFetch(colortex12, pixel, 0);
-        if (estimate.a < 0.0) continue;
-        // Adjacent estimates share spatial taps. Interpolate their standard
-        // errors without counting the four corners as independent samples.
-        error_sum += weight * sqrt(estimate.a);
-        sum += estimate.rgb * weight;
-        total += weight;
+        sum += texelFetch(colortex12, pixel, 0) * weight;
     }
-    float normalization = 1.0 / max(total, 1e-6);
-    if (total <= 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
-    return vec4(sum * normalization, error_sum * normalization);
+    return sum;
+}
+
+// Biquadratic reconstruction on the actual receiving plane. A missing
+// neighbour at a silhouette does not pull in light from behind the wall.
+vec3 surface_irradiance(vec3 position, vec3 face) {
+    vec3 point = cellSpace(position);
+    ivec3 owner = ivec3(floor(point - 0.026 * face));
+    int axis = normal_axis(face);
+    int side = int(face[axis] < 0.0);
+    uint medium = probeData[face_address(owner, axis)][side] >> 24u;
+    ivec3 horizontal = face_offset((axis + 1) % 3, 0);
+    ivec3 vertical = face_offset((axis + 2) % 3, 0);
+    vec3 delta = clamp(point - vec3(owner) - 0.5, vec3(-0.5), vec3(0.5));
+    vec2 offset = vec2(dot(delta, vec3(horizontal)), dot(delta, vec3(vertical)));
+    vec2 weights[3] = vec2[3](0.5 * (0.5 - offset) * (0.5 - offset),
+                               0.75 - offset * offset,
+                               0.5 * (0.5 + offset) * (0.5 + offset));
+    vec3 sum = vec3(0.0);
+    float weight_sum = 0.0;
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            ivec3 neighbor = owner + horizontal * (column - 1) + vertical * (row - 1);
+            if (!inGrid(neighbor - gridBase())) continue;
+            uint entry = probeData[face_address(neighbor, axis)][side];
+            // Do not reconstruct through an intervening pane or shoreline.
+            if ((entry >> 24u) != medium) continue;
+            float weight = weights[column].x * weights[row].y;
+            sum += energy(entry) * weight;
+            weight_sum += weight;
+        }
+    }
+    return sum / max(weight_sum, 1e-6);
 }

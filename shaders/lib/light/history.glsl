@@ -36,10 +36,10 @@ bool lamp_field_updated(ivec3 cell) {
     return worldContains(cell) && (lampDirty[receiverTile(cell)] & lamp_field_changed) != 0u;
 }
 
-// Evaluate the illuminated side, even when a face sits on a tile boundary.
-float lighting_change(vec3 position, vec3 face) {
-    ivec3 receiver = ivec3(floor(cellSpace(position) + face * 0.026));
-    if (lamp_field_updated(receiver)) return 1.0;
-    return held_light_change(position);
+// Tile flags schedule work. They do not measure the radiance change at
+// a pixel. Use the entire potentially affected area for validation, even
+// if no ray from a cell centre happened to cross the edited geometry.
+bool lamp_paths_edited(ivec3 receiver) {
+    return worldContains(receiver) && (lampDirty[receiverTile(receiver)] & brick_light_changed) != 0u;
 }
 #endif

@@ -54,8 +54,6 @@ void main() {
     if (lane == 0u) {
         int brick = brickIndex(cell);
         pointSources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
-        if (trace_diffuse && (emitter_mask[0] | emitter_mask[1]) != 0u)
-            lit_bricks[atomicAdd(lit_brick_count, 1u)] = uint(brick);
         brick_flags[brick] = flags;
     }
 }

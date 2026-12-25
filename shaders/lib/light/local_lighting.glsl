@@ -18,7 +18,7 @@ struct LocalLighting {
 };
 
 LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight highlight, vec3 albedo,
-                             vec3 broad_fraction, bool secondary) {
+                             vec3 broad_fraction, bool secondary, bool diffuse_hit) {
     vec3 normal = surface.face_normal;
     float grid_weight = lampCoverage(surface.position);
     float sky_access = is_overworld ? surface.sky_access : 1.0;
@@ -31,8 +31,12 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
 
     vec3 voxel_position = cellSpace(surface.position);
     vec3 receiver = voxel_position + normal * 0.026;
-    ProbeLighting probes = sample_probes(voxel_position + normal * 0.499, normal, sky_access);
+    ProbeLighting probes = sample_probes(voxel_position + normal * 0.499, normal, sky_access, diffuse_hit);
     ambient = mix(ambient, probes.indirect, grid_weight);
+    if (diffuse_hit) {
+        vec3 total = mix(regional, probes.lamps, grid_weight);
+        return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
+    }
     vec3 specular;
     vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, lampTail(highlight, broad_fraction),
                                 albedo, 0.01 + peak(ambient * albedo), secondary, specular);

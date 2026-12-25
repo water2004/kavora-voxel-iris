@@ -4,6 +4,15 @@
 #include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
 #include "/lib/core/blue_noise.glsl"
+
+// Stochastic area shadows are evaluated only for a raster receiver.
+vec2 raster_position() {
+#ifdef KV_WORLD_GATHER
+    return vec2(0.0);
+#else
+    return gl_FragCoord.xy;
+#endif
+}
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/distant.glsl"
 #include "/lib/sky/weather.glsl"
@@ -56,6 +65,7 @@ float coherent_specular_area(int material_id, SurfaceMaterial material, float fa
 const int DIRECT_VIEW = 0;
 const int SUBMERGED_SURFACE = 1;
 const int SECONDARY_HIT = 2;
+const int DIFFUSE_HIT = 3;
 
 Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, int view_path,
                       float water_depth, vec4 traced_irradiance) {
@@ -64,7 +74,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
     float roughness = max(0.045, material.finish.roughness);
     bool direct_view = view_path == DIRECT_VIEW;
-    bool secondary = view_path == SECONDARY_HIT;
+    bool secondary = view_path == SECONDARY_HIT || view_path == DIFFUSE_HIT;
     float facing = dot(face_normal, direction_to_camera);
     float coherent_area = coherent_specular_area(source.id, material, facing);
     float alpha = roughness * roughness;
@@ -82,7 +92,8 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
                              ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
                              : ivec3(-1);
     LocalLighting local =
-        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary);
+        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary,
+                       view_path == DIFFUSE_HIT);
     SunLighting sun = sunlight(surface, source.id, material.scattering, water_depth, highlight, secondary);
 
     // Mirror energy is reserved for a later reflection query. Counting
@@ -90,22 +101,14 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 reflected_energy =
         material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
     vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
-    // Vertex AO estimates missing geometry between probes. A traced path
-    // already sees that geometry. LabPBR AO describes detail below both scales.
+    // Vertex AO accounts for corners below the spacing of the world
+    // samples. Material AO describes relief below both scales.
     float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
     vec3 ambient = local.ambient * corner;
-    if (trace_diffuse && !secondary && source.id != MAT_HAND && traced_irradiance.a >= 0.0) {
-        // The world field already supplies the base illumination. Test
-        // the traced correction against its error. A brightly lit wall
-        // alone does not make a noisy correction more trustworthy.
-        float error = traced_irradiance.a;
-        float correction = length(traced_irradiance.rgb - ambient);
-        // Reject isolated bright samples even where the probe is dark.
-        float reference = max(length(ambient), length(traced_irradiance.rgb) - 2.0 * error);
-        float signal = min(correction, reference);
-        float confidence = signal * signal / max(signal * signal + error * error, 1e-10);
-        ambient = mix(ambient, traced_irradiance.rgb, KV_DIFFUSE_WEIGHT * confidence);
-    }
+    // RGB is premultiplied by the available angular weight. Probes
+    // supply the missing directions at geometric edges.
+    if (trace_diffuse && !secondary && source.id != MAT_HAND)
+        ambient += KV_DIFFUSE_WEIGHT * (traced_irradiance.rgb - traced_irradiance.a * ambient);
     ambient *= surface.material_ao;
     if (isFoliage(source.id) && water_depth <= 0.0)
         ambient += foliage_skylight(face_normal, surface.sky_access) * surface.material_ao;

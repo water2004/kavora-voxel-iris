@@ -119,7 +119,7 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, vec
     bool near_edit = receiver_was_edited(motion, previous, face, expected_distance, distance_error);
     if (near_edit && distance_error > 0.025) history_weight = 0.0;
 
-    float light_change = motion.sky ? 0.0 : lighting_change(motion.position, face);
+    float light_change = motion.sky ? 0.0 : held_light_change(motion.position);
     history_weight *= 1.0 - light_change;
     if (motion.actor != previous.actor)
         history_weight = 0.0;
@@ -172,7 +172,12 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     vec3 supported_color = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
     bool stable_geometry =
         !motion.actor && !previous.actor && !motion.liquid && (!neighborhood.only_sky || !previous.sky);
-    if (validity.near_edit) stable_geometry = false;
+    // A glass edit can affect only a fraction of the lamp as seen from
+    // here. Limit reuse to colours supported by the current footprint.
+    // Unchanged pixels keep their subpixel samples, even in a rebuilt tile.
+    bool check_lighting = !motion.sky
+                          && lamp_paths_edited(ivec3(floor(cellSpace(motion.position) + face * 0.026)));
+    if (validity.near_edit || check_lighting) stable_geometry = false;
     float unclipped_weight = stable_geometry ? (1.0 - validity.disocclusion) / (1.0 + 0.5 * motion_pixels) : 0.0;
     if (motion.parallax_depth > 0.0 && camera_travel > 1e-4) {
         float parallax_slip = smoothstep(0.0005, 0.015, camera_travel)
@@ -180,7 +185,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
         unclipped_weight *= 1.0 - parallax_slip;
         history_weight *= 1.0 - 0.45 * parallax_slip;
     }
-    float stable_water = neighborhood.only_water && !validity.near_edit && !previous.actor && !previous.sky
+    float stable_water = neighborhood.only_water && !check_lighting && !validity.near_edit && !previous.actor && !previous.sky
                              ? (1.0 - motion_weight) * motion.optical_confidence
                                    * (1.0 - smoothstep(0.005, 0.025, validity.distance_error))
                              : 0.0;

@@ -6,9 +6,9 @@ ivec2 receiver_pixel(ivec2 texel, ivec2 size) {
 // A sloping floor can span many metres between two adjacent rays. Measure
 // the distance to the neighbour's plane, independent of the view angle.
 // Plane offsets use the normal decoded from the same half floats as the reader.
-vec4 receiver_plane(vec3 position, vec3 face, float age) {
+vec4 receiver_plane(vec3 position, vec3 face) {
     vec2 encoded = unpackHalf2x16(packHalf2x16(octEncode(face)));
-    return vec4(dot(position, octDecode(encoded)), encoded, age);
+    return vec4(dot(position, octDecode(encoded)), encoded, 1.0);
 }
 
 float plane_weight(vec4 receiver, vec3 position, vec3 face, float pixel_span) {
@@ -21,7 +21,7 @@ float plane_weight(vec4 receiver, vec3 position, vec3 face, float pixel_span) {
 }
 
 // Each 2x2 footprint uses its upper-right sample. Place its centre back
-// at that full-resolution pixel for reprojection and the final gather.
+// at that full-resolution pixel for the final gather.
 // On odd axes the rounding error changes sign across the viewport.
 vec2 irradiance_texel(vec2 screen_uv, ivec2 size) {
     vec2 resolution = renderSize();

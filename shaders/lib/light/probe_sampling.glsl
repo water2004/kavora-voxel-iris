@@ -38,7 +38,7 @@ struct ProbeLighting {
     vec3 indirect;
 };
 
-ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_access) {
+ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_access, bool all_lamps) {
     vec3 bounce = vec3(0.0);
     vec3 fraction = fract(grid_position - 0.5);
     ivec3 base_cell = ivec3(floor(grid_position - 0.5));
@@ -52,7 +52,11 @@ ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_a
         ivec3 cell = base_cell + cell_offset;
         uint kind = kind_at(cell);
         if (kind == KV_SOLID || kind == KV_UNKNOWN) continue;
-        lamps += cosineResponse(distantLight(world_slot_index(cell)), surface_normal) * weight;
+        // A diffuse cone spans many lights at its next hit. Reuse the
+        // total directional field there, including moving sources.
+        vec3 direct = all_lamps ? lampIrradiance(cell, surface_normal)
+                                : cosineResponse(distantLight(world_slot_index(cell)), surface_normal);
+        lamps += direct * weight;
         valid_weight += weight;
         bounce += irradianceAt(cell, surface_normal, sky_access) * weight;
     }

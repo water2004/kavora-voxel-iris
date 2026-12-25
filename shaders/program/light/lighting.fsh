@@ -21,6 +21,7 @@ layout(location = 0) out vec4 lit_scene_out;
 layout(location = 1) out vec4 camera_light_out;
 layout(location = 2) out vec4 sharp_reflection_out;
 
+#include "/lib/light/surface_grid.glsl"
 #include "/program/light/upsample.glsl"
 #include "/program/light/debug.glsl"
 
@@ -64,8 +65,16 @@ void main() {
 
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND) {
-        vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
-        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
+        float cached = surface_coverage(opaque.position, flat_face_normal, material_id);
+        if (cached < 1.0) {
+            vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
+            irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
+        }
+        if (cached > 0.0) {
+            vec3 resident = surface_irradiance(opaque.position, flat_face_normal);
+            resident *= max(0.0, mix(1.0, block_and_corner.y, KV_AO_STRENGTH));
+            irradiance = mix(irradiance, vec4(resident, 1.0), cached);
+        }
     }
 
     Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_ao.a,

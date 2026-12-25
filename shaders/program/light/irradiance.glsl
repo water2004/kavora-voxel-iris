@@ -50,7 +50,9 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
     vec3 previous_eye = eyePoint() - camera_displacement();
     ivec3 previous_probe = adjacent - ivec3(floor(previous_eye)) + gridSize / 2;
     if (KV_GI_FEEDBACK > 0.0 && inGrid(previous_probe)) {
-        bool reset = frameCounter <= 1 || lamp_field_updated(adjacent)
+        // Edits already replace the direct term below. Discarding the previous
+        // bounce for an entire workgroup would stamp its bounds onto the room.
+        bool reset = frameCounter <= 1
                      || held_light_change(vec3(adjacent) + 0.5 - eyePoint()) >= 1.0;
         float feedback = KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - previous_eye);
         if (reset) {

@@ -132,7 +132,7 @@ vec3 box_transmission(vec3 receiver, vec3 to_light, ivec3 cell, vec2 shift, floa
 }
 
 vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float contribution) {
-    vec2 shift = shadowShift(ivec2(gl_FragCoord.xy));
+    vec2 shift = shadowShift(ivec2(raster_position()));
     float budget = float(LAMP_SAMPLES);
     if (temporal_sampling_enabled && frameCounter > 1)
         budget = mix(5.0, budget, smoothstep(0.0, 1.0, contribution));

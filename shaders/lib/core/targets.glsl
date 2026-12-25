@@ -26,7 +26,7 @@ const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
 #ifdef KV_DIFFUSE_TRACE
-/* Half-resolution irradiance + second moment, and plane offset + face + history length.
+/* Half-resolution incident radiance + support, and plane offset + face + validity.
 const int colortex19Format = RGBA16F;
 const int colortex20Format = RGBA16F;
 */

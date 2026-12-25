@@ -1,8 +1,8 @@
 // One visible-emitter sample per diffuse direction. Build a short reservoir
 // from occupied bricks, then spend a visibility ray only on the chosen cell.
 // A brick is proposed uniformly, and a source uniformly within that brick.
-uint lamp_seed(ivec2 pixel) {
-    return uint(pixel.x) * 0x9e3779b9u + uint(pixel.y) * 0x85ebca6bu + uint(frameCounter) * 0xc2b2ae35u;
+uint lamp_seed(ivec2 pixel, uint phase) {
+    return uint(pixel.x) * 0x9e3779b9u + uint(pixel.y) * 0x85ebca6bu + phase * 0xc2b2ae35u;
 }
 
 float lamp_random(inout uint state) {
@@ -90,7 +90,7 @@ vec3 sample_remote_lamps(vec3 origin, vec3 normal, vec3 face, inout uint sequenc
     vec3 transmission;
     if (!traceWorld(origin, direction, distance_to_face + sqrt(3.0), hit, transmission)
         || hit.cell_position != selected) return vec3(0.0);
-    vec3 emitted = shade_hit(hit, direction, 0.0).emitted;
+    vec3 emitted = shade_hit(hit, direction, 0.0, DIFFUSE_HIT).emitted;
     float inverse_probability = float(lit_brick_count) * weight_sum / (float(proposals) * selected_importance);
     float solid_angle = projected_sum / (distance_squared * distance_to_face);
     return emitted * transmission * (min(support, voxel_support(hit.point)) * selected_share * inverse_probability

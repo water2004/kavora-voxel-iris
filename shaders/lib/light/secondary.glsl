@@ -3,7 +3,7 @@
 
 // The voxel trace returns the face and sprite coordinates. Evaluate
 // normal and specular maps only after the closest visible texel is known.
-Shading shade_hit(OpticalHit hit, vec3 ray_direction, float water_depth) {
+Shading shade_hit(OpticalHit hit, vec3 ray_direction, float water_depth, int path) {
     vec4 specular_map = vec4(0.0);
     float ambient_occlusion = 1.0;
     vec3 shading_normal = hit.face;
@@ -19,9 +19,9 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, float water_depth) {
         MaterialSample(cellId(hit.cell.x), hit.base, specular_map, cellGlow(hit.cell.x), hit.maskFill);
     // Secondary receivers reuse the cached per-light visibility. They
     // never need a second integration over the area of every emitter.
-    return shade_surface(surface, source, -ray_direction, SECONDARY_HIT, water_depth, vec4(0.0));
+    return shade_surface(surface, source, -ray_direction, path, water_depth, vec4(0.0));
 }
 
 vec3 hitRadiance(OpticalHit hit, vec3 ray_direction, float water_depth) {
-    return shade_hit(hit, ray_direction, water_depth).outgoing;
+    return shade_hit(hit, ray_direction, water_depth, SECONDARY_HIT).outgoing;
 }
