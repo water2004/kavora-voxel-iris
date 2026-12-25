@@ -26,7 +26,9 @@ const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
 #ifdef KV_DIFFUSE_TRACE
-/* Half-resolution incident radiance + support, and plane offset + face + validity.
+/* Half-resolution diffuse histories:
+   19 = incident RGB and estimated standard error.
+   20 = plane offset, geometric normal (oct), and effective sample count.
 const int colortex19Format = RGBA16F;
 const int colortex20Format = RGBA16F;
 */

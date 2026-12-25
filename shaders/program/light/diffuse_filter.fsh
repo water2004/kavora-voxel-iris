@@ -5,9 +5,27 @@ uniform sampler2D colortex20;
 uniform sampler2D IRRADIANCE_INPUT;
 layout(location = 0) out vec4 filtered_irradiance;
 
-// Three triangular stencils at strides 1, 2 and 4 span all the
-// directional strata. Weight only by geometry. A bright direction
-// can be the only sample of a window in a dark room.
+// Edge-avoiding a-trous wavelet reconstruction. The cubic B-spline
+// weights are separable before applying the plane and radiance tests.
+// Propagate the variance of the weighted mean to the next level.
+const float kernel[3] = float[3](1.0, 2.0 / 3.0, 1.0 / 6.0);
+
+// Smooth the noise estimate before using it to detect lighting edges.
+// A single rare hit surrounded by zero-variance taps otherwise survives
+// as a bright dot. The guide never mixes RGB across a silhouette.
+float guide_variance(ivec2 pixel, ivec2 size) {
+    float variance = 0.0;
+    for (int row = -1; row <= 1; ++row) {
+        for (int column = -1; column <= 1; ++column) {
+            ivec2 tap = clamp(pixel + ivec2(column, row), ivec2(0), size - 1);
+            float sigma = texelFetch(IRRADIANCE_INPUT, tap, 0).a;
+            float weight = (row == 0 ? 0.5 : 0.25) * (column == 0 ? 0.5 : 0.25);
+            variance += weight * sigma * sigma;
+        }
+    }
+    return variance;
+}
+
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(colortex20, 0);
@@ -18,20 +36,34 @@ void main() {
     vec3 position = opaque_hit((vec2(full_pixel) + 0.5) * pixelSize()).position;
     float pixel_span = render_pixel_span(length(position));
     vec3 face = octDecode(receiver.yz);
+    vec4 center = texelFetch(IRRADIANCE_INPUT, pixel, 0);
 
-    // Carry unnormalised RGB and valid angular weight together. A sliver
-    // behind a silhouette must not amplify a single ray into a hemisphere.
-    vec4 sum = 4.0 * texelFetch(IRRADIANCE_INPUT, pixel, 0);
-    for (int row = -1; row <= 1; ++row) {
-        for (int column = -1; column <= 1; ++column) {
+    float local_variance = guide_variance(pixel, size);
+    float weight_sum = 1.0;
+    vec3 color_sum = center.rgb;
+    float variance_sum = center.a * center.a;
+    for (int row = -2; row <= 2; ++row) {
+        for (int column = -2; column <= 2; ++column) {
             if (column == 0 && row == 0) continue;
             ivec2 neighbor = pixel + stride * ivec2(column, row);
             if (any(greaterThanEqual(uvec2(neighbor), uvec2(size)))) continue;
             vec4 metadata = texelFetch(colortex20, neighbor, 0);
             float support = plane_weight(metadata, position, face, pixel_span);
-            float weight = column != 0 && row != 0 ? 1.0 : 2.0;
-            sum += texelFetch(IRRADIANCE_INPUT, neighbor, 0) * (support * weight);
+            if (support <= 0.0) continue;
+            vec4 estimate = texelFetch(IRRADIANCE_INPUT, neighbor, 0);
+            float difference = abs(luminance(estimate.rgb - center.rgb));
+            // With very little history, geometry is a better edge guide
+            // than a difference between two noisy estimates.
+            float evidence = smoothstep(1.0, 4.0, min(receiver.w, metadata.w));
+            float uncertainty = sqrt(local_variance + estimate.a * estimate.a);
+            float agreement = exp(-evidence * difference / max(4.0 * uncertainty, 1e-6));
+            float weight = kernel[abs(column)] * kernel[abs(row)] * support * agreement;
+            weight_sum += weight;
+            color_sum += weight * estimate.rgb;
+            variance_sum += weight * weight * estimate.a * estimate.a;
         }
     }
-    filtered_irradiance = sum * (1.0 / 16.0);
+    vec3 mean = color_sum / weight_sum;
+    float variance = variance_sum / (weight_sum * weight_sum);
+    filtered_irradiance = vec4(mean, sqrt(variance));
 }

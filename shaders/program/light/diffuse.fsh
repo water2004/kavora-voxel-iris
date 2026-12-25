@@ -10,8 +10,8 @@ uniform sampler2D colortex1, colortex6, colortex20;
 #include "/program/light/irradiance_grid.glsl"
 #include "/program/light/diffuse_history.glsl"
 
-/* RENDERTARGETS: 19,20 */
-layout(location = 0) out vec4 incident_sample;
+/* RENDERTARGETS: 11,12 */
+layout(location = 0) out vec3 incident_sample;
 layout(location = 1) out vec4 receiver_geometry;
 
 // Scramble each scale independently. Adjacent receivers cover
@@ -24,7 +24,10 @@ vec2 diffuse_sample(ivec2 pixel) {
         ivec2 quadrant = ((pixel >> level) ^ permutation) & 1;
         stratum = (stratum << 1) | quadrant;
     }
-    return (vec2(stratum) + blue_noise_pair(pixel, temporal_sampling_enabled)) * (1.0 / 8.0);
+    vec2 pattern = (vec2(stratum) + blue_noise_pair(pixel, false)) * (1.0 / 8.0);
+    // Rotate the complete pattern. Jitter inside one fixed stratum would
+    // keep sampling just 1/64 of the hemisphere on a stationary surface.
+    return temporal_sampling_enabled ? fract(pattern + blue_noise_pair(ivec2(0), true)) : pattern;
 }
 
 // Cosine-weighted sampling already includes the Lambert factor. Rotate into
@@ -75,7 +78,7 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
 }
 
 void main() {
-    incident_sample = vec4(0.0);
+    incident_sample = vec3(0.0);
     receiver_geometry = vec4(0.0);
     // A single full-resolution texel owns each estimate. Fetch depth and
     // both normals at its center, even on an odd-sized render viewport.
@@ -99,6 +102,6 @@ void main() {
         vec3 direction = diffuse_direction(normal, face, sample_pair);
         estimate += trace_irradiance(origin, direction, material.w);
     }
-    incident_sample = vec4(estimate / float(KV_DIFFUSE_SAMPLES), 1.0);
+    incident_sample = estimate / float(KV_DIFFUSE_SAMPLES);
     receiver_geometry = receiver_plane(receiver.position, face);
 }
