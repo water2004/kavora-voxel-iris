@@ -5,6 +5,7 @@
 #include "/program/light/incident.glsl"
 #include "/lib/light/surface_grid.glsl"
 #include "/lib/surface/vegetation.glsl"
+#include "/lib/core/blue_noise.glsl"
 
 uniform sampler2D colortex1, colortex6, colortex20;
 #include "/program/light/irradiance_grid.glsl"

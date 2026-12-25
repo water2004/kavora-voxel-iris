@@ -78,14 +78,14 @@ void detailList(ivec3 base, int tile) {
     lights[tile] = light_count;
 }
 
-uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
-    distant = uvec2(0);
+uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
+    surface_field = IrradianceCube(mat3(0.0), mat3(0.0));
     if (count == 0u) return uvec2(0);
     uint receiver_kind = kind_at(cell);
     if (receiver_kind == KV_UNKNOWN || receiver_kind == KV_SOLID) return uvec2(0);
     vec3 receiver_position = vec3(cell) + 0.5;
     vec3 total = vec3(0.0), first_moment = vec3(0.0);
-    vec3 distant_energy = vec3(0.0), distant_moment = vec3(0.0);
+    uint cell_emission = 0u;
     for (int brick_index = 0; brick_index < int(count); brick_index++) {
         ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
         vec3 near = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
@@ -97,26 +97,28 @@ uvec2 directAt(ivec3 cell, ivec3 base, out uvec2 distant) {
             uint kind = kind_at(target);
             vec3 delta = lampCenter(target, kind) - receiver_position;
             float distance_squared = dot(delta, delta);
-            float strength = lampIntensity(cellGlow(emitter), distance_squared, kind == KV_SOLID);
+            float level = cellGlow(emitter);
+            float strength = lampIntensity(level, distance_squared, kind == KV_SOLID);
             if (strength <= 0.0) continue;
             vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
-            vec3 incoming = emitter_tint(emitter) * (0.25 * strength);
-            float nearWeight = nearLampWeight(distance_squared);
-            if (target != cell) {
-                incoming *= lampSegment(receiver_position, delta, target);
+            vec3 tint = emitter_tint(emitter);
+            vec3 incoming = tint * strength;
+            if (target == cell) {
+                cell_emission = packEnergy(0.25 * incoming);
+                continue;
             }
-            // A probe within its own emitter has no preferred direction.
-            // Its isotropic energy belongs to the volume, never the surface.
-            vec3 moment = target == cell ? vec3(0.0) : light_direction * luminance(incoming);
-            float farWeight = 1.0 - nearWeight;
+            incoming *= lampSegment(receiver_position, delta, target);
             total += incoming;
-            first_moment += moment;
-            distant_energy += incoming * farWeight;
-            distant_moment += moment * farWeight;
+            first_moment += light_direction * luminance(incoming);
+            vec3 offset = vec3(target - cell);
+            DiffuseSupport support = diffuse_support(level, kind, tint);
+            float cached_share = 1.0 - detail_fraction(support, vec4(dot(offset, offset))).x;
+            add_direction(surface_field, incoming * cached_share, light_direction);
         }
     }
-    distant = packDirect(vec3(0.0), distant_energy, distant_moment);
-    return packDirect(vec3(0.0), total, first_moment);
+    uvec2 incident = packDirect(vec3(0.0), 0.25 * total, 0.25 * first_moment);
+    incident.x |= cell_emission;
+    return incident;
 }
 
 // The cache wraps in world coordinates. Scrolling changes the available
@@ -158,11 +160,19 @@ void main() {
     for (int cell_y = 0; cell_y < 8; cell_y++) {
         ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
         int slot = world_slot_index(cell);
-        uvec2 distant;
-        uvec2 direct = directAt(cell, base, distant);
-        changed = changed || direct != lampData[slot] || distant != lampData[distantBase + slot];
+        IrradianceCube surface_field;
+        uvec2 direct = directAt(cell, base, surface_field);
+        changed = changed || direct != lampData[slot];
         lampData[slot] = direct;
-        lampData[distantBase + slot] = distant;
+
+        // Only the full incident field feeds the indirect solver. Updating
+        // the surface partition alone need not invalidate that solver.
+        for (int axis = 0; axis < 3; ++axis) {
+            vec3 positive = surface_field.positive[axis];
+            vec3 negative = surface_field.negative[axis];
+            lampData[surface_lamp_index(slot) + axis] =
+                uvec2(pack_lamp_lobe(positive), pack_lamp_lobe(negative));
+        }
     }
     if (changed) atomicOr(dirty, lamp_field_changed);
     barrier();

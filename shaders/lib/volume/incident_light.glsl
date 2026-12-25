@@ -64,6 +64,8 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
         lighting.medium_fraction += corner_weight;
         lighting.voxel_coverage += corner_weight * voxel_coverage;
         lighting.sky_access += corner_weight * sky_access;
+        uvec2 stationary = lampAt(cell);
+        lighting.lamps += corner_weight * energy(stationary.x);
         ivec3 probe_cell = cell - gridBase();
         float probe_coverage = inGrid(probe_cell) ? gridCoverage(probe_cell) : 0.0;
         if (probe_coverage > 0.0) {
@@ -79,7 +81,7 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
             // Integrate the incoming field with the phase function, not the surface cosine.
             lighting.indirect +=
                 corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outerIrradiance(cell, 3.0 * anisotropy * ray);
-            lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * probeLamp(lampAt(cell), ray, anisotropy);
+            lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * probeLamp(stationary, ray, anisotropy);
             sky_weight += corner_weight * (1.0 - probe_coverage) * (is_end ? 1.0 : sky_access);
         }
     }

@@ -3,9 +3,8 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
-#include "/lib/core/blue_noise.glsl"
 
-// Stochastic area shadows are evaluated only for a raster receiver.
+// Optional screen contact is evaluated only for a raster receiver.
 vec2 raster_position() {
 #ifdef KV_WORLD_GATHER
     return vec2(0.0);

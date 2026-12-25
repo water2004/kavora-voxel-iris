@@ -12,12 +12,13 @@ layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
     uint lampDirty[receiver_tile_count];
     uvec2 lampData[];
 };
-// Full incident field, complementary field for receivers resolving nearby
-// sources themselves, then one diffuse probe per 2x2x2 group of cells.
-const int distantBase = cellCount;
-const int bounceBase = distantBase + cellCount;
-uvec2 distantLight(int index) {
-    return lampData[distantBase + index];
+// lampAt holds all incoming directions for secondary hits and volumes.
+// Its low 24 bits in x hold the local emission for volumes only. The
+// primary surface field omits the part traced at the actual receiver.
+const int surface_lamp_base = cellCount;
+const int bounceBase = surface_lamp_base + 3 * cellCount;
+int surface_lamp_index(int world_slot) {
+    return surface_lamp_base + 3 * world_slot;
 }
 
 uvec2 lampAt(ivec3 cell) {

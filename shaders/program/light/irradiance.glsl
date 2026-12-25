@@ -159,7 +159,7 @@ void main() {
     vec3 direct = keyLight();
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
-    mat3 positive_face_irradiance = mat3(0.0), negative_face_irradiance = mat3(0.0);
+    IrradianceCube irradiance = IrradianceCube(mat3(0.0), mat3(0.0));
     vec3 axis_weights = vec3(0.0);
     // Complementary latitudes and azimuths at adjacent probes. Anchor to the
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
@@ -172,17 +172,13 @@ void main() {
         int lobe_index = 8 + layer * probePairs() + direction_index;
         vec3 positive_radiance = gather_probe_ray(origin, probe_direction, illumination, lobe_index);
         vec3 negative_radiance = gather_probe_ray(origin, -probe_direction, illumination, -lobe_index);
-        vec3 positive_axis_weights = max(vec3(0.0), probe_direction);
-        vec3 negative_axis_weights = max(vec3(0.0), -probe_direction);
-        positive_face_irradiance += outerProduct(positive_radiance, positive_axis_weights)
-                                    + outerProduct(negative_radiance, negative_axis_weights);
-        negative_face_irradiance += outerProduct(positive_radiance, negative_axis_weights)
-                                    + outerProduct(negative_radiance, positive_axis_weights);
+        add_direction(irradiance, positive_radiance, probe_direction);
+        add_direction(irradiance, negative_radiance, -probe_direction);
         axis_weights += abs(probe_direction);
     }
     for (int axis = 0; axis < 3; axis++) {
-        vec3 positive = positive_face_irradiance[axis] / axis_weights[axis];
-        vec3 negative = negative_face_irradiance[axis] / axis_weights[axis];
+        vec3 positive = irradiance.positive[axis] / axis_weights[axis];
+        vec3 negative = irradiance.negative[axis] / axis_weights[axis];
         probeData[draft_lobe + axis] = uvec2(packEnergy(positive), packEnergy(negative));
     }
 }

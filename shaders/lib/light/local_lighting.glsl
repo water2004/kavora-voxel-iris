@@ -38,8 +38,8 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
         return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
     }
     vec3 specular;
-    vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, lampTail(highlight, broad_fraction),
-                                albedo, 0.01 + peak(ambient * albedo), specular);
+    vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
+                                lampTail(highlight, broad_fraction), albedo, 0.01 + peak(ambient * albedo), specular);
     // Static lamps also appear in traced reflections. Held lights have no
     // matching world geometry, so retain their entire highlight.
     specular *= broad_fraction;

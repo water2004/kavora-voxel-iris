@@ -1,7 +1,12 @@
 #include "/lib/light/screen_trace.glsl"
 
-vec2 shadowShift(ivec2 pixel) {
-    return blue_noise_pair(pixel, temporal_sampling_enabled);
+// A common pixel phase would move every partly occluded lamp in lockstep.
+// Anchor each aperture pattern to its emitter, including across grid scrolls.
+vec2 aperture_phase(ivec3 cell) {
+    uint slot = uint(world_slot_index(cell));
+    uvec2 scrambled = (slot + 1u) * uvec2(0x9e3779b9u, 0x85ebca6bu);
+    scrambled ^= scrambled >> 16u;
+    return (vec2(scrambled >> 9u) + 0.5) * (1.0 / 8388608.0);
 }
 
 const int LAMP_SAMPLES = 13;
@@ -132,7 +137,7 @@ vec3 box_transmission(vec3 receiver, vec3 to_light, ivec3 cell, vec2 shift, floa
 }
 
 vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float budget) {
-    vec2 shift = shadowShift(ivec2(raster_position()));
+    vec2 shift = aperture_phase(cell);
     if (type == KV_SOLID) return box_transmission(receiver, to_light, cell, shift, budget);
 
     vec3 phase = vec3(shift, fract(shift.x + shift.y));
@@ -195,7 +200,7 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
     vec3 transmittance = vec3(1.0);
     if ((visibility.clear_path & lamp_bit) == 0u) {
         float budget = float(LAMP_SAMPLES);
-        if (temporal_sampling_enabled && frameCounter > 1) {
+        if (temporal_sampling_enabled) {
             // A bright specular lobe can dominate even on a dark conductor.
             float signal = peak(unoccluded * KV_LAMPS);
             float contrast = signal / (signal + background);
@@ -222,16 +227,19 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
     return transmittance;
 }
 
-vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 distant, Highlight specular_lobe,
-                   vec3 diffuse, float background, out vec3 specular) {
+vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 cached_diffuse,
+                   LampFootprint footprint, Highlight specular_lobe, vec3 diffuse, float background,
+                   out vec3 specular) {
     specular = vec3(0.0);
     int tile = lightTile(receiver_position);
     int count = int(lights[tile]);
-    if (count == 0) return distant;
+    if (count == 0) return cached_diffuse;
     ivec3 receiver = ivec3(floor(receiver_position));
     bool dense = count > DETAIL_LIMIT;
-    float detail = dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
-    vec3 sum = distant * (1.0 - detail);
+    // At low density even a distant lamp can cast the only shadow in
+    // the room. Fade the whole partition across tile boundaries.
+    float isolated = dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
+    vec3 sum = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(diffuse * sum * KV_LAMPS);
     LampCursor cursor = beginLamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u, 0u);
@@ -259,26 +267,38 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (cached_count < 0) kind = kind_at(cell);
         vec3 to_light = lampCenter(cell, kind) - receiver_position;
         float distance_squared = dot(to_light, to_light);
-        float weight = mix(nearLampWeight(distance_squared), 1.0, detail);
-        float intensity = weight * lampIntensity(cellGlow(emitter), distance_squared, kind == KV_SOLID);
-        if (intensity <= 0.0) continue;
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
         if (light_cosine <= 0.001) continue;
+        float level = cellGlow(emitter);
+        float intensity = lampIntensity(level, distance_squared, kind == KV_SOLID);
+        if (intensity <= 0.0) continue;
+        vec3 tint = emitter_tint(emitter);
+        float projection = 1.0;
+        if (isolated < 1.0) {
+            DiffuseSupport support = diffuse_support(level, kind, tint);
+            projection = mix(receiver_fraction(footprint, cell, support), 1.0, isolated);
+        }
+        float gloss_weight = mix(nearLampWeight(distance_squared), 1.0, isolated);
+        if (projection <= 0.0 && (specular_lobe.alpha2 <= 0.0 || gloss_weight <= 0.0)) continue;
+        vec3 source = tint * intensity;
         vec3 highlight = vec3(0.0);
-        if (specular_lobe.alpha2 > 0.0) {
+        if (gloss_weight > 0.0 && specular_lobe.alpha2 > 0.0) {
             float emitter_radius = emitterRadius(kind);
             float angular_radius_squared =
                 emitter_radius * emitter_radius / (distance_squared + emitter_radius * emitter_radius);
             highlight = max(0.0, dot(specular_lobe.normal, light_direction))
                         * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
-        vec3 source = emitter_tint(emitter) * intensity;
-        vec3 unoccluded = (light_cosine * diffuse + highlight) * source;
+        // Sharp highlights retain their own range even when this lamp's
+        // diffuse term has been integrated entirely into the field.
+        highlight *= gloss_weight;
+        if (projection <= 0.0 && peak(highlight) <= 0.0) continue;
+        vec3 unoccluded = (light_cosine * projection * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
         source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded,
                                background, field_radiance);
-        sum += source * light_cosine;
+        if (projection > 0.0) sum += source * (light_cosine * projection);
         specular += source * highlight;
     }
     return sum;
