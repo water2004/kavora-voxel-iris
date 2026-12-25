@@ -109,7 +109,8 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         if (kind == KV_AIR || kind == KV_THIN) continue;
         if (cellId(voxel.x) == MAT_LAVA) return throughput * molten(worldAlbedo(voxel));
         if (kind == KV_GLASS) {
-            throughput *= glassTransmission(voxel);
+            float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
+            throughput *= glass_transmission(voxel.x, exit_distance - entry_distance);
             continue;
         }
         if (kind == KV_WATER) {

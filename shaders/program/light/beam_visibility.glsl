@@ -21,7 +21,7 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
     // slab along the longest axis, these slopes bound the other two axes.
     vec2 lower_slope = (span + source_inset) / (slab_count - source_inset);
     vec2 upper_slope = max(vec2(0.0), span - source_inset) / (slab_count + source_inset);
-    bool open = true, solid_cubes_only = true;
+    bool open = true, cubes_only = true;
     for (int slab = 0; slab <= count; slab++) {
         ivec2 first_cell = ivec2(floor(lower_slope * float(max(0, slab - 1)) + 0.00001));
         ivec2 last_cell = min(ivec2(span), ivec2(ceil(upper_slope * float(slab + 1) - 0.00001)));
@@ -43,7 +43,8 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
                 bool solid = kind == KV_SOLID;
                 if (blocks_lamp(kind)) {
                     open = false;
-                    if (!solid) solid_cubes_only = false;
+                    // Both opaque and absorbing cubes fill their entire cell.
+                    if (!solid && kind != KV_GLASS) cubes_only = false;
                 }
                 if (!solid && column >= blocking_min.x && column <= blocking_max.x
                     && row >= blocking_min.y && row <= blocking_max.y)
@@ -52,7 +53,7 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
         }
         if (blocked) return BLOCKED_BEAM;
     }
-    return open ? CLEAR_BEAM : solid_cubes_only ? CUBES_ONLY : TRACE_BEAM;
+    return open ? CLEAR_BEAM : cubes_only ? CUBES_ONLY : TRACE_BEAM;
 }
 
 BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {

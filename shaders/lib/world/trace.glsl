@@ -89,7 +89,7 @@ bool crossHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, floa
         float cosine = dot(face_normal, ray_direction);
         if (abs(cosine) < 1e-5) continue;
         float hit_distance = dot(center_offset, face_normal) / cosine;
-        if (hit_distance < entry_distance || hit_distance >= exit_distance) continue;
+        if (hit_distance <= 0.0 || hit_distance < entry_distance || hit_distance >= exit_distance) continue;
         OpticalHit candidate;
         if (sampleHit(cell, voxel, ray_origin, ray_direction, -sign(cosine) * face_normal, hit_distance,
                       CROSSED_SPRITE, candidate)) {
@@ -137,7 +137,7 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
         uint record = geometry_at(cell);
         uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
         if (kind == KV_GLASS && cellId(record) != MAT_ICE) {
-            transmittance *= transmission(record & geometry_payload);
+            transmittance *= glass_transmission(record & geometry_payload, min(exit_distance, reach) - entry_distance);
         } else if (kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_WATER) {
             uvec2 voxel = worldLoad(cell);
             int material_id = cellId(voxel.x);

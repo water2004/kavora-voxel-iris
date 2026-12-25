@@ -12,7 +12,7 @@ vec3 gatherLamp(ivec3 cell, ivec3 cell_step) {
         if (kind == KV_UNKNOWN) break;
         if (kind == KV_AIR || kind == KV_THIN) continue;
         if (kind == KV_GLASS) {
-            transmittance *= glassTransmission(voxel);
+            transmittance *= glass_transmission(voxel.x, 1.0);
             continue;
         }
         if (kind == KV_WATER) {
