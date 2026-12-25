@@ -19,10 +19,14 @@ struct IncidentEstimate {
 
 IncidentEstimate gather_incident(ivec2 pixel, ivec2 size, vec3 position, vec3 face) {
     float span = render_pixel_span(length(position));
-    vec3 sum = vec3(0.0), squares = vec3(0.0);
-    float weight_sum = 0.0, squared_weights = 0.0;
+    // This ray owns the receiver. Re-testing it against a quantized
+    // plane can reject the only sample on a silhouette or grazing face.
+    vec3 center = texelFetch(colortex11, pixel, 0).rgb;
+    vec3 sum = center, squares = center * center;
+    float weight_sum = 1.0, squared_weights = 1.0;
     for (int row = -2; row <= 2; ++row) {
         for (int column = -2; column <= 2; ++column) {
+            if (column == 0 && row == 0) continue;
             ivec2 neighbor = pixel + ivec2(column, row);
             if (any(greaterThanEqual(uvec2(neighbor), uvec2(size)))) continue;
             vec4 plane = texelFetch(colortex12, neighbor, 0);
