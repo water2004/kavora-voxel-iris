@@ -5,7 +5,7 @@ const uint CLEAR_BEAM = 1u;
 const uint BLOCKED_BEAM = 2u;
 const uint CUBES_ONLY = 3u;
 
-uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
+uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind, int base, inout int next_word) {
     ivec3 delta = target - receiver;
     ivec3 absolute_delta = abs(delta);
     int count = max(absolute_delta.x, max(absolute_delta.y, absolute_delta.z));
@@ -21,7 +21,8 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
     // slab along the longest axis, these slopes bound the other two axes.
     vec2 lower_slope = (span + source_inset) / (slab_count - source_inset);
     vec2 upper_slope = max(vec2(0.0), span - source_inset) / (slab_count + source_inset);
-    bool open = true, cubes_only = true;
+    bool open = true;
+    bool cacheable = emitter_kind == KV_SOLID && next_word > 0;
     for (int slab = 0; slab <= count; slab++) {
         ivec2 first_cell = ivec2(floor(lower_slope * float(max(0, slab - 1)) + 0.00001));
         ivec2 last_cell = min(ivec2(span), ivec2(ceil(upper_slope * float(slab + 1) - 0.00001)));
@@ -39,12 +40,13 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
                 if (cell_offset == absolute_delta) continue;
                 // Both endpoints belong to the resident grid. Every cell
                 // in this sweep lies inside their axis-aligned bounds.
-                uint kind = kind_at(receiver + cell_offset * cell_step);
+                ivec3 obstacle = receiver + cell_offset * cell_step;
+                uint kind = kind_at(obstacle);
                 bool solid = kind == KV_SOLID;
                 if (blocks_lamp(kind)) {
                     open = false;
-                    // Both opaque and absorbing cubes fill their entire cell.
-                    if (!solid && kind != KV_GLASS) cubes_only = false;
+                    cacheable = cacheable && (solid || kind == KV_GLASS) && next_word < 2 * lamp_pairs_per_probe;
+                    if (cacheable) store_geometry(base, next_word++, obstacle, kind);
                 }
                 if (!solid && column >= blocking_min.x && column <= blocking_max.x
                     && row >= blocking_min.y && row <= blocking_max.y)
@@ -53,7 +55,7 @@ uint classifyBeam(ivec3 receiver, ivec3 target, uint emitter_kind) {
         }
         if (blocked) return BLOCKED_BEAM;
     }
-    return open ? CLEAR_BEAM : cubes_only ? CUBES_ONLY : TRACE_BEAM;
+    return open ? CLEAR_BEAM : cacheable ? CUBES_ONLY : TRACE_BEAM;
 }
 
 BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
@@ -75,6 +77,8 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
         }
         if (face_index == 6) return masks;
     }
+    bool dense = count > DETAIL_LIMIT;
+    int next_word = dense ? 0 : count;
     LampCursor cursor = beginLamps(tile, count);
     ivec3 lamp;
     uint lamp_bit;
@@ -84,18 +88,22 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
         // On overflow the header stays zero and pixels walk all bricks.
         if (cursor.index > lamp_list_capacity) return masks;
         uint emitter_kind = kind_at(lamp);
-        if (count > DETAIL_LIMIT) store_lamp(list_base, cursor.index - 1, lamp, emitter_kind);
+        if (dense) store_geometry(list_base, cursor.index, lamp, emitter_kind);
         if (lamp_bit == 0u) continue;
         ivec3 cell_distance = abs(lamp - cell);
         if (dot(vec3(cell_distance), vec3(cell_distance)) > 15.0 * 15.0) continue;
-        uint code = classifyBeam(cell, lamp, emitter_kind);
+        int end = next_word;
+        uint code = classify_beam(cell, lamp, emitter_kind, list_base, end);
         if (code == CLEAR_BEAM)
             masks.clear_path |= lamp_bit;
         else if (code == BLOCKED_BEAM)
             masks.opaque |= lamp_bit;
-        else if (code == CUBES_ONLY && count <= DETAIL_LIMIT)
+        else if (code == CUBES_ONLY) {
+            store_obstacle_range(list_base, cursor.index - 1, next_word, end);
+            next_word = end;
             masks.cubes_only |= lamp_bit;
+        }
     }
-    if (count > DETAIL_LIMIT) probeData[list_base].x = uint(cursor.index + 1);
+    if (dense) probeData[list_base].x = uint(cursor.index + 1);
     return masks;
 }

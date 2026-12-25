@@ -46,21 +46,48 @@ float crowdCoverage(int tile, vec3 receiver_position, int budget) {
     return weight;
 }
 
-// Rays to the four corners of a square emitter. A full cube projects to
-// at least the light's width in both transverse axes. Its projected bounds
-// therefore clip a rectangle anchored at one or more of those corners.
-vec2 projectedOccluder(vec3 receiver_position, vec3 to_light, vec3 block_min, int axis, vec2 corner, float radius) {
-    int width_axis = (axis + 1) % 3, height_axis = (axis + 2) % 3;
-    vec3 relative_min = block_min - receiver_position;
-    vec3 relative_max = relative_min + 1.0;
-    float front = max(0.0001, min(relative_min[axis] / to_light[axis], relative_max[axis] / to_light[axis]));
-    float back = max(front, max(relative_min[axis] / to_light[axis], relative_max[axis] / to_light[axis]));
-    vec2 lower = vec2(relative_min[width_axis], relative_min[height_axis]);
-    vec2 upper = vec2(relative_max[width_axis], relative_max[height_axis]);
-    vec2 corner_extent = mix(-lower, upper, lessThan(corner, vec2(0.0)));
-    vec2 edge = max(corner_extent / front, corner_extent / back)
-                + corner * vec2(to_light[width_axis], to_light[height_axis]);
-    return clamp(0.5 + 0.5 * edge / radius, 0.0, 1.0);
+// All opaque candidates span a full voxel, at least as large as a
+// lamp face. Their clipped projection reaches a corner of the face.
+// Project each box once in the two tangent axes, keeping the dominant
+// rectangle at each corner. A connected row thus contributes its outer edge.
+void project_blocker(vec3 lower, vec3 to_face, int axis, float radius, inout vec4 widths, inout vec4 heights) {
+    vec2 depth = (lower[axis] + vec2(0.0, 1.0)) / to_face[axis];
+    float near_plane = max(0.00001, min(depth.x, depth.y));
+    float far_plane = min(1.0, max(depth.x, depth.y));
+    if (near_plane >= far_plane) return;
+    int horizontal = (axis + 1) % 3;
+    int vertical = (axis + 2) % 3;
+    vec2 minimum = vec2(lower[horizontal], lower[vertical]);
+    vec2 maximum = minimum + 1.0;
+    vec2 center = vec2(to_face[horizontal], to_face[vertical]);
+    vec2 begin = clamp(0.5 + (min(minimum / near_plane, minimum / far_plane) - center) / (2.0 * radius), 0.0, 1.0);
+    vec2 end = clamp(0.5 + (max(maximum / near_plane, maximum / far_plane) - center) / (2.0 * radius), 0.0, 1.0);
+    vec2 span = end - begin;
+    vec4 overlap = vec4(begin.xx, 1.0 - end.xx) + vec4(begin.y, 1.0 - end.y, begin.y, 1.0 - end.y);
+    bvec4 closer = greaterThan(vec4(span.x * span.y) * vec4(equal(overlap, vec4(0))), widths * heights);
+    widths = mix(widths, vec4(span.x), closer);
+    heights = mix(heights, vec4(span.y), closer);
+}
+
+// Four corner rays in parallel. Only glass needs actual path lengths.
+// Slab intervals are clipped to the segment between receiver and lamp.
+vec4 glass_lengths(vec3 lower, vec3 to_face, int axis, float radius) {
+    int horizontal = (axis + 1) % 3;
+    int vertical = (axis + 2) % 3;
+    vec4 horizontal_delta = to_face[horizontal] + radius * vec4(-1.0, -1.0, 1.0, 1.0);
+    vec4 vertical_delta = to_face[vertical] + radius * vec4(-1.0, 1.0, -1.0, 1.0);
+    vec2 axial = (lower[axis] + vec2(0.0, 1.0)) / to_face[axis];
+    vec4 enter = vec4(max(0.0, min(axial.x, axial.y)));
+    vec4 leave = vec4(min(1.0, max(axial.x, axial.y)));
+    vec4 inv_u = 1.0 / mix(horizontal_delta, vec4(1e-20), equal(horizontal_delta, vec4(0.0)));
+    vec4 inv_v = 1.0 / mix(vertical_delta, vec4(1e-20), equal(vertical_delta, vec4(0.0)));
+    vec4 u0 = lower[horizontal] * inv_u, u1 = (lower[horizontal] + 1.0) * inv_u;
+    vec4 v0 = lower[vertical] * inv_v, v1 = (lower[vertical] + 1.0) * inv_v;
+    enter = max(enter, max(min(u0, u1), min(v0, v1)));
+    leave = min(leave, min(max(u0, u1), max(v0, v1)));
+    vec4 lengths = sqrt(horizontal_delta * horizontal_delta + vertical_delta * vertical_delta
+                        + to_face[axis] * to_face[axis]);
+    return lengths * max(vec4(0.0), leave - enter);
 }
 
 // Integrate the bilinear transmission of the four corners over the
@@ -135,52 +162,38 @@ vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float bu
     return sum / budget;
 }
 
-// Resolve a square in its own plane. A blocker beside a recessed light
-// hides its side, but cannot cast a wedge across its exposed front face.
-vec3 square_visibility(vec3 receiver, vec3 to_face, ivec3 cell, float radius, int axis) {
-    vec4 width = vec4(0.0), height = vec4(0.0);
-    mat4x3 corner_tint;
-    for (int corner_index = 0; corner_index < 4; corner_index++) {
-        vec2 corner = 2.0 * vec2(corner_index >> 1, corner_index & 1) - 1.0;
-        vec3 corner_ray = to_face;
-        corner_ray[(axis + 1) % 3] += radius * corner.x;
-        corner_ray[(axis + 2) % 3] += radius * corner.y;
-        LampPath path = start_lamp_path(receiver, corner_ray);
-        ivec3 obstacle;
-        uint record;
-        vec2 interval;
-        vec2 covered = vec2(0.0);
-        vec3 transmission_to_corner = vec3(1.0);
-        while (next_lamp_interval(path, cell, obstacle, record, interval)) {
-            if (geometry_kind(record) == KV_GLASS) {
-                float distance_in_glass = (interval.y - interval.x) * length(corner_ray);
-                transmission_to_corner *= glass_transmission(record & geometry_payload, distance_in_glass);
-            } else {
-                // A contiguous row can cross the ray many times. Its
-                // silhouette is determined by the largest projection,
-                // which need not be the first cell entered by the ray.
-                vec2 size = projectedOccluder(receiver, to_face, vec3(obstacle), axis, corner, radius);
-                if (size.x * size.y > covered.x * covered.y) covered = size;
-            }
-        }
-        width[corner_index] = covered.x;
-        height[corner_index] = covered.y;
-        corner_tint[corner_index] = transmission_to_corner;
-    }
-    return corner_tint * aperture_weights(width, height);
-}
-
-vec3 lampVisibility(vec3 receiver, vec3 to_light, ivec3 cell, uint type, bool only_cubes, float budget) {
-    if (!only_cubes || type != KV_SOLID) return apertureLight(receiver, to_light, cell, type, budget);
+// Shaft culling has already found all blockers for this receiving cell.
+// Only the projection and medium thickness depend on the visible point.
+vec3 box_visibility(vec3 receiver, vec3 to_light, ivec3 cell, int list_base, ivec2 range) {
     vec3 faces = visible_faces(to_light);
+    float radius = emitterRadius(KV_SOLID);
     vec3 visible = vec3(0.0);
     for (int axis = 0; axis < 3; ++axis) {
         if (faces[axis] <= 0.0) continue;
         ivec3 outside = cell;
         outside[axis] -= int(sign(to_light[axis]));
         if (kind_at(outside) == KV_SOLID) continue;
+
         vec3 to_face = face_delta(to_light, axis);
-        visible += faces[axis] * square_visibility(receiver, to_face, cell, emitterRadius(type), axis);
+        vec4 widths = vec4(0.0), heights = vec4(0.0);
+        mat4x3 optical_depth = mat4x3(0.0);
+        for (int word = range.x; word < range.y; ++word) {
+            ivec3 obstacle;
+            uint kind;
+            load_geometry(list_base, word, obstacle, kind);
+            vec3 lower = vec3(obstacle) - receiver;
+            if (kind == KV_SOLID) {
+                project_blocker(lower, to_face, axis, radius, widths, heights);
+            } else {
+                vec3 tint = transmission(geometry_at(obstacle) & geometry_payload);
+                optical_depth -= outerProduct(log2(tint), glass_lengths(lower, to_face, axis, radius));
+            }
+        }
+        vec4 weights = aperture_weights(widths, heights);
+        vec3 transmitted = vec3(0.0);
+        for (int corner = 0; corner < 4; ++corner)
+            transmitted += weights[corner] * exp2(-optical_depth[corner]);
+        visible += faces[axis] * transmitted;
     }
     return visible;
 }
@@ -194,7 +207,7 @@ struct LampRay {
 };
 
 vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, BeamMasks visibility, uint lamp_bit,
-                  vec3 unoccluded, float background, float field_radiance) {
+                  int list_base, vec3 unoccluded, float background, float field_radiance) {
     ivec3 receiver = ivec3(floor(receiver_position));
     if (ray.cell == receiver) return vec3(1.0);
     vec3 transmittance = vec3(1.0);
@@ -212,9 +225,12 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
             float share = signal / max(1e-8, signal + field_radiance);
             budget = mix(1.0, budget, smoothstep(0.0, 1.0, share * budget));
         }
-        bool only_cubes = (visibility.cubes_only & lamp_bit) != 0u;
-        transmittance = lampVisibility(receiver_position, ray.to_light, ray.cell, ray.kind,
-                                       only_cubes, budget);
+        if ((visibility.cubes_only & lamp_bit) != 0u) {
+            ivec2 range = obstacle_range(list_base, findLSB(lamp_bit));
+            transmittance = box_visibility(receiver_position, ray.to_light, ray.cell, list_base, range);
+        } else {
+            transmittance = apertureLight(receiver_position, ray.to_light, ray.cell, ray.kind, budget);
+        }
     }
     if (ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
         float emitter_half_extent = ray.kind == KV_SOLID ? 0.5 : max(emitterRadius(ray.kind), 0.2);
@@ -249,8 +265,8 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     if (inGrid(probe_cell)) {
         int probe_index = gridIndex(probe_cell);
         visibility = read_beam_masks(probe_index, dense);
+        list_base = lamp_list_base(probe_index);
         if (dense) {
-            list_base = lamp_list_base(probe_index);
             cached_count = int(probeData[list_base].x) - 1;
         }
     }
@@ -259,7 +275,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         uint lamp_bit, kind;
         if (cached_count >= 0) {
             if (cursor.index == cached_count) break;
-            load_lamp(list_base, cursor.index, cell, kind);
+            load_geometry(list_base, cursor.index + 1, cell, kind);
             lamp_bit = beam_bit(cursor.index++);
         } else if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
         if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
@@ -296,7 +312,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (projection <= 0.0 && peak(highlight) <= 0.0) continue;
         vec3 unoccluded = (light_cosine * projection * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
-        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded,
+        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, list_base, unoccluded,
                                background, field_radiance);
         if (projection > 0.0) sum += source * (light_cosine * projection);
         specular += source * highlight;

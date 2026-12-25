@@ -29,9 +29,9 @@ uvec2 directProbe(int index) {
     return probeData[directBase + index];
 }
 
-// Each probe owns a fixed span of pairs. Word zero holds the exclusive
-// end of a complete list. Zero means uncached, one means no nearby lamps.
-// All three coordinates are local to the current 128 x 64 x 128 volume.
+// The same storage serves two mutually exclusive tile layouts. Dense
+// tiles keep their short-range light list. Sparse tiles already know
+// their lights and can spend these words on intervening geometry.
 const int lamp_pairs_per_probe = 24;
 const int lamp_list_capacity = 2 * lamp_pairs_per_probe - 1;
 
@@ -42,22 +42,31 @@ int lamp_list_base(int probe_index) {
     return directBase + probeCount + lamp_pairs_per_probe * probe_index;
 }
 
-void store_lamp(int base, int ordinal, ivec3 cell, uint kind) {
-    int word = ordinal + 1;
+void store_geometry(int base, int word, ivec3 cell, uint kind) {
     uint entry = uint(cell.x | (cell.y << 8) | (cell.z << 16)) | (kind << 24u);
     probeData[base + word / 2][word & 1] = entry;
 }
 
-void load_lamp(int base, int ordinal, out ivec3 cell, out uint kind) {
-    int word = ordinal + 1;
+void load_geometry(int base, int word, out ivec3 cell, out uint kind) {
     uint entry = probeData[base + word / 2][word & 1];
     cell = ivec3((uvec3(entry) >> uvec3(0, 8, 16)) & 255u);
     kind = entry >> 24u;
 }
 
-// Six free bytes per filtered probe. Dense receivers cache 24 proofs,
-// sparse receivers use the second byte pair for the analytic cube path.
-// A zero bit always means the pixel shader must trace the original rays.
+// Sparse layout: one range per light followed by occupied cells
+// in the shaft between receiver and emitter. A range is published
+// only when complete. All addresses are word offsets within the probe.
+ivec2 obstacle_range(int base, int light) {
+    uint range = probeData[base + light / 2][light & 1];
+    return ivec2(range & 65535u, range >> 16u);
+}
+
+void store_obstacle_range(int base, int light, int begin, int end) {
+    probeData[base + light / 2][light & 1] = uint(begin | (end << 16));
+}
+
+// The six spare bytes in the filtered lobes encode two 24-light masks
+// or three masks of eight lights. A missing proof always traces the ray.
 struct BeamMasks {
     uint clear_path;
     uint opaque;
