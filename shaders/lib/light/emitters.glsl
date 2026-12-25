@@ -131,11 +131,8 @@ vec3 box_transmission(vec3 receiver, vec3 to_light, ivec3 cell, vec2 shift, floa
     return total;
 }
 
-vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float contribution) {
+vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float budget) {
     vec2 shift = shadowShift(ivec2(raster_position()));
-    float budget = float(LAMP_SAMPLES);
-    if (temporal_sampling_enabled && frameCounter > 1)
-        budget = mix(5.0, budget, smoothstep(0.0, 1.0, contribution));
     if (type == KV_SOLID) return box_transmission(receiver, to_light, cell, shift, budget);
 
     vec3 phase = vec3(shift, fract(shift.x + shift.y));
@@ -168,8 +165,8 @@ float square_visibility(vec3 receiver, vec3 to_face, ivec3 cell, float radius, i
     return apertureArea(width, height);
 }
 
-vec3 lampVisibility(vec3 receiver, vec3 to_light, ivec3 cell, uint type, bool only_cubes, float contribution) {
-    if (!only_cubes || type != KV_SOLID) return apertureLight(receiver, to_light, cell, type, contribution);
+vec3 lampVisibility(vec3 receiver, vec3 to_light, ivec3 cell, uint type, bool only_cubes, float budget) {
+    if (!only_cubes || type != KV_SOLID) return apertureLight(receiver, to_light, cell, type, budget);
     vec3 faces = visible_faces(to_light);
     float visible = 0.0;
     for (int axis = 0; axis < 3; ++axis) {
@@ -192,19 +189,27 @@ struct LampRay {
 };
 
 vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, BeamMasks visibility, uint lamp_bit,
-                  vec3 unoccluded, float background) {
+                  vec3 unoccluded, float background, float field_radiance) {
     ivec3 receiver = ivec3(floor(receiver_position));
     if (ray.cell == receiver) return vec3(1.0);
     vec3 transmittance = vec3(1.0);
     if ((visibility.clear_path & lamp_bit) == 0u) {
-        // Estimate the shadow's contrast before tracing. A bright
-        // specular response can dominate even on a dark conductor.
-        vec3 lit = unoccluded * KV_LAMPS;
-        float peak_radiance = max(lit.x, max(lit.y, lit.z));
-        float contribution = peak_radiance / (peak_radiance + background);
+        float budget = float(LAMP_SAMPLES);
+        if (temporal_sampling_enabled && frameCounter > 1) {
+            // A bright specular lobe can dominate even on a dark conductor.
+            float signal = peak(unoccluded * KV_LAMPS);
+            float contrast = signal / (signal + background);
+            budget = mix(5.0, budget, smoothstep(0.0, 1.0, contrast));
+
+            // The directional field is already part of this pixel. Spend the
+            // full aperture budget if this lamp can change it by one sample
+            // or more. Keep a visibility ray even for the faintest light.
+            float share = signal / max(1e-8, signal + field_radiance);
+            budget = mix(1.0, budget, smoothstep(0.0, 1.0, share * budget));
+        }
         bool only_cubes = (visibility.cubes_only & lamp_bit) != 0u;
         transmittance = lampVisibility(receiver_position, ray.to_light, ray.cell, ray.kind,
-                                       only_cubes, contribution);
+                                       only_cubes, budget);
     }
     if (ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
         float emitter_half_extent = ray.kind == KV_SOLID ? 0.5 : max(emitterRadius(ray.kind), 0.2);
@@ -227,6 +232,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     bool dense = count > DETAIL_LIMIT;
     float detail = dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
     vec3 sum = distant * (1.0 - detail);
+    float field_radiance = peak(diffuse * sum * KV_LAMPS);
     LampCursor cursor = beginLamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
@@ -270,7 +276,8 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         vec3 source = emitter_tint(emitter) * intensity;
         vec3 unoccluded = (light_cosine * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
-        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded, background);
+        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded,
+                               background, field_radiance);
         sum += source * light_cosine;
         specular += source * highlight;
     }
