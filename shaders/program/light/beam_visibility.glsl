@@ -1,3 +1,5 @@
+#include "/lib/light/shaft.glsl"
+
 // Bound a beam from every point in the receiving voxel to the whole
 // source. A proof can skip detailed visibility rays per pixel.
 const uint TRACE_BEAM = 0u;
@@ -6,41 +8,24 @@ const uint BLOCKED_BEAM = 2u;
 const uint CUBES_ONLY = 3u;
 
 uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind, int base, inout int next_word) {
-    ivec3 delta = target - receiver;
-    ivec3 absolute_delta = abs(delta);
-    int count = max(absolute_delta.x, max(absolute_delta.y, absolute_delta.z));
-    if (count <= 0) return CLEAR_BEAM;
-    int axis = absolute_delta.x == count ? 0 : absolute_delta.y == count ? 1 : 2;
-    vec2 span = vec2(axis == 0 ? absolute_delta.yz : axis == 1 ? absolute_delta.xz : absolute_delta.xy);
-    ivec3 cell_step = sign(delta);
-    // Inset of the source in its cell, including its offset along Y.
-    // A luminous cube reaches the face plane along every viewing axis.
+    if (receiver == target) return CLEAR_BEAM;
     float source_inset = emitter_kind == KV_SOLID ? 0.0 : 0.499 - emitterRadius(emitter_kind) - emitterRise(emitter_kind);
-    float slab_count = float(count);
-    // Sweep from the full receiver cell to the smaller emitter. At each
-    // slab along the longest axis, these slopes bound the other two axes.
-    vec2 lower_slope = (span + source_inset) / (slab_count - source_inset);
-    vec2 upper_slope = max(vec2(0.0), span - source_inset) / (slab_count + source_inset);
+    LampShaft shaft = lamp_shaft(target - receiver, source_inset);
     bool open = true;
     bool cacheable = emitter_kind == KV_SOLID && next_word > 0;
-    for (int slab = 0; slab <= count; slab++) {
-        ivec2 first_cell = ivec2(floor(lower_slope * float(max(0, slab - 1)) + 0.00001));
-        ivec2 last_cell = min(ivec2(span), ivec2(ceil(upper_slope * float(slab + 1) - 0.00001)));
+    for (int slab = 0; slab <= shaft.length_cells; slab++) {
+        ivec2 first_cell, last_cell;
+        shaft_bounds(shaft, slab, first_cell, last_cell);
         // At the selected depth every ray is inside the slab.
         // Blocking this smaller rectangle proves a fully opaque beam.
-        float slab_fraction = float(slab) / slab_count;
-        ivec2 blocking_min = ivec2(floor((span + source_inset) * slab_fraction + 0.00001));
-        ivec2 blocking_max = ivec2(ceil((span - source_inset) * slab_fraction - 0.00001));
-        bool blocked = slab < count;
+        float slab_fraction = float(slab) / float(shaft.length_cells);
+        ivec2 blocking_min = ivec2(floor((shaft.span + source_inset) * slab_fraction + 0.00001));
+        ivec2 blocking_max = ivec2(ceil((shaft.span - source_inset) * slab_fraction - 0.00001));
+        bool blocked = slab < shaft.length_cells;
         for (int row = first_cell.y; row <= last_cell.y; row++) {
             for (int column = first_cell.x; column <= last_cell.x; column++) {
-                ivec3 cell_offset = axis == 0   ? ivec3(slab, column, row)
-                                    : axis == 1 ? ivec3(column, slab, row)
-                                                : ivec3(column, row, slab);
-                if (cell_offset == absolute_delta) continue;
-                // Both endpoints belong to the resident grid. Every cell
-                // in this sweep lies inside their axis-aligned bounds.
-                ivec3 obstacle = receiver + cell_offset * cell_step;
+                ivec3 obstacle = receiver + shaft_offset(shaft, slab, row, column);
+                if (obstacle == target) continue;
                 uint kind = kind_at(obstacle);
                 bool solid = kind == KV_SOLID;
                 if (blocks_lamp(kind)) {
