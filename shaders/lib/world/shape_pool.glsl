@@ -16,6 +16,9 @@ const uint face_index_mask = 0x00ffffffu;
 const uint cutout_shape = 0x01000000u;
 const uint unsupported_shape = 0x80000000u;
 const uint mask_words = 16u * 16u * 16u / 32u;
+// A model keeps its original face list alongside the occupancy mask.
+// Point queries walk the mask. Area queries can project its opaque faces.
+const uint mask_stride = mask_words + 1u;
 
 // Classify once after capture. All traversals use the same three-bit KV kind.
 // Partial blocks carry either three 9-bit axes or a mask handle. Glass and
@@ -57,6 +60,6 @@ bool blocks_lamp(uint kind) {
 }
 
 uint mask_offset(uint handle) {
-    return mask_base + (handle - 1u) * mask_words;
+    return mask_base + (handle - 1u) * mask_stride;
 }
 #endif

@@ -48,7 +48,7 @@ float crowdCoverage(int tile, vec3 receiver_position, int budget) {
 
 #include "/lib/light/area_visibility.glsl"
 
-// Detailed geometry needs finite ray segments. Distribute the budget by
+// Alpha cutouts need finite ray segments. Distribute the budget by
 // projected area without changing the phase when the camera moves.
 vec3 sampled_face(vec3 receiver, vec3 to_face, int axis, ivec3 cell, float samples) {
     float radius = emitterRadius(KV_SOLID);
@@ -66,32 +66,8 @@ vec3 sampled_face(vec3 receiver, vec3 to_face, int axis, ivec3 cell, float sampl
     return face_sum / samples;
 }
 
-vec3 box_transmission(vec3 receiver, vec3 to_light, ivec3 cell, int list_base, ivec2 range, float budget) {
-    vec3 faces = visible_faces(to_light);
-    vec3 total = vec3(0.0);
-    bool detailed = false;
-    for (int axis = 0; axis < 3; ++axis) {
-        if (faces[axis] <= 0.0) continue;
-        ivec3 outside = cell;
-        outside[axis] -= int(sign(to_light[axis]));
-        if (kind_at(outside) == KV_SOLID) continue;
-
-        vec3 to_face = face_delta(to_light, axis);
-        FaceVisibility face = FaceVisibility(vec4(0.0), vec4(0.0), mat4x3(0.0));
-        if (!detailed) detailed = !project_shaft(face, receiver, to_face, axis, cell, list_base, range);
-        vec3 transmitted;
-        if (detailed)
-            transmitted = sampled_face(receiver, to_face, axis, cell, max(1.0, budget * faces[axis]));
-        else
-            transmitted = integrated_transmission(face);
-        total += faces[axis] * transmitted;
-    }
-    return total;
-}
-
-vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float budget) {
+vec3 sampled_volume(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float budget) {
     vec2 shift = aperture_phase(cell);
-
     vec3 phase = vec3(shift, fract(shift.x + shift.y));
     vec3 sum = vec3(0.0);
     for (int index = 0; index < int(ceil(budget)); index++) {
@@ -103,6 +79,40 @@ vec3 apertureLight(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float bu
     return sum / budget;
 }
 
+vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float budget) {
+    bool cube = kind == KV_SOLID;
+    // A compact source has a single projected aperture. Choose the
+    // largest component to keep the perspective divide well conditioned.
+    vec3 span = abs(to_light);
+    int dominant = span.x >= max(span.y, span.z) ? 0 : span.y >= span.z ? 1 : 2;
+    vec3 faces = cube ? visible_faces(to_light) : vec3(1.0);
+    vec3 total = vec3(0.0);
+    bool segments = false;
+    for (int axis = cube ? 0 : dominant; axis < (cube ? 3 : dominant + 1); ++axis) {
+        if (faces[axis] <= 0.0) continue;
+        vec3 to_face = to_light;
+        if (cube) {
+            ivec3 outside = cell;
+            outside[axis] -= int(sign(to_light[axis]));
+            if (kind_at(outside) == KV_SOLID) continue;
+            to_face = face_delta(to_light, axis);
+        }
+
+        Aperture light = Aperture(to_face, axis, emitterRadius(kind));
+        FaceVisibility face = FaceVisibility(vec4(0.0), vec4(0.0), mat4x3(0.0), uvec4(0u));
+        if (!segments)
+            segments = !project_shaft(face, receiver, light, cell, emitter_inset(kind));
+        if (segments && !cube) return sampled_volume(receiver, to_light, cell, kind, budget);
+        vec3 transmitted;
+        if (segments)
+            transmitted = sampled_face(receiver, to_face, axis, cell, max(1.0, budget * faces[axis]));
+        else
+            transmitted = integrated_transmission(face);
+        total += faces[axis] * transmitted;
+    }
+    return total;
+}
+
 struct LampRay {
     ivec3 cell;
     uint kind;
@@ -112,7 +122,7 @@ struct LampRay {
 };
 
 vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, BeamMasks visibility, uint lamp_bit,
-                  int list_base, vec3 unoccluded, float background, float field_radiance) {
+                  vec3 unoccluded, float background, float field_radiance) {
     ivec3 receiver = ivec3(floor(receiver_position));
     if (ray.cell == receiver) return vec3(1.0);
     vec3 transmittance = vec3(1.0);
@@ -130,14 +140,7 @@ vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, Beam
             float share = signal / max(1e-8, signal + field_radiance);
             budget = mix(1.0, budget, smoothstep(0.0, 1.0, share * budget));
         }
-        if (ray.kind == KV_SOLID) {
-            ivec2 range = ivec2(0);
-            if ((visibility.cubes_only & lamp_bit) != 0u)
-                range = obstacle_range(list_base, findLSB(lamp_bit));
-            transmittance = box_transmission(receiver_position, ray.to_light, ray.cell, list_base, range, budget);
-        } else {
-            transmittance = apertureLight(receiver_position, ray.to_light, ray.cell, ray.kind, budget);
-        }
+        transmittance = lamp_visibility(receiver_position, ray.to_light, ray.cell, ray.kind, budget);
     }
     if (ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
         float emitter_half_extent = ray.kind == KV_SOLID ? 0.5 : max(emitterRadius(ray.kind), 0.2);
@@ -165,29 +168,15 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     vec3 sum = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(diffuse * sum * KV_LAMPS);
     LampCursor cursor = beginLamps(tile, count);
-    BeamMasks visibility = BeamMasks(0u, 0u, 0u);
+    BeamMasks visibility = BeamMasks(0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
-    int list_base = 0;
-    int cached_count = -1;
-    if (inGrid(probe_cell)) {
-        int probe_index = gridIndex(probe_cell);
-        visibility = read_beam_masks(probe_index, dense);
-        list_base = lamp_list_base(probe_index);
-        if (dense) {
-            cached_count = int(probeData[list_base].x) - 1;
-        }
-    }
-    for (;;) {
-        ivec3 cell;
-        uint lamp_bit, kind;
-        if (cached_count >= 0) {
-            if (cursor.index == cached_count) break;
-            load_geometry(list_base, cursor.index + 1, cell, kind);
-            lamp_bit = beam_bit(cursor.index++);
-        } else if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
+    if (inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell), dense);
+    ivec3 cell;
+    uint lamp_bit;
+    while (nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) {
         if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
         uint emitter = texelFetch(voxelScene, cell, 0).r;
-        if (cached_count < 0) kind = kind_at(cell);
+        uint kind = kind_at(cell);
         vec3 to_light = lampCenter(cell, kind) - receiver_position;
         float distance_squared = dot(to_light, to_light);
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
@@ -219,7 +208,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (projection <= 0.0 && peak(highlight) <= 0.0) continue;
         vec3 unoccluded = (light_cosine * projection * diffuse + highlight) * source;
         LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
-        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, list_base, unoccluded,
+        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded,
                                background, field_radiance);
         if (projection > 0.0) sum += source * (light_cosine * projection);
         specular += source * highlight;

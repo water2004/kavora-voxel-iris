@@ -72,7 +72,7 @@ LampCursor beginLamps(int tile, int count) {
 }
 
 // The upper byte of each of three filtered lobes holds visibility bits.
-// Beyond these 24 proofs every light still gets individual visibility rays.
+// Lights beyond these 24 proofs still get a surface visibility query.
 uint beam_bit(int ordinal) {
     return ordinal < 24 ? 1u << ordinal : 0u;
 }

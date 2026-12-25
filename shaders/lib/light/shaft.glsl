@@ -1,6 +1,10 @@
-// Conservative sweep from a receiver voxel to an emitter. The two
-// transverse bounds include every cell touched by any segment. A point
-// lookup and the probe prepass must agree even when the list is full.
+// The prepass and surface queries must bound the same source.
+// The inset includes the vertical offset of compact emitters.
+float emitter_inset(uint kind) {
+    if (kind == KV_SOLID) return 0.0;
+    return 0.499 - emitterRadius(kind) - emitterRise(kind);
+}
+
 struct LampShaft {
     int axis;
     int length_cells;

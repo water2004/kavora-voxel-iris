@@ -1,21 +1,10 @@
 #include "/lib/light/shaft.glsl"
+#include "/lib/light/blocker_mask.glsl"
 
-// All opaque candidates span a full voxel, at least as large as a
-// lamp face. Their clipped projection reaches a corner of the face.
-// Project each box once in the two tangent axes, keeping the dominant
-// rectangle at each corner. A connected row thus contributes its outer edge.
-void project_blocker(vec3 lower, vec3 to_face, int axis, float radius, inout vec4 widths, inout vec4 heights) {
-    vec2 depth = (lower[axis] + vec2(0.0, 1.0)) / to_face[axis];
-    float near_plane = max(0.00001, min(depth.x, depth.y));
-    float far_plane = min(1.0, max(depth.x, depth.y));
-    if (near_plane >= far_plane) return;
-    int horizontal = (axis + 1) % 3;
-    int vertical = (axis + 2) % 3;
-    vec2 minimum = vec2(lower[horizontal], lower[vertical]);
-    vec2 maximum = minimum + 1.0;
-    vec2 center = vec2(to_face[horizontal], to_face[vertical]);
-    vec2 begin = clamp(0.5 + (min(minimum / near_plane, minimum / far_plane) - center) / (2.0 * radius), 0.0, 1.0);
-    vec2 end = clamp(0.5 + (max(maximum / near_plane, maximum / far_plane) - center) / (2.0 * radius), 0.0, 1.0);
+// Full cubes project to at least the width of a light face. Its clipped
+// silhouette reaches a corner, so a connected row only needs its edge.
+void project_blocker(vec4 bounds, inout vec4 widths, inout vec4 heights) {
+    vec2 begin = bounds.xy, end = bounds.zw;
     vec2 span = end - begin;
     vec4 overlap = vec4(begin.xx, 1.0 - end.xx) + vec4(begin.y, 1.0 - end.y, begin.y, 1.0 - end.y);
     bvec4 closer = greaterThan(vec4(span.x * span.y) * vec4(equal(overlap, vec4(0))), widths * heights);
@@ -23,9 +12,9 @@ void project_blocker(vec3 lower, vec3 to_face, int axis, float radius, inout vec
     heights = mix(heights, vec4(span.y), closer);
 }
 
-// Four interior quadrature rays in parallel. Only glass needs path lengths.
+// Four interior quadrature rays share each medium lookup.
 // Slab intervals are clipped to the segment between receiver and lamp.
-vec4 glass_lengths(vec3 lower, vec3 to_face, int axis, float radius) {
+vec4 medium_lengths(vec3 lower, vec3 to_face, int axis, float radius) {
     // Two Gauss-Legendre nodes on each axis leave equal weights in free space.
     float offset = radius * inversesqrt(3.0);
     int horizontal = (axis + 1) % 3;
@@ -46,10 +35,8 @@ vec4 glass_lengths(vec3 lower, vec3 to_face, int axis, float radius) {
     return lengths * max(vec4(0.0), leave - enter);
 }
 
-// Integrate the bilinear weights over the
-// uncovered aperture. Within a rectangular strip, the midpoint rule
-// integrates the four corner weights exactly. Sample transmission inside
-// each quadrant so a grazing path cannot dominate a whole lamp face.
+// The midpoint rule integrates the bilinear basis over each uncovered
+// strip. Use interior samples for transmission to limit grazing bias.
 vec4 aperture_weights(vec4 widths, vec4 heights) {
     vec4 edges = vec4(widths.xy, 1.0 - widths.zw);
     vec4 sorted_pairs = vec4(min(edges.xy, edges.zw), max(edges.xy, edges.zw));
@@ -78,35 +65,36 @@ struct FaceVisibility {
     vec4 widths;
     vec4 heights;
     mat4x3 optical_depth;
+    uvec4 model_coverage;
 };
 
-void project_cell(inout FaceVisibility face, vec3 receiver, vec3 to_face, int axis, ivec3 cell, uint kind) {
+bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 cell, uint kind) {
     vec3 lower = vec3(cell) - receiver;
-    float radius = emitterRadius(KV_SOLID);
     if (kind == KV_SOLID) {
-        project_blocker(lower, to_face, axis, radius, face.widths, face.heights);
+        project_blocker(lamp_bounds(light, lower, lower + 1.0), face.widths, face.heights);
+    } else if (kind == KV_PARTIAL) {
+        return project_model(face.model_coverage, light, cell, lower);
     } else {
-        vec3 tint = transmission(geometry_at(cell) & geometry_payload);
-        face.optical_depth -= outerProduct(log2(tint), glass_lengths(lower, to_face, axis, radius));
+        vec4 distance_in_medium = medium_lengths(lower, light.center, light.axis, light.radius);
+        if (kind == KV_WATER) {
+            // Absorption is additive in optical depth, even across
+            // disconnected intervals and multiple layers of glass.
+            face.optical_depth += outerProduct(waterAttenuation(viewerClimate()) * log2(exp(1.0)), distance_in_medium);
+        } else {
+            vec3 tint = transmission(geometry_at(cell) & geometry_payload);
+            // Foliage is a single canopy filter per cell, not a volume.
+            if (kind == KV_LEAVES) distance_in_medium = vec4(greaterThan(distance_in_medium, vec4(0.0)));
+            face.optical_depth -= outerProduct(log2(tint), distance_in_medium);
+        }
     }
+    return true;
 }
 
-// A missing list changes only where candidates come from. In particular,
-// neither a list overflow nor a camera move may switch to point shadows.
-bool project_shaft(inout FaceVisibility face, vec3 receiver, vec3 to_face, int axis, ivec3 target,
-                   int list_base, ivec2 range) {
-    if (range.y > range.x) {
-        for (int word = range.x; word < range.y; ++word) {
-            ivec3 cell;
-            uint kind;
-            load_geometry(list_base, word, cell, kind);
-            project_cell(face, receiver, to_face, axis, cell, kind);
-        }
-        return true;
-    }
-
+// Resolve inconclusive beams from the shared world directory.
+// An alpha cutout requires the detailed mask traversal.
+bool project_shaft(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, float inset) {
     ivec3 origin = ivec3(floor(receiver));
-    LampShaft shaft = lamp_shaft(target - origin, 0.0);
+    LampShaft shaft = lamp_shaft(target - origin, inset);
     for (int slab = 0; slab <= shaft.length_cells; ++slab) {
         ivec2 first_cell, last_cell;
         shaft_bounds(shaft, slab, first_cell, last_cell);
@@ -116,8 +104,7 @@ bool project_shaft(inout FaceVisibility face, vec3 receiver, vec3 to_face, int a
                 if (cell == target) continue;
                 uint kind = kind_at(cell);
                 if (!blocks_lamp(kind)) continue;
-                if (kind != KV_SOLID && kind != KV_GLASS) return false;
-                project_cell(face, receiver, to_face, axis, cell, kind);
+                if (!project_cell(face, receiver, light, cell, kind)) return false;
             }
         }
     }
@@ -125,7 +112,30 @@ bool project_shaft(inout FaceVisibility face, vec3 receiver, vec3 to_face, int a
 }
 
 vec3 integrated_transmission(FaceVisibility face) {
-    vec4 weights = aperture_weights(face.widths, face.heights);
+    vec4 weights;
+    if (any(notEqual(face.model_coverage, uvec4(0u)))) {
+        // Union with full blocks so that overlapping silhouettes only
+        // extinguish the same patch of the light once.
+        uvec4 coverage = face.model_coverage;
+        if (any(greaterThan(face.widths, vec4(0.0)))) {
+            uvec4 left = columns_before(face.widths.x) & rows_before(face.heights.x);
+            left |= columns_before(face.widths.y) & ~rows_before(1.0 - face.heights.y);
+            uvec4 right = ~columns_before(1.0 - face.widths.z) & rows_before(face.heights.z);
+            right |= ~columns_before(1.0 - face.widths.w) & ~rows_before(1.0 - face.heights.w);
+            coverage |= left | right;
+        }
+        // Retain which quadrant was blocked when filtering glass behind
+        // a silhouette. Each quadrant contains exactly 32 samples.
+        uvec4 lower_rows = ~coverage & rows_before(0.5);
+        uvec4 upper_rows = ~coverage & ~rows_before(0.5);
+        uvec4 left_half = columns_before(0.5);
+        weights.x = dot(vec4(bitCount(lower_rows & left_half)), vec4(1.0 / 128.0));
+        weights.y = dot(vec4(bitCount(upper_rows & left_half)), vec4(1.0 / 128.0));
+        weights.z = dot(vec4(bitCount(lower_rows & ~left_half)), vec4(1.0 / 128.0));
+        weights.w = dot(vec4(bitCount(upper_rows & ~left_half)), vec4(1.0 / 128.0));
+    } else {
+        weights = aperture_weights(face.widths, face.heights);
+    }
     vec3 transmitted = vec3(0.0);
     for (int sample_index = 0; sample_index < 4; ++sample_index)
         transmitted += weights[sample_index] * exp2(-face.optical_depth[sample_index]);

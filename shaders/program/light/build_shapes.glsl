@@ -26,7 +26,8 @@ uniform sampler2D blockAtlas;
 
 // Only cutout geometry needs alpha. Store contiguous opaque runs using
 // the same rasterizer as solid faces, once per captured face, not per ray.
-void paint_cutout(uint base, uint slot, uint face) {
+bool paint_cutout(uint base, uint slot, uint face) {
+    bool opaque = true;
     vec2 uv_min = unpackUnorm2x16(directory[slot + 2u]);
     vec2 uv_max = unpackUnorm2x16(directory[slot + 3u]);
     uvec4 rect = (uvec4(face) >> uvec4(0, 4, 8, 12)) & 15u;
@@ -38,11 +39,13 @@ void paint_cutout(uint base, uint slot, uint face) {
             if ((face & (1u << 25u)) != 0u) relative = relative.yx;
             if (column <= rect.y && textureLod(blockAtlas, mix(uv_min, uv_max, relative), 0.0).a >= 0.1)
                 continue;
+            if (column <= rect.y) opaque = false;
             if (start < column)
                 paint_face(base, (face & 0xffff0000u) | start | ((column - 1u) << 4u) | (row * 0x1100u));
             start = column + 1u;
         }
     }
+    return opaque;
 }
 
 // A zero handle keeps the cell's original bounds. Never publish a partial
@@ -55,20 +58,22 @@ uint build_shape(uint head, uvec2 voxel, uint kind, out uint signature) {
 
     uint handle = atomicAdd(mask_count, 1u) + 1u;
     uint base = mask_offset(handle);
-    if (base + mask_words > uint(directory.length())) return 0u;
+    if (base + mask_stride > uint(directory.length())) return 0u;
     for (uint word = 0u; word < mask_words; word++) directory[base + word] = 0u;
     // Outer faces of complete cubes use flags instead of consuming the face pool.
     for (uint full_sides = (head >> 25u) & 63u; full_sides != 0u; full_sides &= full_sides - 1u) {
         uint side = uint(findLSB(full_sides));
         paint_face(base, (side << 20u) | ((side & 1u) * 0xf0000u) | 0xf0f0u);
     }
+    bool opaque = true;
     while (record != 0u) {
         uint slot = face_base + face_words * (record - 1u);
         uint face = directory[slot];
-        if ((face & (1u << 24u)) != 0u) paint_cutout(base, slot, face);
+        if ((face & (1u << 24u)) != 0u) opaque = paint_cutout(base, slot, face) && opaque;
         else paint_face(base, face);
         record = directory[slot + 1u];
     }
+    directory[base + mask_words] = opaque ? head : 0u;
     // The allocator order can change each frame. Cache validity follows geometry.
     signature = 2166136261u;
     for (uint word = 0u; word < mask_words; word++)

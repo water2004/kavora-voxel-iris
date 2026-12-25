@@ -5,14 +5,12 @@
 const uint TRACE_BEAM = 0u;
 const uint CLEAR_BEAM = 1u;
 const uint BLOCKED_BEAM = 2u;
-const uint CUBES_ONLY = 3u;
 
-uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind, int base, inout int next_word) {
+uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind) {
     if (receiver == target) return CLEAR_BEAM;
-    float source_inset = emitter_kind == KV_SOLID ? 0.0 : 0.499 - emitterRadius(emitter_kind) - emitterRise(emitter_kind);
+    float source_inset = emitter_inset(emitter_kind);
     LampShaft shaft = lamp_shaft(target - receiver, source_inset);
     bool open = true;
-    bool cacheable = emitter_kind == KV_SOLID && next_word > 0;
     for (int slab = 0; slab <= shaft.length_cells; slab++) {
         ivec2 first_cell, last_cell;
         shaft_bounds(shaft, slab, first_cell, last_cell);
@@ -28,11 +26,7 @@ uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind, int base, in
                 if (obstacle == target) continue;
                 uint kind = kind_at(obstacle);
                 bool solid = kind == KV_SOLID;
-                if (blocks_lamp(kind)) {
-                    open = false;
-                    cacheable = cacheable && (solid || kind == KV_GLASS) && next_word < 2 * lamp_pairs_per_probe;
-                    if (cacheable) store_geometry(base, next_word++, obstacle, kind);
-                }
+                if (blocks_lamp(kind)) open = false;
                 if (!solid && column >= blocking_min.x && column <= blocking_max.x
                     && row >= blocking_min.y && row <= blocking_max.y)
                     blocked = false;
@@ -40,11 +34,11 @@ uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind, int base, in
         }
         if (blocked) return BLOCKED_BEAM;
     }
-    return open ? CLEAR_BEAM : cacheable ? CUBES_ONLY : TRACE_BEAM;
+    return open ? CLEAR_BEAM : TRACE_BEAM;
 }
 
-BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
-    BeamMasks masks = BeamMasks(0u, 0u, 0u);
+BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
+    BeamMasks masks = BeamMasks(0u, 0u);
     int tile = lightTile(vec3(cell) + 0.5);
     int count = int(lights[tile]);
     if (count == 0) return masks;
@@ -62,33 +56,18 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int list_base) {
         }
         if (face_index == 6) return masks;
     }
-    bool dense = count > DETAIL_LIMIT;
-    int next_word = dense ? 0 : count;
+    // Keep only conclusive proofs in the spare bits of the existing
+    // lobes. A missing proof, including a lamp beyond the mask, is unknown.
     LampCursor cursor = beginLamps(tile, count);
     ivec3 lamp;
     uint lamp_bit;
     while (nextLamp(cursor, tile, count, cell, lamp, lamp_bit)) {
-        // Small tiles already have an exact list. For crowded tiles keep
-        // the same order as the brick walk, including fully occluded lights.
-        // On overflow the header stays zero and pixels walk all bricks.
-        if (cursor.index > lamp_list_capacity) return masks;
-        uint emitter_kind = kind_at(lamp);
-        if (dense) store_geometry(list_base, cursor.index, lamp, emitter_kind);
-        if (lamp_bit == 0u) continue;
-        ivec3 cell_distance = abs(lamp - cell);
-        if (dot(vec3(cell_distance), vec3(cell_distance)) > 15.0 * 15.0) continue;
-        int end = next_word;
-        uint code = classify_beam(cell, lamp, emitter_kind, list_base, end);
-        if (code == CLEAR_BEAM)
-            masks.clear_path |= lamp_bit;
-        else if (code == BLOCKED_BEAM)
-            masks.opaque |= lamp_bit;
-        else if (code == CUBES_ONLY) {
-            store_obstacle_range(list_base, cursor.index - 1, next_word, end);
-            next_word = end;
-            masks.cubes_only |= lamp_bit;
-        }
+        if (lamp_bit == 0u) break;
+        vec3 delta = vec3(lamp - cell);
+        if (dot(delta, delta) > 15.0 * 15.0) continue;
+        uint code = classify_beam(cell, lamp, kind_at(lamp));
+        if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
+        if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;
     }
-    if (dense) probeData[list_base].x = uint(cursor.index + 1);
     return masks;
 }
