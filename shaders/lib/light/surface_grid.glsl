@@ -20,15 +20,30 @@ ivec3 face_offset(int axis, int side) {
     return offset;
 }
 
-float surface_coverage(vec3 position, vec3 face, int material_id) {
-    if (!trace_diffuse || material_id == MAT_ENTITY || material_id == MAT_HAND) return 0.0;
+// The camera does not own diffuse light on static geometry. Blocks with
+// a planar surface have a dedicated gather. Other captured shapes receive
+// the local directional probe field on their visible side. Screen rays
+// cover dynamic or missing geometry and the part outside the world cache.
+struct DiffuseReceiver {
+    float world_weight;
+    bool planar;
+};
+
+DiffuseReceiver diffuse_receiver(vec3 position, vec3 face, int material_id) {
+    DiffuseReceiver screen = DiffuseReceiver(0.0, false);
+    if (!trace_diffuse || material_id == MAT_ENTITY || material_id == MAT_HAND) return screen;
     float coverage = probeCoverage(position);
-    if (coverage <= 0.0) return 0.0;
-    int axis = normal_axis(face);
-    if (abs(face[axis]) < 0.999) return 0.0;
+    if (coverage <= 0.0) return screen;
     ivec3 owner = ivec3(floor(cellSpace(position) - 0.026 * face));
-    if (!inGrid(owner - gridBase())) return 0.0;
-    uint entry = probeData[face_address(owner, axis)][int(face[axis] < 0.0)];
-    return (entry >> 24u) != 0u ? coverage : 0.0;
+    if (!inGrid(owner - gridBase())) return screen;
+    uint kind = kind_at(owner);
+    if (kind == KV_UNKNOWN || kind == KV_AIR) return screen;
+    int axis = normal_axis(face);
+    bool planar = kind == KV_SOLID && abs(face[axis]) >= 0.999;
+    if (planar) {
+        uint entry = probeData[face_address(owner, axis)][int(face[axis] < 0.0)];
+        planar = (entry >> 24u) != 0u;
+    }
+    return DiffuseReceiver(coverage, planar);
 }
 #endif

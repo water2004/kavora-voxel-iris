@@ -23,16 +23,14 @@ vec3 hemisphere_ray(int axis, int side, int index, int count, float rotation) {
 vec3 integrate_face(ivec3 owner, int axis, int side, float skylight) {
     vec3 normal = vec3(face_offset(axis, side));
     vec3 origin = vec3(owner) + 0.5 + 0.515 * normal - eyePoint();
-    uint sequence = lamp_seed(ivec2(draftIndex(owner), 0), uint(axis * 2 + side));
-    float rotation = lamp_random(sequence);
+    int slot = draftIndex(owner);
+    float rotation = hash12(vec2(slot % gridSize.x, (slot / gridSize.x) * 6 + axis * 2 + side));
     int lane = int(gl_LocalInvocationIndex);
     int count = 64 * KV_DIFFUSE_SAMPLES;
-    sequence += uint(lane) * 0x85ebca6bu;
     vec3 flux = vec3(0.0);
     for (int index = lane; index < count; index += 32) {
         vec3 ray = hemisphere_ray(axis, side, index, count, rotation);
         flux += world_incident(origin, ray, skylight, 1.0);
-        flux += sample_remote_lamps(origin, normal, normal, sequence);
     }
     partial_flux[lane] = flux;
     barrier();

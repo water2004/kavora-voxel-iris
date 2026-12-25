@@ -93,20 +93,17 @@ void main() {
     if (material_id == MAT_HAND || material_id == MAT_NONE) return;
 
     vec3 face = octDecode(face_data.xy);
-    if (surface_coverage(receiver.position, face, material_id) >= 1.0) return;
+    if (diffuse_receiver(receiver.position, face, material_id).world_weight >= 1.0) return;
     vec4 material = texelFetch(colortex1, pixel, 0);
     vec3 normal = visibleNormal(face, octDecode(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
     vec2 sequence = diffuse_sample(ivec2(gl_FragCoord.xy));
-    uint lamp_sequence = lamp_seed(ivec2(gl_FragCoord.xy), uint(frameCounter));
     vec3 estimate = vec3(0.0);
     for (int index = 0; index < KV_DIFFUSE_SAMPLES; ++index) {
         vec2 sample_pair = fract(sequence + float(index) * vec2(1.0 / float(KV_DIFFUSE_SAMPLES), 0.61803399));
         vec3 direction = diffuse_direction(normal, face, sample_pair);
-        vec3 incoming = trace_irradiance(origin, direction, material.w);
-        incoming += sample_remote_lamps(origin, normal, face, lamp_sequence);
-        estimate += incoming;
+        estimate += trace_irradiance(origin, direction, material.w);
     }
     incident_sample = vec4(estimate / float(KV_DIFFUSE_SAMPLES), 1.0);
     receiver_geometry = receiver_plane(receiver.position, face);

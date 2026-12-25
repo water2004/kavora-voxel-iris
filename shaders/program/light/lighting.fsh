@@ -65,15 +65,17 @@ void main() {
 
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND) {
-        float cached = surface_coverage(opaque.position, flat_face_normal, material_id);
-        if (cached < 1.0) {
+        DiffuseReceiver receiver = diffuse_receiver(opaque.position, flat_face_normal, material_id);
+        if (receiver.world_weight < 1.0) {
             vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
-            irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
+            vec4 screen = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
+            irradiance = (1.0 - receiver.world_weight) * screen;
         }
-        if (cached > 0.0) {
+        // Missing weight already comes from the directional field in shade_surface.
+        if (receiver.planar) {
             vec3 resident = surface_irradiance(opaque.position, flat_face_normal);
             resident *= max(0.0, mix(1.0, block_and_corner.y, KV_AO_STRENGTH));
-            irradiance = mix(irradiance, vec4(resident, 1.0), cached);
+            irradiance += receiver.world_weight * vec4(resident, 1.0);
         }
     }
 

@@ -30,8 +30,6 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uvec2 extraBricks[sectionCount];
     uvec4 spriteMasks[maskCount]; // centre, extent, inspected, mean emissive mask
     uint rectangle_count, mask_count;
-    uint lit_brick_count;
-    uint lit_bricks[local_brick_count];
     uint directory[];
 };
 

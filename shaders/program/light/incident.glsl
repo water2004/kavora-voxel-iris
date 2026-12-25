@@ -5,8 +5,6 @@ float voxel_support(vec3 position) {
     return smoothstep(0.0, 8.0, min(room.x, min(room.y, room.z)));
 }
 
-#include "/program/light/sample_lamps.glsl"
-
 // The environment texture contains clouds but no solar disc. Direct sunlight
 // has its own shadow query. Below the horizon use the distant ground estimate.
 vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
@@ -21,8 +19,15 @@ vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
                smoothstep(-0.12, 0.12, direction.y));
 }
 
-// A first hit supplies direct and probe lighting. Indexed emitters are
-// integrated separately, so the same source is never counted twice.
+// Analytic lights own the near field. Beyond their reach, the same
+// cosine ray that carries reflected light also integrates visible emission.
+// No extra emitter draw, inverse probability or second visibility test.
+float traced_emission(uvec2 cell, vec3 displacement) {
+    if (!indexed_lamp(cell.x)) return 1.0;
+    float reach = lamp_reach(cellGlow(cell.x));
+    return smoothstep(0.25, 1.0, dot(displacement, displacement) / (reach * reach));
+}
+
 vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) {
     vec3 transmission = vec3(1.0);
     float sky_escape = 0.0;
@@ -31,8 +36,8 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) 
         if (traceWorld(origin, direction, length(vec3(extent)), hit, transmission)) {
             float weight = min(support, voxel_support(hit.point));
             Shading shaded = shade_hit(hit, direction, 0.0);
-            vec3 outgoing = shaded.outgoing;
-            if (indexed_lamp(hit.cell.x)) outgoing -= shaded.emitted;
+            float share = traced_emission(hit.cell, hit.point - origin);
+            vec3 outgoing = shaded.outgoing - (1.0 - share) * shaded.emitted;
             vec3 incoming = transmission * outgoing;
             if (weight < 1.0) incoming = mix(diffuse_boundary(direction, skylight, 0.0), incoming, weight);
             return incoming;
