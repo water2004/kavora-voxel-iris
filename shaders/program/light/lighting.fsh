@@ -21,7 +21,6 @@ layout(location = 0) out vec4 lit_scene_out;
 layout(location = 1) out vec4 camera_light_out;
 layout(location = 2) out vec4 sharp_reflection_out;
 
-#include "/lib/light/surface_grid.glsl"
 #include "/program/light/upsample.glsl"
 #include "/program/light/debug.glsl"
 
@@ -65,17 +64,8 @@ void main() {
 
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND) {
-        DiffuseReceiver receiver = diffuse_receiver(opaque.position, flat_face_normal, material_id);
-        if (receiver.world_weight < 1.0) {
-            vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
-            vec4 screen = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
-            irradiance = (1.0 - receiver.world_weight) * screen;
-        }
-        // Missing weight already comes from the directional field in shade_surface.
-        if (receiver.planar) {
-            vec3 resident = surface_irradiance(opaque.position, flat_face_normal);
-            irradiance += receiver.world_weight * vec4(resident, 1.0);
-        }
+        vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
+        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
     }
 
     Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_ao.a,

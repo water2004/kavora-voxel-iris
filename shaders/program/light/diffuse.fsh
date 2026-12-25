@@ -3,7 +3,6 @@
 #include "/lib/light/secondary.glsl"
 #include "/lib/environment/incident_sky.glsl"
 #include "/program/light/incident.glsl"
-#include "/lib/light/surface_grid.glsl"
 #include "/lib/surface/vegetation.glsl"
 #include "/lib/core/blue_noise.glsl"
 
@@ -15,9 +14,8 @@ uniform sampler2D colortex1, colortex6, colortex20;
 layout(location = 0) out vec4 incident_sample;
 layout(location = 1) out vec4 receiver_geometry;
 
-// Uncached receivers (models, actors and distant terrain) still use
-// screen-space quadrature. Scramble each scale independently to avoid
-// projecting copies of the same emitter onto a large, flat receiver.
+// Scramble each scale independently. Adjacent receivers cover
+// complementary parts of the cosine-weighted hemisphere.
 vec2 diffuse_sample(ivec2 pixel) {
     ivec2 stratum = ivec2(0);
     for (int level = 0; level < 3; ++level) {
@@ -41,18 +39,13 @@ vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
     return direction - 2.0 * below_face * face;
 }
 
-// Screen rays add actors, uncaptured models and distant terrain. Inside
-// the resident scene the same static wall must return the same radiance
-// whether the camera could see it last frame or not.
+// Outside the resident volume, screen rays supply geometry and lighting
+// missing from the voxel scene. Reject stale or obstructed hits.
 float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
     vec4 surface = texelFetch(colortex3, ivec2(hit.uv * renderSize()), 0);
     vec3 face = octDecode(surface.xy);
     ivec3 owner = ivec3(floor(cellSpace(hit.position) - face * 0.026));
-    if (unpackSurfaceId(surface) != MAT_ENTITY && worldContains(owner)) {
-        uint kind = kind_at(owner);
-        if (kind != KV_AIR && kind != KV_UNKNOWN && support >= 1.0) return 0.0;
-    }
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
     if (isFoliage(unpackSurfaceId(surface))) previous_position.xz += wind_displacement(surface);
@@ -68,17 +61,17 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
 }
 
 vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
+    float support = voxel_support(origin);
+    if (support >= 1.0) return world_incident(origin, direction, skylight, 1.0);
     ScreenHit screen;
     float screen_reach = max(length(vec3(extent)), length(origin));
     float confidence = screenRay(origin, direction, screen_reach, diffuse_trace, false, screen);
-    float support = voxel_support(origin);
     vec3 on_screen = vec3(0.0);
     if (confidence > 0.0) {
         confidence *= screen_radiance(screen, min(support, voxel_support(screen.position)), on_screen);
         if (confidence >= 0.999) return on_screen;
     }
-    float hit_distance_squared;
-    return mix(world_incident(origin, direction, skylight, support, hit_distance_squared), on_screen, confidence);
+    return mix(world_incident(origin, direction, skylight, support), on_screen, confidence);
 }
 
 void main() {
@@ -95,7 +88,6 @@ void main() {
     if (material_id == MAT_HAND || material_id == MAT_NONE) return;
 
     vec3 face = octDecode(face_data.xy);
-    if (diffuse_receiver(receiver.position, face, material_id).world_weight >= 1.0) return;
     vec4 material = texelFetch(colortex1, pixel, 0);
     vec3 normal = visibleNormal(face, octDecode(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);

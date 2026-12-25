@@ -16,7 +16,7 @@ float screenContactShadow(vec3 pos_relative_to_camera, vec3 face_normal, vec3 di
     vec3 ray_origin = camera_space_pos + normal_cam * (0.004 + 0.001 * dist_to_camera);
 
     const int STEP_COUNT = 10;
-    float step_jitter = hash12(raster_position() + float(frameCounter & 63) * vec2(17.13, 31.71));
+    float step_jitter = hash12(gl_FragCoord.xy + float(frameCounter & 63) * vec2(17.13, 31.71));
     vec2 subpixel_jitter = currentJitter();
 
     for (int step_idx = 0; step_idx < STEP_COUNT; step_idx++) {

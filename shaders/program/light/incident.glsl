@@ -28,8 +28,7 @@ float traced_emission(uvec2 cell, vec3 displacement) {
     return smoothstep(0.25, 1.0, dot(displacement, displacement) / (reach * reach));
 }
 
-vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support, out float hit_distance_squared) {
-    hit_distance_squared = dot(vec3(extent), vec3(extent));
+vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) {
     vec3 transmission = vec3(1.0);
     float sky_escape = 0.0;
     if (support > 0.0) {
@@ -38,7 +37,6 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support, 
             float weight = min(support, voxel_support(hit.point));
             Shading shaded = shade_hit(hit, direction, 0.0);
             vec3 displacement = hit.point - origin;
-            hit_distance_squared = dot(displacement, displacement);
             float share = traced_emission(hit.cell, displacement);
             vec3 outgoing = shaded.outgoing - (1.0 - share) * shaded.emitted;
             vec3 incoming = transmission * outgoing;

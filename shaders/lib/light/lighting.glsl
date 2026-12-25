@@ -4,14 +4,6 @@
 #include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
 
-// Optional screen contact is evaluated only for a raster receiver.
-vec2 raster_position() {
-#ifdef KV_WORLD_GATHER
-    return vec2(0.0);
-#else
-    return gl_FragCoord.xy;
-#endif
-}
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/distant.glsl"
 #include "/lib/sky/weather.glsl"
