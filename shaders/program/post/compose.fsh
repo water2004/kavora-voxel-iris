@@ -24,7 +24,7 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex4, colortex6, colorte
 
 // Output to colortex7:
 //   rgb = composed linear HDR radiance (water, glass, glossy reflections, volumetric fog, clouds, overlays)
-//   a   = surface motion tag for temporal reprojection (1 = solid, 0.5 = entity/hand, 2+ = water, 4 = glass, <= -1 = sky/cloud)
+//   a   = visible layer for motion and temporal reuse (lib/temporal/surface_tag.glsl)
 /* RENDERTARGETS: 7 */
 layout(location = 0) out vec4 composed_hdr_out;
 
@@ -69,17 +69,21 @@ void main() {
     }
 
     int material_id = unpackSurfaceId(face_meta);
-    bool is_hand = material_id == MAT_HAND;
-    if (front.found && (is_hand || material_id == MAT_ENTITY)) motion_tag = ACTOR_TAG;
+    bool opaque_hand = front.found && material_id == MAT_HAND;
+    if (front.found && material_id == MAT_ENTITY) motion_tag = ACTOR_TAG;
+    if (opaque_hand) motion_tag = HAND_TAG;
 
-    bool has_transparent = front.found && transparent_layer.material != MAT_NONE && !is_hand;
+    // A transparent item still shows the world and clouds behind it.
+    // Its motion belongs to the hand, even over an opaque hand pixel.
+    bool has_transparent = front.found && transparent_layer.material != MAT_NONE
+                           && (!opaque_hand || transparent_layer.material == MAT_HAND);
     bool is_water = has_transparent && transparent_layer.material == MAT_WATER;
     bool is_glass_pane = has_transparent && !is_water;
 
     // Glass sees the clouds behind it. Water ends the cloud ray at its
     // surface. Resolve the layer once, then composite on the correct side.
-    bool render_layer = render_clouds && isEyeInWater == 0 && !is_hand;
-    bool glossy_candidate = front.found && !has_transparent && !is_hand && camera_light.a < 0.56;
+    bool render_layer = render_clouds && isEyeInWater == 0 && !opaque_hand;
+    bool glossy_candidate = front.found && !has_transparent && !opaque_hand && camera_light.a < 0.56;
     SceneHit opaque = front;
     if (is_water || render_layer || glossy_candidate) opaque = opaque_hit(uv);
     vec4 cloud_layer = vec4(0.0);
@@ -105,9 +109,9 @@ void main() {
             vec3 background =
                 render_layer ? background_behind_glass(hdr_color, dist_to_front, cloud_layer) : hdr_color;
             hdr_color = shade_glass(background, front.position, ray_dir, normal, transparent_layer, glass);
-            motion_tag = GLASS_TAG;
+            motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
         }
-    } else if (front.found && !is_hand) {
+    } else if (front.found && !opaque_hand) {
         vec4 surface = textureLod(colortex1, sceneUV(uv), 0.0);
         surface_sky_light = surface.w;
         if (glossy_candidate && opaque.found) {
@@ -118,7 +122,7 @@ void main() {
     }
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
-    if (!is_hand) {
+    if (!opaque_hand) {
         float fog_reach = front.found ? dist_to_front : fogRange(float(fogSteps));
         hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, front.found, surface_sky_light);
     }

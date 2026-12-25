@@ -22,7 +22,10 @@ struct Reprojection {
 Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, SceneHit front) {
     vec3 current_position = front.position;
     bool is_sky = !front.found || is_sky_tag(surface_tag);
-    bool is_actor = surface_tag == ACTOR_TAG;
+    // Transparent hand draws write colortex5. The opaque metadata at
+    // the same pixel belongs to the world behind the held item.
+    bool is_hand = surface_tag == HAND_TAG || surface_tag == TRANSLUCENT_HAND_TAG;
+    bool is_actor = is_hand || surface_tag == ACTOR_TAG;
     bool is_liquid = is_water_tag(surface_tag);
 
     vec3 view_ray = worldRay(screen_uv);
@@ -66,7 +69,6 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
     vec2 history_uv = previous_uv + currentJitter();
 
     // First-person hand stays glued to the camera rather than moving with the world.
-    bool is_hand = is_actor && unpackSurfaceId(face_meta) == MAT_HAND;
     if (is_hand) {
         history_uv = screen_uv;
         previous_position = current_position;

@@ -36,6 +36,12 @@ void main() {
     export_frame(front.near_depth, uv, motion);
 #endif
 #ifndef KV_UPSCALE
+    // The held layer and its background have different motion. The
+    // composed colour cannot serve as a history sample for either.
+    if (current.a == TRANSLUCENT_HAND_TAG) {
+        resolved = vec4(current.rgb, FORWARD_HISTORY);
+        return;
+    }
     float coverage = texelFetch(colortex8, pixel, 0).a;
     float history = encode_history(motion.position, motion.sky, motion.actor, motion.foliage, coverage);
     vec3 color = current.rgb;

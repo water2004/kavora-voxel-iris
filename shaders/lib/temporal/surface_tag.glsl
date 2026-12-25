@@ -2,6 +2,8 @@
 // Water stores the optical displacement used for motion. Clouds store a
 // brightness-weighted inverse distance so thin wisps follow the sky.
 const float SKY_TAG = -1.0;
+const float TRANSLUCENT_HAND_TAG = 0.125;
+const float HAND_TAG = 0.25;
 const float ACTOR_TAG = 0.5;
 const float OPAQUE_TAG = 1.0;
 const float WATER_TAG = 2.0;
