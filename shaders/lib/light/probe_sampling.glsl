@@ -35,9 +35,8 @@ vec3 cellFlux(vec3 camera_relative_position) {
     return interpolated_light * grid_weight;
 }
 
-// Resolve irradiance on the receiving side of the surface. Cells touching
-// the receiver have a finite footprint. Missing solid-angle support at a
-// corner contributes local occlusion independently of the normalized light.
+// Only open probes participate. Missing interpolation weight is
+// geometric support, not a measurement of absorbed light.
 struct ProbeLighting {
     vec3 lamps;
     vec3 indirect;
@@ -68,9 +67,8 @@ ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_a
         lamps += direct * weight;
         valid_weight += weight;
     }
-    float ambient_occlusion = mix(1.0, 0.60 + 0.40 * sqrt(min(1.0, valid_weight)), KV_AO_STRENGTH);
     float normalization = valid_weight > 0.0 ? 1.0 / valid_weight : 0.0;
     footprint.lower *= normalization;
     footprint.upper *= normalization;
-    return ProbeLighting(lamps * normalization, bounce * (normalization * ambient_occlusion), footprint);
+    return ProbeLighting(lamps * normalization, bounce * normalization, footprint);
 }

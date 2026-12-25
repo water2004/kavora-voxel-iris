@@ -74,7 +74,6 @@ void main() {
         // Missing weight already comes from the directional field in shade_surface.
         if (receiver.planar) {
             vec3 resident = surface_irradiance(opaque.position, flat_face_normal);
-            resident *= max(0.0, mix(1.0, block_and_corner.y, KV_AO_STRENGTH));
             irradiance += receiver.world_weight * vec4(resident, 1.0);
         }
     }

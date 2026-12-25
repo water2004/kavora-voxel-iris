@@ -35,8 +35,7 @@ uvec2 directProbe(int index) {
 const int lamp_pairs_per_probe = 24;
 const int lamp_list_capacity = 2 * lamp_pairs_per_probe - 1;
 
-// Each block owns six outward-facing irradiance samples. Paired signs
-// share a word pair and wrap in world coordinates like the draft probes.
+// The optional surface grid follows the lamp lists, in world-slot order.
 const int surface_base = directBase + (1 + lamp_pairs_per_probe) * probeCount;
 
 int lamp_list_base(int probe_index) {

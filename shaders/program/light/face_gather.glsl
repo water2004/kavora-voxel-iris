@@ -8,7 +8,10 @@
 
 // One workgroup integrates the exposed faces of a world block, including
 // neighbouring faces along the view boundary.
-shared vec3 partial_flux[32];
+// Nearby hits carry parallax. At longer ranges the angular footprint
+// covers the face, so its four quarters can share one radiance estimate.
+shared vec4 distant_flux[32];
+shared vec4 local_flux[32];
 
 vec3 hemisphere_ray(int axis, int side, int index, int count, float rotation) {
     float radius_squared = (float(index) + 0.5) / float(count);
@@ -20,27 +23,62 @@ vec3 hemisphere_ray(int axis, int side, int index, int count, float rotation) {
     return direction;
 }
 
-vec3 integrate_face(ivec3 owner, int axis, int side, float skylight) {
-    vec3 normal = vec3(face_offset(axis, side));
-    vec3 origin = vec3(owner) + 0.5 + 0.515 * normal - eyePoint();
+// Each group of eight lanes integrates a quarter of the face. Stratify
+// positions independently of angles so a crossed cutout cannot cover
+// the whole hemisphere just because its sheets meet at the block centre.
+void integrate_face(ivec3 owner, int axis, int side, float skylight) {
+    ivec3 outward = face_offset(axis, side);
+    vec3 center = vec3(owner) + 0.5 + 0.515 * vec3(outward) - eyePoint();
+    int lane = int(gl_LocalInvocationIndex);
+    int quadrant = lane / 8;
+    int local_lane = lane % 8;
+    vec2 quadrant_base = vec2(quadrant & 1, quadrant >> 1);
     int slot = draftIndex(owner);
     float rotation = hash12(vec2(slot % gridSize.x, (slot / gridSize.x) * 6 + axis * 2 + side));
-    int lane = int(gl_LocalInvocationIndex);
-    int count = 64 * KV_DIFFUSE_SAMPLES;
-    vec3 flux = vec3(0.0);
-    for (int index = lane; index < count; index += 32) {
-        vec3 ray = hemisphere_ray(axis, side, index, count, rotation);
-        flux += world_incident(origin, ray, skylight, 1.0);
+    rotation += float(quadrant) * 0.25;
+    const int ray_count = 16 * KV_DIFFUSE_SAMPLES;
+    vec4 local_sum = vec4(0.0);
+    vec4 distant_sum = vec4(0.0);
+    for (int index = local_lane; index < ray_count; index += 8) {
+        vec3 ray = hemisphere_ray(axis, side, index, ray_count, rotation);
+        vec2 within_quadrant = fract((float(index) + 0.5) * vec2(0.754877666, 0.569840296));
+        vec2 offset = (quadrant_base + within_quadrant) * 0.5 - 0.5;
+        vec3 origin = center;
+        origin[(axis + 1) % 3] += offset.x;
+        origin[(axis + 2) % 3] += offset.y;
+        float range_squared;
+        vec3 incoming = world_incident(origin, ray, skylight, 1.0, range_squared);
+        // One cosine-weighted direction covers roughly 1 / ray_count
+        // of the projected hemisphere. Compare its footprint with the
+        // half-block spacing. Keep the solid angle of each quarter local.
+        const float spacing_squared = 0.5 * 0.5;
+        float footprint_squared = range_squared / float(ray_count);
+        float shared_weight = footprint_squared / (footprint_squared + spacing_squared);
+        local_sum += vec4((1.0 - shared_weight) * incoming, shared_weight);
+        distant_sum += shared_weight * vec4(incoming, 1.0);
     }
-    partial_flux[lane] = flux;
+    local_flux[lane] = local_sum;
+    distant_flux[lane] = distant_sum;
     barrier();
-    for (int span = 16; span > 0; span >>= 1) {
-        if (lane < span) partial_flux[lane] += partial_flux[lane + span];
+    for (int span = 4; span > 0; span >>= 1) {
+        if (local_lane < span) {
+            local_flux[lane] += local_flux[lane + span];
+            distant_flux[lane] += distant_flux[lane + span];
+        }
         barrier();
     }
-    vec3 result = partial_flux[0] / float(count);
+    if (lane < 2) {
+        vec4 distant = distant_flux[0] + distant_flux[8] + distant_flux[16] + distant_flux[24];
+        vec3 mean_radiance = distant.rgb / max(distant.a, 1e-6);
+        uint tag = transport_medium(kind_at(owner + outward)) | (uint(side) << 7u);
+        uvec2 row;
+        for (int column = 0; column < 2; ++column) {
+            vec4 local = local_flux[(2 * lane + column) * 8];
+            row[column] = packEnergy((local.rgb + local.a * mean_radiance) / float(ray_count));
+        }
+        probeData[face_address(owner, axis) + lane] = row | (tag << 24u);
+    }
     barrier();
-    return result;
 }
 
 // Expand the frustum by the reconstruction footprint. A sample cannot
@@ -82,25 +120,20 @@ void main() {
                 ivec3 adjacent = owner + face_offset(axis, side);
                 uint kind = kind_at(adjacent);
                 if (kind != KV_SOLID && kind != KV_UNKNOWN) {
-                    if (refresh || probeData[address][side] == 0u || brick_was_edited(adjacent)
+                    if (refresh || face_tag(owner, axis, side) == 0u || brick_was_edited(adjacent)
                         || lamp_paths_edited(adjacent))
                         pending_faces |= 1u << axis;
                     continue;
                 }
             }
             probeData[address] = uvec2(0u);
+            probeData[address + 1] = uvec2(0u);
         }
     }
     barrier();
     for (int axis = 0; axis < 3; ++axis) {
         if ((pending_faces & (1u << axis)) == 0u) continue;
         int side = int(center[axis] > 0.0);
-        vec3 flux = integrate_face(owner, axis, side, skyAccess(worldLoad(owner)));
-        if (gl_LocalInvocationIndex == 0u) {
-            uvec2 pair = uvec2(0);
-            uint medium = kind_at(owner + face_offset(axis, side));
-            pair[side] = packEnergy(flux) | (medium << 24u);
-            probeData[face_address(owner, axis)] = pair;
-        }
+        integrate_face(owner, axis, side, skyAccess(worldLoad(owner)));
     }
 }

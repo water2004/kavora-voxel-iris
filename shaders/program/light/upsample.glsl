@@ -33,11 +33,15 @@ vec3 surface_irradiance(vec3 position, vec3 face) {
     ivec3 owner = ivec3(floor(point - 0.026 * face));
     int axis = normal_axis(face);
     int side = int(face[axis] < 0.0);
-    uint medium = probeData[face_address(owner, axis)][side] >> 24u;
+    uint tag = face_tag(owner, axis, side);
     ivec3 horizontal = face_offset((axis + 1) % 3, 0);
     ivec3 vertical = face_offset((axis + 2) % 3, 0);
-    vec3 delta = clamp(point - vec3(owner) - 0.5, vec3(-0.5), vec3(0.5));
-    vec2 offset = vec2(dot(delta, vec3(horizontal)), dot(delta, vec3(vertical)));
+    // Texel centres lie at 1/4 and 3/4 of each block. The stencil
+    // crosses block edges exactly as it crosses an internal texel edge.
+    vec3 local = clamp(point - vec3(owner), 0.0, 1.0);
+    vec2 texel = 2.0 * vec2(dot(local, vec3(horizontal)), dot(local, vec3(vertical)));
+    ivec2 nearest = min(ivec2(texel), ivec2(1));
+    vec2 offset = texel - vec2(nearest) - 0.5;
     vec2 weights[3] = vec2[3](0.5 * (0.5 - offset) * (0.5 - offset),
                                0.75 - offset * offset,
                                0.5 * (0.5 + offset) * (0.5 + offset));
@@ -45,11 +49,13 @@ vec3 surface_irradiance(vec3 position, vec3 face) {
     float weight_sum = 0.0;
     for (int row = 0; row < 3; ++row) {
         for (int column = 0; column < 3; ++column) {
-            ivec3 neighbor = owner + horizontal * (column - 1) + vertical * (row - 1);
+            ivec2 tap = nearest + ivec2(column, row) - 1;
+            ivec2 block_offset = tap >> 1;
+            ivec3 neighbor = owner + horizontal * block_offset.x + vertical * block_offset.y;
             if (!inGrid(neighbor - gridBase())) continue;
-            uint entry = probeData[face_address(neighbor, axis)][side];
-            // Do not reconstruct through an intervening pane or shoreline.
-            if ((entry >> 24u) != medium) continue;
+            int address = face_address(neighbor, axis) + (tap.y & 1);
+            uint entry = probeData[address][tap.x & 1];
+            if ((entry >> 24u) != tag) continue;
             float weight = weights[column].x * weights[row].y;
             sum += energy(entry) * weight;
             weight_sum += weight;

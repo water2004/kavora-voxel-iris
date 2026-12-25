@@ -77,7 +77,8 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
         confidence *= screen_radiance(screen, min(support, voxel_support(screen.position)), on_screen);
         if (confidence >= 0.999) return on_screen;
     }
-    return mix(world_incident(origin, direction, skylight, support), on_screen, confidence);
+    float hit_distance_squared;
+    return mix(world_incident(origin, direction, skylight, support, hit_distance_squared), on_screen, confidence);
 }
 
 void main() {

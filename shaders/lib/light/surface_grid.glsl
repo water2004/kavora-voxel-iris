@@ -2,10 +2,22 @@
 #define KV_SURFACE_GRID
 #include "/lib/light/probe_grid.glsl"
 
-// A sample lives on the solid side. Only interpolate coplanar faces with
-// the same orientation. Empty slots contain no radiance or confidence.
+// Opaque blocks expose at most one side of each axis to the eye.
+// Two rows of two irradiance samples share a side and medium tag.
+// Zero denotes an empty face, including a face seen from the other side.
 int face_address(ivec3 owner, int axis) {
-    return surface_base + 3 * draftIndex(owner) + axis;
+    return surface_base + 2 * (3 * draftIndex(owner) + axis);
+}
+
+uint face_tag(ivec3 owner, int axis, int side) {
+    uint tag = probeData[face_address(owner, axis)].x >> 24u;
+    return int(tag >> 7u) == side ? tag : 0u;
+}
+
+// Cutout sheets do not enclose a volume. A tuft on a flat lawn must
+// share its ground irradiance stencil with the adjoining bare ground.
+uint transport_medium(uint kind) {
+    return kind == KV_THIN ? KV_AIR : kind;
 }
 
 int normal_axis(vec3 face) {
@@ -41,8 +53,7 @@ DiffuseReceiver diffuse_receiver(vec3 position, vec3 face, int material_id) {
     int axis = normal_axis(face);
     bool planar = kind == KV_SOLID && abs(face[axis]) >= 0.999;
     if (planar) {
-        uint entry = probeData[face_address(owner, axis)][int(face[axis] < 0.0)];
-        planar = (entry >> 24u) != 0u;
+        planar = face_tag(owner, axis, int(face[axis] < 0.0)) != 0u;
     }
     return DiffuseReceiver(coverage, planar);
 }

@@ -98,14 +98,12 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 reflected_energy =
         material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
     vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
-    // Vertex AO accounts for corners below the spacing of the world
-    // samples. Material AO describes relief below both scales.
+    // Preserve vertex AO for directions without a visibility query.
+    // Tracing weight controls the radiance blend, not a second shadow.
     float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
-    vec3 ambient = local.ambient * corner;
-    // RGB is premultiplied by the available angular weight. Probes
-    // supply the missing directions at geometric edges.
-    if (trace_diffuse && !secondary && source.id != MAT_HAND)
-        ambient += KV_DIFFUSE_WEIGHT * (traced_irradiance.rgb - traced_irradiance.a * ambient);
+    float covered = traced_irradiance.a;
+    vec3 ambient = local.ambient * ((1.0 - covered) * corner + covered * (1.0 - KV_DIFFUSE_WEIGHT))
+                 + KV_DIFFUSE_WEIGHT * traced_irradiance.rgb;
     ambient *= surface.material_ao;
     if (isFoliage(source.id) && water_depth <= 0.0)
         ambient += foliage_skylight(face_normal, surface.sky_access) * surface.material_ao;
