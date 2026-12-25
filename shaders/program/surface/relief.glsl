@@ -67,6 +67,30 @@ struct ReliefSurface {
     float displacement;
 };
 
+// Keep offsets in the continuous sprite domain. Two mip levels may hit
+// opposite sides of the wrap even when their intersections nearly agree.
+struct ReliefSample {
+    vec2 offset;
+    vec2 wall;
+    float visibility;
+    float depth;
+};
+
+ReliefSample relief_level(ivec4 sprite, int mip, vec2 position, vec2 slope, vec3 tangent_light) {
+    ivec4 tile = sprite >> mip;
+    vec2 start = position * vec2(tile.zw);
+    ReliefHit hit;
+    if (!traceRelief(tile, mip, vec3(start, 0.0), slope * vec2(tile.zw), 1.000001, false, hit))
+        return ReliefSample(vec2(0.0), vec2(0.0), 1.0, 0.0);
+
+    // On a wall use the occupied column. On top, leave the UV continuous
+    // so the material sampler can integrate its own footprint.
+    vec2 texel = mix(hit.position.xy, vec2(hit.cell) + 0.5, notEqual(hit.wall_normal, vec2(0.0)));
+    vec2 wall = hit.wall_normal * inversesqrt(max(1.0, dot(hit.wall_normal, hit.wall_normal)));
+    return ReliefSample((texel - start) / vec2(tile.zw), wall,
+                        relief_visibility(tile, mip, hit, tangent_light), hit.position.z);
+}
+
 ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y, bool enabled) {
     ReliefSurface surface = ReliefSurface(surface_uv, vec3(0.0), 1.0, 0.0);
     if (!enabled || isFoliage(material_id) || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
@@ -80,27 +104,35 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     ivec2 sprite_size = texel_limit - first_texel;
     if (any(lessThanEqual(sprite_size, ivec2(0)))) return surface;
 
-    // A pixel can cover many atlas texels while the relief is still
-    // clearly resolved. Change the sampling grid, never the height scale.
-    vec2 texel_gradient_x = uv_step_x * atlas_size, texel_gradient_y = uv_step_y * atlas_size;
-    float area = abs(texel_gradient_x.x * texel_gradient_y.y - texel_gradient_x.y * texel_gradient_y.x);
+    // Bound the long axis at grazing angles. Area alone can leave a
+    // whole row of unresolved columns represented by a single point.
+    vec2 texel_dx = uv_step_x * atlas_size, texel_dy = uv_step_y * atlas_size;
+    float area = abs(texel_dx.x * texel_dy.y - texel_dx.y * texel_dy.x);
+    float major_squared = max(dot(texel_dx, texel_dx), dot(texel_dy, texel_dy));
+    float lod = 0.5 * log2(max(1.0, max(area, 0.25 * major_squared)));
     int aligned_mip = findLSB(first_texel.x | first_texel.y | sprite_size.x | sprite_size.y);
-    int mip = min(int(0.5 * log2(max(1.0, area))), min(aligned_mip, textureQueryLevels(normals) - 1));
-    ivec4 tile = ivec4(first_texel, sprite_size) >> mip;
-    vec2 mip_position = (surface_uv * atlas_size - vec2(first_texel)) * exp2(-float(mip));
+    int last_mip = min(aligned_mip, textureQueryLevels(normals) - 1);
+    int mip = int(lod);
+    if (mip > last_mip) return surface;
+
     vec2 slope = KV_HEIGHT * tangent_view.xy;
-    // The visible face spans one sprite, even at grazing incidence.
     float projected_depth = max(-tangent_view.z, max(abs(slope.x), abs(slope.y)));
     slope /= projected_depth;
-    ReliefHit hit;
-    if (!traceRelief(tile, mip, vec3(mip_position, 0.0), slope * vec2(tile.zw), 1.000001, false, hit))
-        return surface;
-
-    surface.displacement = hit.position.z * KV_HEIGHT * length(tangent_view) / projected_depth;
-    vec2 texel_center = vec2(reliefCell(hit.cell, tile.zw)) + 0.5;
-    surface.uv = (vec2(tile.xy) + texel_center) / vec2(textureSize(normals, mip));
-    if (any(notEqual(hit.wall_normal, vec2(0.0))))
-        surface.wall_normal = normalize(texture_to_world * vec3(hit.wall_normal, 0.0));
-    surface.sun_visibility = relief_visibility(tile, mip, hit, keyDir() * texture_to_world);
+    vec3 tangent_light = keyDir() * texture_to_world;
+    ivec4 sprite = ivec4(first_texel, sprite_size);
+    vec2 position = (surface_uv * atlas_size - vec2(first_texel)) / vec2(sprite_size);
+    ReliefSample fine = relief_level(sprite, mip, position, slope, tangent_light);
+    // A level that straddles sprite boundaries cannot describe a column.
+    // Integrate the last resolvable sample into the flat filtered surface.
+    float blend = smoothstep(0.0, 1.0, fract(lod));
+    ReliefSample coarse = ReliefSample(vec2(0.0), vec2(0.0), 1.0, 0.0);
+    if (mip < last_mip && blend > 0.0)
+        coarse = relief_level(sprite, mip + 1, position, slope, tangent_light);
+    vec2 offset = mix(fine.offset, coarse.offset, blend);
+    vec2 hit_uv = fract(position + offset) * vec2(sprite_size);
+    surface.uv = (vec2(first_texel) + clamp(hit_uv, vec2(0.5), vec2(sprite_size) - 0.5)) / atlas_size;
+    surface.wall_normal = texture_to_world * vec3(mix(fine.wall, coarse.wall, blend), 0.0);
+    surface.displacement = mix(fine.depth, coarse.depth, blend) * KV_HEIGHT * length(tangent_view) / projected_depth;
+    surface.sun_visibility = mix(fine.visibility, coarse.visibility, blend);
     return surface;
 }

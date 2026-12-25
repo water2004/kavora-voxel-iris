@@ -40,9 +40,11 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, mip_level);
     float material_ao;
     vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, material_ao);
-    if (dot(relief.wall_normal, relief.wall_normal) > 0.0) {
-        detailed_normal = safeUnit(mix(detailed_normal, relief.wall_normal, KV_PARALLAX_SIDE));
-    }
+    // The filtered wall vector already includes its subpixel coverage.
+    float wall_area = length(relief.wall_normal);
+    if (wall_area > 0.0)
+        detailed_normal = safeUnit((1.0 - KV_PARALLAX_SIDE * wall_area) * detailed_normal
+                                   + KV_PARALLAX_SIDE * relief.wall_normal);
     float block_and_corner = pack_block_and_corner(block_and_sky_light.x, vertex_occlusion);
 
     color_and_material_ao = vec4(base_color.rgb, material_ao);
