@@ -1,3 +1,11 @@
+Kavora Voxel for Iris
+Copyright (c) 2026 water2004
+SPDX-License-Identifier: GPL-3.0-only
+
+Kavora Voxel for Iris is licensed under version 3 of the GNU General Public
+License. See LICENSE for the full terms. The third-party sky and lunar
+data credited below retain their original terms.
+
 This port incorporates shader code and material definitions from Kavora Voxel
 by water2004, https://github.com/water2004/kavora-voxel.
 
