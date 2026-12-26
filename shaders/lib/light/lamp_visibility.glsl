@@ -63,7 +63,6 @@ vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float 
     int dominant = span.x >= max(span.y, span.z) ? 0 : span.y >= span.z ? 1 : 2;
     vec3 faces = cube ? visible_faces(to_light) : vec3(1.0);
     vec3 total = vec3(0.0);
-    bool segments = false;
     for (int axis = cube ? 0 : dominant; axis < (cube ? 3 : dominant + 1); ++axis) {
         if (faces[axis] <= 0.0) continue;
         vec3 to_face = to_light;
@@ -78,8 +77,9 @@ vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float 
 
         Aperture light = Aperture(to_face, axis, emitterRadius(kind));
         FaceVisibility face = FaceVisibility(vec4(0.0), vec4(0.0), mat4x3(0.0), uvec4(0u));
-        if (!segments)
-            segments = !project_beam(face, receiver, light, cell, last_cell);
+        // A cutout may overlap just one face. The other faces still have
+        // independent visibility, including their own glass transmission.
+        bool segments = !project_beam(face, receiver, light, cell, last_cell);
         if (segments && !cube) return sampled_volume(receiver, to_light, cell, kind, budget);
         vec3 transmitted;
         if (segments)
