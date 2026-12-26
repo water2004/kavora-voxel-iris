@@ -26,7 +26,8 @@ void main() {
     terrain_uv = transformed_texture_uv();
     // Terrain vertex alpha carries vanilla corner AO, never opacity.
     terrain_color = vec4(vaColor.rgb, 1.0);
-    terrain_material_id = terrain_material();
+    int block_class = terrain_block_class();
+    terrain_material_id = block_material(block_class);
 
     vec3 pos_relative_to_camera = (shadowModelViewInverse * shadow_view_pos).xyz;
     vec3 block_center_relative = terrain_block_center(pos_relative_to_camera);
@@ -49,7 +50,7 @@ void main() {
     model_position = ivec3(round(32.0 - at_midBlock.xyz));
     if (resident(voxel_cell, volume_size)) {
         bool water = isWater(terrain_material_id);
-        if (detailed_block_shadows && !water
+        if (detailed_block_shadows && !water && !thin_cover(block_class)
             && !isFoliage(terrain_material_id) && !isGlassBlock(terrain_material_id))
             capture_cell = flatten(voxel_cell.xzy, extent.xz);
         // Publish each face once from its low-UV corner; never let water overwrite a waterlogged plant cutout.
@@ -63,7 +64,7 @@ void main() {
                                ? lamp.sprite_color
                                : textureLod(gtexture, mc_midTexCoord, 2.0).rgb * terrain_color.rgb;
         imageAtomicOr(shapeOut, voxel_cell, encode_shape_vertex(at_midBlock.xyz, float(vaUV2.y)));
-        imageAtomicMax(sceneOut, voxel_cell, encodeCell(terrain_material_id, lamp.level, block_color));
+        imageAtomicMax(sceneOut, voxel_cell, encodeCell(block_class, lamp.level, block_color));
     }
 
     project_shadow_vertex(shadow_view_pos);

@@ -17,7 +17,7 @@ in vec4 at_midBlock;
 // Together with vaUV0 at the corner, abs(texture_uv - mc_midTexCoord) gives the sprite's half-size in atlas UV.
 in vec2 mc_midTexCoord;
 
-int terrain_material() {
+int terrain_block_class() {
     return max(MAT_DEFAULT, int(mc_Entity.x + 0.5));
 }
 

@@ -9,7 +9,7 @@ void main() {
     vec4 camera_space_pos = init_surface_vertex(vaPosition + chunkOffset);
     texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
 
-    material_id = terrain_material();
+    material_id = block_material(terrain_block_class());
     vec3 block_center_relative = terrain_block_center(pos_relative_to_camera);
     CapturedLamp lamp = capture_lamp(material_id, at_midBlock.w, block_center_relative, gtexture, mc_midTexCoord,
                                      texture_uv, vertex_color.rgb);

@@ -88,17 +88,22 @@ float captured_sky_light(uvec2 voxel) {
 //   bits 28..31: glow level (0..15, highest priority so lights beat non-glowing overlays)
 //   bit  27:     presence flag (distinguishes occupied cell from empty air)
 //   bit  26:     non-water flag (so waterlogged blocks beat water)
-//   bits 18..25: material_id (0..255)
+//   bits 18..25: block class (material and shape flag)
 //   bits  0..17: 6-bit-per-channel RGB color
-uint encodeCell(int material_id, float light_level, vec3 block_color) {
+uint encodeCell(int block_class, float light_level, vec3 block_color) {
+    int material_id = block_material(block_class);
     if (material_id == MAT_COLORED_WATER) block_color = water_chroma(block_color);
     uvec3 rgb6 = uvec3(round(clamp(block_color, 0.0, 1.0) * 63.0));
     return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(!isWater(material_id)) << 26u)
-           | (uint(max(0, material_id) & 255u) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
+           | (uint(block_class & 255) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
+}
+
+int cell_class(uint packed_cell) {
+    return int((packed_cell >> 18u) & 255u);
 }
 
 int cellId(uint packed_cell) {
-    return int((packed_cell >> 18u) & 255u);
+    return block_material(cell_class(packed_cell));
 }
 
 float cellGlow(uint packed_cell) {

@@ -63,6 +63,18 @@ const int MAT_HORN_FAN = 61;
 const int MAT_TUBE_FAN = 62;
 const int MAT_VERDANT_FROGLIGHT = 63;
 
+// The shadow capture keeps this flag alongside the base material. Surface
+// shading (including Voxy and secondary hits) only sees the base material.
+const int THIN_COVER = 64;
+
+int block_material(int block_class) {
+    return block_class & ~THIN_COVER;
+}
+
+bool thin_cover(int block_class) {
+    return (block_class & THIN_COVER) != 0;
+}
+
 bool isFoliage(int id) {
     return id == MAT_LEAVES || id == MAT_FOLIAGE;
 }

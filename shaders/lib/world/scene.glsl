@@ -14,7 +14,9 @@ uint worldKind(uvec2 voxel) {
     if (isWater(id)) return KV_WATER;
     if (id == MAT_LEAVES) return KV_LEAVES;
     if (isGlassBlock(id)) return KV_GLASS;
-    if (id == MAT_FOLIAGE || coral(id)) return KV_THIN;
+    // A full-width 1/16 layer can collapse to a single height in the
+    // 1/8 bounds. Resolve its class before inferring a solid from the axes.
+    if (thin_cover(cell_class(voxel.x)) || id == MAT_FOLIAGE || coral(id)) return KV_THIN;
     uvec3 axes = modelAxes(voxel);
     ivec3 span = findMSB(axes) - findLSB(axes);
     if (all(greaterThan(axes, uvec3(0u)))) {

@@ -14,7 +14,8 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
         vec2[6](vec2(0.5, 0.0), vec2(0.5, 1.0), vec2(1.0), vec2(0.5), vec2(0.0, 0.5), vec2(1.0, 0.5));
     vec2 encoded_normal = axis[fragment_data.face];
     vec2 lightmap_uv = clamp((fragment_data.lightMap - 1.0 / 32.0) * (16.0 / 15.0), 0.0, 1.0);
-    uint id = (fragment_data.customId > 0u && fragment_data.customId < 256u) ? fragment_data.customId : 1u;
+    uint id = (fragment_data.customId > 0u && fragment_data.customId < 256u)
+                  ? uint(block_material(int(fragment_data.customId))) : uint(MAT_DEFAULT);
     vec4 tinted_color = fragment_data.sampledColour * fragment_data.tinting;
 #ifdef KV_TRANSPARENT
     kvAlbedo = tinted_color;
