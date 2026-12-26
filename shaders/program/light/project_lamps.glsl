@@ -8,7 +8,7 @@ layout(rgba16f) uniform writeonly image2D colorimg18;
 
 uniform sampler2D colortex3;
 layout(local_size_x = 16, local_size_y = 16) in;
-const vec2 workGroupsRender = vec2(1.0, 1.0);
+const vec2 workGroupsRender = vec2(0.5, 0.5);
 
 // Extend receivers along the ray to each visible light face. The same
 // face weights, geometry and coloured transmission apply at every range.
@@ -92,18 +92,16 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
     return sum;
 }
 
-// Work in 16x16 tiles. Sixteen interior samples and a one-sample
-// apron give the same interpolation footprint on either side of a tile.
-// Every uncovered receiver gets an independent job in the same queue.
-const int tile_edge = 16;
-const int sample_step = 4;
-const int row_size = tile_edge / sample_step + 2;
-const int coarse_count = row_size * row_size;
+#include "/lib/light/projection_grid.glsl"
+
+// Neighbours need the apron only for matching. All samples, including
+// those on the boundary, have a single owner in the output image.
+const int tile_edge = 32;
 const int tile_area = tile_edge * tile_edge;
-shared vec4 sample_plane[coarse_count];
-shared vec4 job_position[coarse_count + tile_area];
-shared vec2 job_normal[coarse_count + tile_area];
-shared vec3 result[coarse_count + tile_area];
+const int row_size = tile_edge / sample_step + 2;
+const int plane_count = row_size * row_size;
+shared vec4 sample_plane[plane_count];
+shared uint job_pixel[tile_area];
 shared uint job_count;
 
 vec4 read_receiver(ivec2 pixel, out vec2 encoded_normal) {
@@ -156,69 +154,68 @@ vec3 evaluate_receiver(vec4 hit, vec2 encoded_normal) {
     return project_sources(receiver, owner, normal, footprint);
 }
 
+// Each pixel either contributes a sample or records how to gather
+// its four neighbours. Compact the actual work before tracing any rays.
+void queue_receiver(ivec2 tile_base, uint index) {
+    ivec2 offset = ivec2(index % uint(tile_edge), index / uint(tile_edge));
+    ivec2 pixel = tile_base + offset;
+    if (any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
+    vec2 face;
+    vec4 hit = read_receiver(pixel, face);
+    if (hit.w == 0.0) {
+        imageStore(colorimg18, pixel, vec4(0.0, 0.0, 0.0, -1.0));
+        return;
+    }
+
+    if (!all(equal(offset % sample_step, ivec2(sample_step / 2)))) {
+        vec2 local = vec2(offset - sample_step / 2) / float(sample_step) + 1.0;
+        ivec2 lower = ivec2(floor(local));
+        int first = lower.x + lower.y * row_size;
+        ivec4 corners = first + ivec4(0, 1, row_size, row_size + 1);
+        vec2 fraction = fract(local);
+        vec4 weights = vec4(1.0 - fraction.x, fraction.x, 1.0 - fraction.x, fraction.x)
+                     * vec4(1.0 - fraction.yy, fraction.yy);
+        vec3 normal = octDecode(face);
+        for (int corner = 0; corner < 4; ++corner)
+            weights[corner] *= matched_weight(sample_plane[corners[corner]], hit.xyz, normal);
+        if (dot(weights, vec4(1.0)) > 0.0) {
+            // The unnormalised weights are exact multiples of 1/16.
+            imageStore(colorimg18, pixel, weights);
+            return;
+        }
+    }
+    include_receiver(hit, face);
+    job_pixel[atomicAdd(job_count, 1u)] = index;
+}
+
 void main() {
     uint lane = gl_LocalInvocationIndex;
     ivec2 tile_base = ivec2(gl_WorkGroupID.xy) * tile_edge;
     if (lane == 0u) {
-        job_count = uint(coarse_count);
+        job_count = 0u;
         tile_min = extent;
         tile_max = ivec3(-1);
     }
-    barrier();
-    if (lane < uint(coarse_count)) {
+    if (lane < uint(plane_count)) {
         ivec2 location = ivec2(int(lane) % row_size, int(lane) / row_size);
         ivec2 pixel = tile_base + (location - 1) * sample_step + sample_step / 2;
         vec2 face;
         vec4 hit = read_receiver(pixel, face);
-        include_receiver(hit, face);
         sample_plane[lane] = vec4(dot(octDecode(face), hit.xyz), face, hit.w);
-        job_position[lane] = hit;
-        job_normal[lane] = face;
     }
     barrier();
-    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    vec2 face;
-    vec4 hit = read_receiver(pixel, face);
-    vec2 local = vec2(ivec2(gl_LocalInvocationID.xy) - sample_step / 2) / float(sample_step) + 1.0;
-    ivec2 lower = ivec2(floor(local));
-    int first = lower.x + lower.y * row_size;
-    ivec4 corners = first + ivec4(0, 1, row_size, row_size + 1);
-    vec4 weights = vec4(0.0);
-    uint own_job = 0u;
-    if (hit.w > 0.0) {
-        vec2 fraction = fract(local);
-        weights = vec4(1.0 - fraction.x, fraction.x, 1.0 - fraction.x, fraction.x)
-                  * vec4(1.0 - fraction.yy, fraction.yy);
-        vec3 normal = octDecode(face);
-        for (int index = 0; index < 4; ++index)
-            weights[index] *= matched_weight(sample_plane[corners[index]], hit.xyz, normal);
-        float support = dot(weights, vec4(1.0));
-        if (support > 0.0) {
-            weights /= support;
-        } else {
-            include_receiver(hit, face);
-            own_job = atomicAdd(job_count, 1u);
-            job_position[own_job] = hit;
-            job_normal[own_job] = face;
-        }
-    }
+    const uint lanes = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
+    for (uint index = lane; index < uint(tile_area); index += lanes)
+        queue_receiver(tile_base, index);
     barrier();
-    if (tile_max.x < 0) {
-        if (all(lessThan(pixel, ivec2(renderSize())))) imageStore(colorimg18, pixel, vec4(0.0));
-        return;
-    }
+    if (job_count == 0u) return;
     cull_sources(lane);
     barrier();
-    for (uint job = lane; job < job_count; job += uint(tile_area))
-        result[job] = evaluate_receiver(job_position[job], job_normal[job]);
-    barrier();
-    if (any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
-    vec3 irradiance = vec3(0.0);
-    if (own_job > 0u) {
-        irradiance = result[own_job];
-    } else if (hit.w > 0.0) {
-        for (int index = 0; index < 4; ++index)
-            irradiance += weights[index] * result[corners[index]];
+    for (uint job = lane; job < job_count; job += lanes) {
+        uint index = job_pixel[job];
+        ivec2 pixel = tile_base + ivec2(index % uint(tile_edge), index / uint(tile_edge));
+        vec2 face;
+        vec4 hit = read_receiver(pixel, face);
+        imageStore(colorimg18, pixel, vec4(evaluate_receiver(hit, face), -1.0));
     }
-    imageStore(colorimg18, pixel, vec4(irradiance, 1.0));
 }

@@ -1,5 +1,21 @@
-// Current-frame irradiance from the visible receiver pass.
+#include "/lib/light/projection_grid.glsl"
 uniform sampler2D colortex18;
+
+// Grid points and uncovered edges store irradiance directly. A receiver
+// with support on the same plane instead stores four interpolation weights.
+vec3 projected_irradiance(ivec2 pixel) {
+    vec4 sample_or_weights = texelFetch(colortex18, pixel, 0);
+    if (sample_or_weights.w < 0.0) return sample_or_weights.rgb;
+    ivec2 first = pixel - ((pixel - sample_step / 2) & (sample_step - 1));
+    vec3 total = vec3(0.0);
+    for (int corner = 0; corner < 4; ++corner) {
+        float weight = sample_or_weights[corner];
+        if (weight <= 0.0) continue;
+        ivec2 offset = ivec2(corner & 1, corner >> 1) * sample_step;
+        total += weight * texelFetch(colortex18, first + offset, 0).rgb;
+    }
+    return total / dot(sample_or_weights, vec4(1.0));
+}
 
 vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, float radius) {
     vec3 axis = abs(light_direction.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -41,7 +57,7 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
         return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
     }
     vec3 specular;
-    probes.lamps += texelFetch(colortex18, ivec2(gl_FragCoord.xy), 0).rgb;
+    probes.lamps += projected_irradiance(ivec2(gl_FragCoord.xy));
     vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
                                 lampTail(highlight, broad_fraction), albedo, 0.01 + peak(ambient * albedo), specular);
     // Static lamps also appear in traced reflections. Held lights have no
