@@ -1,25 +1,15 @@
 #include "/lib/light/field.glsl"
-// A group owns one world-aligned 8³ receiver tile. A 14 m lamp can
-// overlap four 4³ bricks beyond either side of the tile. Compact those
-// bricks, not individual lamps: even an entirely emissive tile fits.
-const int halo = int(ceil(LAMP_RADIUS / 4.0));
-const int span = 2 + 2 * halo;
-const int candidates = span * span * span;
-const int cells_per_lane = (candidates + 63) / 64;
+const int cells_per_lane = (candidate_bricks + 63) / 64;
 shared uint offsets[64];
-shared uint occupied[candidates];
+shared uint occupied[candidate_bricks];
 shared uint count;
 shared uint dirty;
-
-ivec3 sourceBrick(ivec3 base, int brick_index) {
-    return base + 4 * (ivec3(brick_index % span, brick_index / (span * span), (brick_index / span) % span) - halo);
-}
 
 void collect(ivec3 base, uint lane) {
     uint bits = 0u;
     for (int lane_offset = 0; lane_offset < cells_per_lane; lane_offset++) {
         int brick_index = int(lane) * cells_per_lane + lane_offset;
-        if (brick_index >= candidates) break;
+        if (brick_index >= candidate_bricks) break;
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (!worldContains(brick_position)) continue;
         uvec2 mask = worldPointMask(brick_position);
@@ -78,6 +68,31 @@ void detailList(ivec3 base, int tile) {
     lights[tile] = light_count;
 }
 
+// All bright emitters, including those outside the contact neighbourhood.
+// The ascending order from collect lets us publish one word per occupied page.
+void extendedList(ivec3 base, int tile) {
+    uint pages = 0u;
+    int page = -1;
+    uint bits = 0u;
+    for (int index = 0; index < int(count); ++index) {
+        int address = int(occupied[index]);
+        ivec3 brick = sourceBrick(base, address);
+        vec3 gap = max(abs(vec3(brick - base) - 2.0) - 6.0, vec3(0.0));
+        if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS) continue;
+        uvec2 extended = extended_sources[brickIndex(brick)];
+        if ((extended.x | extended.y) == 0u) continue;
+        if (page != (address >> 5)) {
+            if (page >= 0) lights[tile + 1 + page] = bits;
+            page = address >> 5;
+            pages |= 1u << page;
+            bits = 0u;
+        }
+        bits |= 1u << (address & 31);
+    }
+    if (page >= 0) lights[tile + 1 + page] = bits;
+    lights[tile] = pages;
+}
+
 uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
     surface_field = IrradianceCube(mat3(0.0), mat3(0.0));
     if (count == 0u) return uvec2(0);
@@ -113,6 +128,7 @@ uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
             vec3 offset = vec3(target - cell);
             DiffuseSupport support = diffuse_support(level, kind, tint);
             float cached_share = 1.0 - detail_fraction(support, vec4(dot(offset, offset))).x;
+            cached_share *= 1.0 - extended_share(level, kind == KV_SOLID, tint);
             add_direction(surface_field, incoming * cached_share, light_direction);
         }
     }
@@ -125,7 +141,7 @@ uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
 // source halo only at the entering and leaving sides of the window.
 bool halo_changed(ivec3 base) {
     ivec3 old_base = base + cellOrigin() - cell_origin_at(previousCameraPositionInt);
-    const ivec3 margin = ivec3(4 * halo);
+    const ivec3 margin = ivec3(4 * lamp_halo);
     return min(base, margin) != min(old_base, margin)
            || min(extent - base - 8, margin) != min(extent - old_base - 8, margin);
 }
@@ -137,7 +153,7 @@ void main() {
     if (lane == 0u) dirty = frameCounter <= 1 || halo_changed(base) ? brick_light_changed : 0u;
     barrier();
     uint changes = 0u;
-    for (int brick_index = int(lane); brick_index < candidates; brick_index += 64) {
+    for (int brick_index = int(lane); brick_index < candidate_bricks; brick_index += 64) {
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
@@ -155,7 +171,10 @@ void main() {
         return;
     }
     collect(base, lane);
-    if (lane == 0u) detailList(base, TILE_WORDS * tile);
+    if (lane == 0u) {
+        detailList(base, TILE_WORDS * tile);
+        extendedList(base, TILE_WORDS * tile + extended_list);
+    }
     bool changed = false;
     for (int cell_y = 0; cell_y < 8; cell_y++) {
         ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);

@@ -24,6 +24,7 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     // The two most recent terrain draws, indexed by frame parity.
     vec4 wind_basis[2];
     uvec2 pointSources[local_brick_count];
+    uvec2 extended_sources[local_brick_count];
     // One bit per resident cell, including media and cutout geometry.
     // Like the emitter index the order is x + 4*z + 16*y.
     uvec2 occupied_cells[local_brick_count];

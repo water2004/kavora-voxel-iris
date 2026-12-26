@@ -25,6 +25,10 @@ const int colortex17Format = R32F;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
+/* Projected diffuse lighting for the current frame.
+const int colortex18Format = RGBA16F;
+*/
+const bool colortex18Clear = false;
 #ifdef KV_DIFFUSE_TRACE
 /* Half-resolution diffuse histories:
    19 = incident RGB and estimated standard error.

@@ -43,6 +43,16 @@ float lampIntensity(float normalized_level, float dist_squared) {
     return lampIntensity(normalized_level, dist_squared, false);
 }
 
+// Compare peak irradiance at the edge of the near query with a full
+// lamp two such radii away. Only the dim tail can be combined into
+// the diffuse field. A bright source keeps its entire projected shadow.
+float extended_share(float level, bool full_block, vec3 tint) {
+    const float edge_squared = NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
+    float reference = lampIntensity(1.0, 4.0 * edge_squared, true);
+    float incident = max(tint.r, max(tint.g, tint.b)) * lampIntensity(level, edge_squared, full_block);
+    return smoothstep(reference, 2.0 * reference, incident);
+}
+
 // Compensates self-luminous surface brightness by the glowing area fraction of the texture:
 // small glowing filaments (low area ratio) appear brighter per pixel than full glowing blocks.
 float maskGain(float glowing_area_ratio) {

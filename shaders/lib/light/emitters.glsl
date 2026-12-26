@@ -1,117 +1,6 @@
-// A common pixel phase would move every partly occluded lamp in lockstep.
-// Anchor each aperture pattern to its emitter, including across grid scrolls.
-vec2 aperture_phase(ivec3 cell) {
-    uint slot = uint(world_slot_index(cell));
-    uvec2 scrambled = (slot + 1u) * uvec2(0x9e3779b9u, 0x85ebca6bu);
-    scrambled ^= scrambled >> 16u;
-    return (vec2(scrambled >> 9u) + 0.5) * (1.0 / 8388608.0);
-}
+#include "/lib/light/lamp_visibility.glsl"
 
-const int LAMP_SAMPLES = 13;
-
-// A box can present up to three faces to the receiver. Choose a face by
-// projected area, then sample its interior. The visible domain no longer
-// rotates by 90 degrees when the dominant component of the ray changes.
-vec3 visible_faces(vec3 to_light) {
-    vec3 projected = max(abs(to_light) - 0.5, vec3(0.0));
-    return projected / max(1e-8, dot(projected, vec3(1.0)));
-}
-
-vec3 face_delta(vec3 to_light, int axis) {
-    to_light[axis] -= sign(to_light[axis]) * 0.5;
-    return to_light;
-}
-
-// Fade only the outer part of each light before crossing a crowded tile.
-// Close emitters keep the same receiver-space evaluation at every density.
-float crowdCoverage(int tile, vec3 receiver_position, int budget) {
-    uint mask = lights[tile + 1];
-    if (mask == 0u) return 0.0;
-    if (lights[tile] > uint(budget)) return 1.0;
-    vec3 tile_offset = fract(receiver_position * 0.125) * 8.0 - 4.0;
-    float weight = 0.0;
-    while (mask != 0u) {
-        int neighbor_index = findLSB(mask);
-        mask &= mask - 1u;
-        vec3 neighbor_offset = vec3(neighbor_index % 3, (neighbor_index / 9) % 3, (neighbor_index / 3) % 3) - 1.0;
-        vec3 distance_to_tile = max(abs(tile_offset - 8.0 * neighbor_offset) - 4.0, vec3(0.0));
-        float distance_squared = dot(distance_to_tile, distance_to_tile);
-        if (distance_squared >= 25.0) continue;
-        int other = lightTile(receiver_position + 8.0 * neighbor_offset);
-        float density = smoothstep(0.5 * float(budget), float(budget + 1), float(lights[other]));
-        weight = max(weight, density * (1.0 - smoothstep(0.0, 25.0, distance_squared)));
-    }
-    return weight;
-}
-
-#include "/lib/light/area_visibility.glsl"
-
-// Alpha cutouts need finite ray segments. Distribute the budget by
-// projected area without changing the phase when the camera moves.
-vec3 sampled_face(vec3 receiver, vec3 to_face, int axis, ivec3 cell, float samples) {
-    float radius = emitterRadius(KV_SOLID);
-    vec2 shift = aperture_phase(cell);
-    vec3 face_sum = vec3(0.0);
-    for (int index = 0; index < int(ceil(samples)); ++index) {
-        float weight = min(1.0, samples - float(index));
-        vec2 point = vec2((float(index) + shift.x * weight) / samples,
-                          fract(shift.y + float(index) * 0.61803399));
-        vec3 ray = to_face;
-        ray[(axis + 1) % 3] += radius * (2.0 * point.x - 1.0);
-        ray[(axis + 2) % 3] += radius * (2.0 * point.y - 1.0);
-        face_sum += weight * lampSegment(receiver, ray, cell);
-    }
-    return face_sum / samples;
-}
-
-vec3 sampled_volume(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float budget) {
-    vec2 shift = aperture_phase(cell);
-    vec3 phase = vec3(shift, fract(shift.x + shift.y));
-    vec3 sum = vec3(0.0);
-    for (int index = 0; index < int(ceil(budget)); index++) {
-        vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
-        vec3 offset = emitterRadius(type) * (2.0 * lattice - 1.0);
-        float weight = min(1.0, budget - float(index));
-        sum += weight * lampSegment(receiver, to_light + offset, cell);
-    }
-    return sum / budget;
-}
-
-vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float budget) {
-    bool cube = kind == KV_SOLID;
-    // A compact source has a single projected aperture. Choose the
-    // largest component to keep the perspective divide well conditioned.
-    vec3 span = abs(to_light);
-    int dominant = span.x >= max(span.y, span.z) ? 0 : span.y >= span.z ? 1 : 2;
-    vec3 faces = cube ? visible_faces(to_light) : vec3(1.0);
-    vec3 total = vec3(0.0);
-    bool segments = false;
-    for (int axis = cube ? 0 : dominant; axis < (cube ? 3 : dominant + 1); ++axis) {
-        if (faces[axis] <= 0.0) continue;
-        vec3 to_face = to_light;
-        // A ray to a cube stops at its near face. The entire layer
-        // behind that plane has zero length in this visibility integral.
-        ivec3 last_cell = cell;
-        if (cube) {
-            last_cell[axis] -= int(sign(to_light[axis]));
-            if (kind_at(last_cell) == KV_SOLID) continue;
-            to_face = face_delta(to_light, axis);
-        }
-
-        Aperture light = Aperture(to_face, axis, emitterRadius(kind));
-        FaceVisibility face = FaceVisibility(vec4(0.0), vec4(0.0), mat4x3(0.0), uvec4(0u));
-        if (!segments)
-            segments = !project_shaft(face, receiver, light, cell, last_cell, emitter_inset(kind));
-        if (segments && !cube) return sampled_volume(receiver, to_light, cell, kind, budget);
-        vec3 transmitted;
-        if (segments)
-            transmitted = sampled_face(receiver, to_face, axis, cell, max(1.0, budget * faces[axis]));
-        else
-            transmitted = integrated_transmission(face);
-        total += faces[axis] * transmitted;
-    }
-    return total;
-}
+#include "/lib/light/crowding.glsl"
 
 // Partial coverage needs sampling only when the aperture cannot be resolved
 // analytically. A specular highlight can dominate even on a dark conductor.
@@ -137,11 +26,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     if (count == 0) return cached_diffuse;
     ivec3 receiver = ivec3(floor(receiver_position));
     bool dense = count > DETAIL_LIMIT;
-    // Sparse tiles can resolve the entire source list when the voxel window
-    // contains its full halo. Outside it, use the same split as dense tiles:
-    // resolve nearby emitters at the surface and keep the occluded remainder.
-    float full_halo = voxel_support(receiver_position - eyePoint(), LAMP_RADIUS);
-    float isolated = dense ? 0.0 : full_halo * (1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT));
+    float isolated = isolated_share(tile, receiver_position);
     vec3 sum = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(diffuse * sum * KV_LAMPS);
     LampCursor cursor = beginLamps(tile, count);

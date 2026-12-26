@@ -1,3 +1,6 @@
+// Current-frame irradiance from the visible receiver pass.
+uniform sampler2D colortex18;
+
 vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, float radius) {
     vec3 axis = abs(light_direction.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 sample_tangent = normalize(cross(light_direction, axis)) * (0.5 * radius);
@@ -38,6 +41,7 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
         return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
     }
     vec3 specular;
+    probes.lamps += texelFetch(colortex18, ivec2(gl_FragCoord.xy), 0).rgb;
     vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
                                 lampTail(highlight, broad_fraction), albedo, 0.01 + peak(ambient * albedo), specular);
     // Static lamps also appear in traced reflections. Held lights have no

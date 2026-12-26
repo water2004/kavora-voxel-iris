@@ -4,7 +4,20 @@
 // A tile can be rebuilt without changing any light at its receivers.
 const uint lamp_field_changed = 16u;
 const int DETAIL_LIMIT = 8;
-const int TILE_WORDS = DETAIL_LIMIT + 2;
+// A bit per 4³ source brick, plus a summary of the occupied words.
+// The same index covers the near list and every extended shadow caster.
+const int lamp_halo = int(ceil(LAMP_RADIUS / 4.0));
+const int lamp_span = 2 + 2 * lamp_halo;
+const int candidate_bricks = lamp_span * lamp_span * lamp_span;
+const int brick_words = (candidate_bricks + 31) / 32;
+const int extended_list = DETAIL_LIMIT + 2;
+const int TILE_WORDS = extended_list + 1 + brick_words;
+
+ivec3 sourceBrick(ivec3 base, int index) {
+    ivec3 offset = ivec3(index % lamp_span, index / (lamp_span * lamp_span), (index / lamp_span) % lamp_span);
+    return base + 4 * (offset - lamp_halo);
+}
+
 const int receiver_tile_count = cellCount / (8 * 8 * 8);
 layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
     vec4 previous_lamp_climate;

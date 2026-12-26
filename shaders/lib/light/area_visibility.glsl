@@ -91,34 +91,47 @@ bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
     return true;
 }
 
-// Both endpoints are in the resident grid. Clip each brick to the
-// receiver and light face, then apply the prepass slab bounds before
-// reading material or detailed shape data.
-bool project_shaft(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, ivec3 last_cell,
-                   float inset) {
+// Walk along the major axis of the segment. A face may be almost
+// edge-on, so clip the transverse bounds at both ends of each slab.
+bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, ivec3 last_cell) {
+    vec3 span = abs(light.center);
+    int axis = span.x >= max(span.y, span.z) ? 0 : span.y >= span.z ? 1 : 2;
+    vec3 radius = vec3(light.radius);
+    radius[light.axis] = 0.0;
+    vec2 transverse_origin = transverse(receiver, axis);
+    vec2 center = transverse(light.center, axis);
+    vec2 half_size = transverse(radius, axis);
+    vec2 depths = span[axis] + vec2(-radius[axis], radius[axis]);
+    vec2 lower_slope = min((center - half_size) / depths.x, (center - half_size) / depths.y);
+    vec2 upper_slope = max((center + half_size) / depths.x, (center + half_size) / depths.y);
+    int direction = int(sign(light.center[axis]));
     ivec3 origin = ivec3(floor(receiver));
-    LampShaft shaft = lamp_shaft(target - origin, inset);
-    ivec3 first = min(origin, last_cell), last = max(origin, last_cell);
-    for (int y = first.y & ~3; y <= last.y; y += 4) {
-        for (int z = first.z & ~3; z <= last.z; z += 4) {
-            for (int x = first.x & ~3; x <= last.x; x += 4) {
-                ivec3 base = ivec3(x, y, z);
-                uvec2 candidates = occupied_cells[brickIndex(base)];
-                candidates &= brick_box(max(first - base, ivec3(0)), min(last - base, ivec3(3)));
-                while ((candidates.x | candidates.y) != 0u) {
-                    ivec3 cell = worldTakePoint(candidates, base);
-                    if (cell == target) continue;
-                    ivec3 offset = abs(cell - origin);
-                    ivec2 transverse_cell = shaft.axis == 0 ? offset.yz : shaft.axis == 1 ? offset.xz : offset.xy;
-                    ivec2 lower, upper;
-                    shaft_bounds(shaft, offset[shaft.axis], lower, upper);
-                    if (any(lessThan(transverse_cell, lower)) || any(greaterThan(transverse_cell, upper))) continue;
-                    uint geometry = directory[shape_cell(cell)];
-                    if (!blocks_lamp(geometry_kind(geometry))) continue;
-                    if (!project_cell(face, receiver, light, cell, geometry)) return false;
-                }
+    int layers = abs(last_cell[axis] - origin[axis]) + 1;
+    float end = direction > 0 ? 1.0 - fract(receiver[axis]) : fract(receiver[axis]);
+    float begin = 0.0;
+    ivec2 start = ivec2(transverse(vec3(origin), axis));
+    ivec2 finish = ivec2(transverse(vec3(last_cell), axis));
+    for (int slab = 0; slab < layers; ++slab) {
+        float last = min(depths.y, end);
+        ivec2 lower = ivec2(floor(transverse_origin + min(lower_slope * begin, lower_slope * last)));
+        ivec2 upper = ivec2(floor(transverse_origin + max(upper_slope * begin, upper_slope * last)));
+        lower = max(lower, min(start, finish));
+        upper = min(upper, max(start, finish));
+        int axial = origin[axis] + direction * slab;
+        for (int row = lower.y; row <= upper.y; ++row) {
+            for (int column = lower.x; column <= upper.x; ++column) {
+                ivec3 cell = axis == 0 ? ivec3(axial, column, row)
+                           : axis == 1 ? ivec3(row, axial, column) : ivec3(column, row, axial);
+                if (cell == target) continue;
+                uint geometry = directory[shape_cell(cell)];
+                uint kind = geometry_kind(geometry);
+                if (!blocks_lamp(kind)) continue;
+                if (!project_cell(face, receiver, light, cell, geometry)) return false;
+                if (kind == KV_SOLID && any(equal(face.widths * face.heights, vec4(1.0)))) return true;
             }
         }
+        begin = end;
+        end += 1.0;
     }
     return true;
 }
