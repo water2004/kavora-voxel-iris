@@ -1,65 +1,18 @@
-#include "/lib/core/gbuffer.glsl"
-#include "/lib/core/scene_depth.glsl"
-#include "/lib/light/field.glsl"
+#include "/program/light/receivers.glsl"
 #include "/lib/light/lamp_visibility.glsl"
-#include "/lib/light/crowding.glsl"
 
-layout(rgba16f) uniform writeonly image2D colorimg18;
-
-uniform sampler2D colortex3;
-layout(local_size_x = 16, local_size_y = 16) in;
-const vec2 workGroupsRender = vec2(0.5, 0.5);
-
-// Extend receivers along the ray to each visible light face. The same
-// face weights, geometry and coloured transmission apply at every range.
-shared ivec3 tile_min;
-shared ivec3 tile_max;
-void include_receiver(vec4 hit, vec2 face) {
-    if (hit.w == 0.0) return;
-    ivec3 voxel = ivec3(floor(cellSpace(hit.xyz) + octDecode(face) * 0.026));
-    atomicMin(tile_min.x, voxel.x);
-    atomicMin(tile_min.y, voxel.y);
-    atomicMin(tile_min.z, voxel.z);
-    atomicMax(tile_max.x, voxel.x);
-    atomicMax(tile_max.y, voxel.y);
-    atomicMax(tile_max.z, voxel.z);
-}
-
-// The world tile already owns a full set of candidate bricks. Intersect
-// it with the receiver range once for all jobs using this tile.
-shared uint selected[brick_words];
-shared uint selected_pages;
-
-void cull_sources(uint lane) {
-    if (lane == 0u) selected_pages = 0u;
-    barrier();
-    if (lane >= uint(brick_words) || (tile_min >> 3) != (tile_max >> 3)) return;
-    int table = TILE_WORDS * receiverTile(tile_min) + extended_list;
-    uint page = 1u << lane;
-    if ((lights[table] & page) == 0u) return;
-    uint bricks = lights[table + 1 + int(lane)];
-    uint visible = 0u;
-    while (bricks != 0u) {
-        int bit = findLSB(bricks);
-        bricks &= bricks - 1u;
-        ivec3 base = sourceBrick(tile_min & ~7, 32 * int(lane) + bit);
-        vec3 gap = max(vec3(max(tile_min - base - 4, base - tile_max - 1)), vec3(0.0));
-        if (dot(gap, gap) < LAMP_RADIUS * LAMP_RADIUS) visible |= 1u << bit;
-    }
-    selected[lane] = visible;
-    if (visible != 0u) atomicOr(selected_pages, page);
-}
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint footprint) {
     vec3 sum = vec3(0.0);
     ivec3 cell = ivec3(floor(receiver));
     int table = TILE_WORDS * receiverTile(cell) + extended_list;
-    bool same_cluster = (tile_min >> 3) == (tile_max >> 3);
-    uint pages = same_cluster ? selected_pages : lights[table];
+    uint pages = lights[table];
     while (pages != 0u) {
         int page = findLSB(pages);
         pages &= pages - 1u;
-        uint bricks = same_cluster ? selected[page] : lights[table + 1 + page];
+        uint bricks = lights[table + 1 + page];
         while (bricks != 0u) {
             int address = 32 * page + findLSB(bricks);
             bricks &= bricks - 1u;
@@ -92,44 +45,7 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
     return sum;
 }
 
-#include "/lib/light/projection_grid.glsl"
-
-// Neighbours need the apron only for matching. All samples, including
-// those on the boundary, have a single owner in the output image.
-const int tile_edge = 32;
-const int tile_area = tile_edge * tile_edge;
-const int row_size = tile_edge / sample_step + 2;
-const int plane_count = row_size * row_size;
-shared vec4 sample_plane[plane_count];
-shared uint job_pixel[tile_area];
-shared uint job_count;
-
-vec4 read_receiver(ivec2 pixel, out vec2 encoded_normal) {
-    encoded_normal = vec2(0.0);
-    if (any(lessThan(pixel, ivec2(0))) || any(greaterThanEqual(pixel, ivec2(renderSize()))))
-        return vec4(0.0);
-    SceneHit hit = opaque_hit((vec2(pixel) + 0.5) * pixelSize());
-    if (!hit.found || voxel_support(hit.position, NEAR_LAMP_RADIUS) <= 0.0) return vec4(0.0);
-    vec4 surface = texelFetch(colortex3, pixel, 0);
-    encoded_normal = surface.xy;
-    vec3 normal = octDecode(surface.xy);
-    vec3 receiver = cellSpace(hit.position) + normal * 0.026;
-    int tile = lightTile(receiver);
-    if (lights[tile + extended_list] == 0u || isolated_share(tile, receiver) == 1.0) return vec4(0.0);
-    int material = unpackSurfaceId(surface);
-    bool emissive = unpack_surface_lighting(surface, material).emission > 0.0 && material != MAT_ENTITY;
-    return vec4(hit.position, emissive ? 2.0 : 1.0);
-}
-
-float matched_weight(vec4 plane, vec3 position, vec3 normal) {
-    if (plane.w == 0.0) return 0.0;
-    vec3 face = octDecode(plane.yz);
-    float separation = abs(dot(face, position) - plane.x);
-    return float(dot(face, normal) > 0.999 && separation < 0.01);
-}
-
 vec3 evaluate_receiver(vec4 hit, vec2 encoded_normal) {
-    if (hit.w == 0.0) return vec3(0.0);
     vec3 normal = octDecode(encoded_normal);
     vec3 position = cellSpace(hit.xyz);
     vec3 receiver = position + normal * 0.026;
@@ -154,68 +70,16 @@ vec3 evaluate_receiver(vec4 hit, vec2 encoded_normal) {
     return project_sources(receiver, owner, normal, footprint);
 }
 
-// Each pixel either contributes a sample or records how to gather
-// its four neighbours. Compact the actual work before tracing any rays.
-void queue_receiver(ivec2 tile_base, uint index) {
-    ivec2 offset = ivec2(index % uint(tile_edge), index / uint(tile_edge));
-    ivec2 pixel = tile_base + offset;
-    if (any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
+// Groups consume contiguous spans, so dense geometry can use more
+// than one group while entirely empty regions never enter the light loop.
+void main() {
+    uint group = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x;
+    uint job = group * (gl_WorkGroupSize.x * gl_WorkGroupSize.y) + gl_LocalInvocationIndex;
+    if (job >= projection_count) return;
+    uint index = projection_pixel[job];
+    uint width = uint(renderSize().x);
+    ivec2 pixel = ivec2(index % width, index / width);
     vec2 face;
     vec4 hit = read_receiver(pixel, face);
-    if (hit.w == 0.0) {
-        imageStore(colorimg18, pixel, vec4(0.0, 0.0, 0.0, -1.0));
-        return;
-    }
-
-    if (!all(equal(offset % sample_step, ivec2(sample_step / 2)))) {
-        vec2 local = vec2(offset - sample_step / 2) / float(sample_step) + 1.0;
-        ivec2 lower = ivec2(floor(local));
-        int first = lower.x + lower.y * row_size;
-        ivec4 corners = first + ivec4(0, 1, row_size, row_size + 1);
-        vec2 fraction = fract(local);
-        vec4 weights = vec4(1.0 - fraction.x, fraction.x, 1.0 - fraction.x, fraction.x)
-                     * vec4(1.0 - fraction.yy, fraction.yy);
-        vec3 normal = octDecode(face);
-        for (int corner = 0; corner < 4; ++corner)
-            weights[corner] *= matched_weight(sample_plane[corners[corner]], hit.xyz, normal);
-        if (dot(weights, vec4(1.0)) > 0.0) {
-            // The unnormalised weights are exact multiples of 1/16.
-            imageStore(colorimg18, pixel, weights);
-            return;
-        }
-    }
-    include_receiver(hit, face);
-    job_pixel[atomicAdd(job_count, 1u)] = index;
-}
-
-void main() {
-    uint lane = gl_LocalInvocationIndex;
-    ivec2 tile_base = ivec2(gl_WorkGroupID.xy) * tile_edge;
-    if (lane == 0u) {
-        job_count = 0u;
-        tile_min = extent;
-        tile_max = ivec3(-1);
-    }
-    if (lane < uint(plane_count)) {
-        ivec2 location = ivec2(int(lane) % row_size, int(lane) / row_size);
-        ivec2 pixel = tile_base + (location - 1) * sample_step + sample_step / 2;
-        vec2 face;
-        vec4 hit = read_receiver(pixel, face);
-        sample_plane[lane] = vec4(dot(octDecode(face), hit.xyz), face, hit.w);
-    }
-    barrier();
-    const uint lanes = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
-    for (uint index = lane; index < uint(tile_area); index += lanes)
-        queue_receiver(tile_base, index);
-    barrier();
-    if (job_count == 0u) return;
-    cull_sources(lane);
-    barrier();
-    for (uint job = lane; job < job_count; job += lanes) {
-        uint index = job_pixel[job];
-        ivec2 pixel = tile_base + ivec2(index % uint(tile_edge), index / uint(tile_edge));
-        vec2 face;
-        vec4 hit = read_receiver(pixel, face);
-        imageStore(colorimg18, pixel, vec4(evaluate_receiver(hit, face), -1.0));
-    }
+    imageStore(colorimg18, pixel, vec4(evaluate_receiver(hit, face), -1.0));
 }

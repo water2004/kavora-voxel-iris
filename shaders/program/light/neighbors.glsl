@@ -5,7 +5,10 @@
 void main() {
     ivec3 base = 8 * ivec3(gl_GlobalInvocationID.xzy);
     // All receiver tiles have consumed the previous frame by this pass.
-    if (base == ivec3(0)) previous_lamp_climate = viewerClimate();
+    if (base == ivec3(0)) {
+        previous_lamp_climate = viewerClimate();
+        projection_count = 0u;
+    }
     uint mask = 0u;
     for (int neighbor_index = 0; neighbor_index < 27; neighbor_index++) {
         ivec3 neighbor_cell =

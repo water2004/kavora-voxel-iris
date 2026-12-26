@@ -23,6 +23,7 @@ layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
     vec4 previous_lamp_climate;
     uint lights[receiver_tile_count * TILE_WORDS];
     uint lampDirty[receiver_tile_count];
+    uint projection_count;
     uvec2 lampData[];
 };
 // lampAt holds all incoming directions for secondary hits and volumes.

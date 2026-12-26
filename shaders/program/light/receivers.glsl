@@ -1,0 +1,30 @@
+#include "/lib/core/gbuffer.glsl"
+#include "/lib/core/scene_depth.glsl"
+#include "/lib/light/field.glsl"
+#include "/lib/light/crowding.glsl"
+
+layout(rgba16f) uniform writeonly image2D colorimg18;
+uniform sampler2D colortex3;
+
+// Each pixel owns at most one job. Flatten against the active viewport,
+// which can be smaller than the backing storage with an upscaler.
+layout(std430, binding = KV_BIND_LAMP_JOBS) buffer LampJobs {
+    uint projection_pixel[];
+};
+
+vec4 read_receiver(ivec2 pixel, out vec2 encoded_normal) {
+    encoded_normal = vec2(0.0);
+    if (any(lessThan(pixel, ivec2(0))) || any(greaterThanEqual(pixel, ivec2(renderSize()))))
+        return vec4(0.0);
+    SceneHit hit = opaque_hit((vec2(pixel) + 0.5) * pixelSize());
+    if (!hit.found || voxel_support(hit.position, NEAR_LAMP_RADIUS) <= 0.0) return vec4(0.0);
+    vec4 surface = texelFetch(colortex3, pixel, 0);
+    encoded_normal = surface.xy;
+    vec3 normal = octDecode(surface.xy);
+    vec3 receiver = cellSpace(hit.position) + normal * 0.026;
+    int tile = lightTile(receiver);
+    if (lights[tile + extended_list] == 0u || isolated_share(tile, receiver) == 1.0) return vec4(0.0);
+    int material = unpackSurfaceId(surface);
+    bool emissive = unpack_surface_lighting(surface, material).emission > 0.0 && material != MAT_ENTITY;
+    return vec4(hit.position, emissive ? 2.0 : 1.0);
+}
