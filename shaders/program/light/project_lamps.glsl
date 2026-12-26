@@ -9,38 +9,50 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
     ivec3 cell = ivec3(floor(receiver));
     int table = TILE_WORDS * receiverTile(cell) + extended_list;
     uint pages = lights[table];
-    while (pages != 0u) {
-        int page = findLSB(pages);
-        pages &= pages - 1u;
-        uint bricks = lights[table + 1 + page];
-        while (bricks != 0u) {
+    int page = 0;
+    uint bricks = 0u;
+    ivec3 brick = ivec3(0);
+    uvec2 sources = uvec2(0u);
+
+    // Drain each brick before fetching the next one. Keep the visibility
+    // query outside the page and brick scans when the driver inlines it.
+    for (;;) {
+        if ((sources.x | sources.y) == 0u) {
+            if (bricks == 0u) {
+                if (pages == 0u) break;
+                page = findLSB(pages);
+                pages &= pages - 1u;
+                bricks = lights[table + 1 + page];
+                continue;
+            }
+
             int address = 32 * page + findLSB(bricks);
             bricks &= bricks - 1u;
-            ivec3 brick = sourceBrick(cell & ~7, address);
+            brick = sourceBrick(cell & ~7, address);
             vec3 center = vec3(brick) + 2.0 - receiver;
             vec3 gap = max(abs(center) - 2.0, vec3(0.0));
             if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS ||
                 dot(center, normal) + 2.0 * dot(abs(normal), vec3(1.0)) <= 0.0) continue;
-            uvec2 mask = extended_sources[brickIndex(brick)];
-            while ((mask.x | mask.y) != 0u) {
-                ivec3 target = worldTakePoint(mask, brick);
-                if (target == owner || target == cell) continue;
-                uint kind = kind_at(target);
-                vec3 delta = lampCenter(target, kind) - receiver;
-                float distance_squared = dot(delta, delta);
-                float facing = dot(normal, delta);
-                if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
-                uint emitter = texelFetch(voxelScene, target, 0).r;
-                float level = cellGlow(emitter);
-                vec3 tint = emitter_tint(emitter);
-                float share = extended_share(level, kind == KV_SOLID, tint);
-                float traced = receiver_fraction(footprint, target, diffuse_support(level, kind, tint));
-                float strength = (1.0 - traced) * share * lampIntensity(level, distance_squared, kind == KV_SOLID);
-                if (strength <= 0.0) continue;
-                vec3 visible = lamp_visibility(receiver, delta, target, kind, float(LAMP_SAMPLES));
-                sum += visible * tint * (strength * facing * inversesqrt(distance_squared));
-            }
+            sources = extended_sources[brickIndex(brick)];
+            continue;
         }
+
+        ivec3 target = worldTakePoint(sources, brick);
+        if (target == owner || target == cell) continue;
+        uint kind = kind_at(target);
+        vec3 delta = lampCenter(target, kind) - receiver;
+        float distance_squared = dot(delta, delta);
+        float facing = dot(normal, delta);
+        if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
+        uint emitter = texelFetch(voxelScene, target, 0).r;
+        float level = cellGlow(emitter);
+        vec3 tint = emitter_tint(emitter);
+        float share = extended_share(level, kind == KV_SOLID, tint);
+        float traced = receiver_fraction(footprint, target, diffuse_support(level, kind, tint));
+        float strength = (1.0 - traced) * share * lampIntensity(level, distance_squared, kind == KV_SOLID);
+        if (strength <= 0.0) continue;
+        vec3 visible = lamp_visibility(receiver, delta, target, kind, float(LAMP_SAMPLES));
+        sum += visible * tint * (strength * facing * inversesqrt(distance_squared));
     }
     return sum;
 }

@@ -118,17 +118,20 @@ bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
         lower = max(lower, min(start, finish));
         upper = min(upper, max(start, finish));
         int axial = origin[axis] + direction * slab;
-        for (int row = lower.y; row <= upper.y; ++row) {
-            for (int column = lower.x; column <= upper.x; ++column) {
-                ivec3 cell = axis == 0 ? ivec3(axial, column, row)
-                           : axis == 1 ? ivec3(row, axial, column) : ivec3(column, row, axial);
-                if (cell == target) continue;
-                uint geometry = directory[shape_cell(cell)];
-                uint kind = geometry_kind(geometry);
-                if (!blocks_lamp(kind)) continue;
-                if (!project_cell(face, receiver, light, cell, geometry)) return false;
-                if (kind == KV_SOLID && any(equal(face.widths * face.heights, vec4(1.0)))) return true;
+        ivec2 cursor = lower;
+        while (cursor.y <= upper.y && lower.x <= upper.x) {
+            ivec3 cell = axis == 0 ? ivec3(axial, cursor)
+                       : axis == 1 ? ivec3(cursor.y, axial, cursor.x) : ivec3(cursor, axial);
+            if (++cursor.x > upper.x) {
+                cursor.x = lower.x;
+                ++cursor.y;
             }
+            if (cell == target) continue;
+            uint geometry = directory[shape_cell(cell)];
+            uint kind = geometry_kind(geometry);
+            if (!blocks_lamp(kind)) continue;
+            if (!project_cell(face, receiver, light, cell, geometry)) return false;
+            if (kind == KV_SOLID && any(equal(face.widths * face.heights, vec4(1.0)))) return true;
         }
         begin = end;
         end += 1.0;
