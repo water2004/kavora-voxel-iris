@@ -98,15 +98,23 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     float radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
     ivec3 first_section = max(ivec3(0), ivec3(floor((regional_position - radius) / 16.0)));
     ivec3 last_section = min(sections - 1, ivec3(floor((regional_position + radius) / 16.0)));
+    if (any(greaterThan(first_section, last_section))) return fallback;
     RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), 0.0);
-    for (int section_y = first_section.y; section_y <= last_section.y; section_y++)
-        for (int section_z = first_section.z; section_z <= last_section.z; section_z++)
-            for (int section_x = first_section.x; section_x <= last_section.x; section_x++) {
-                ivec3 section = ivec3(section_x, section_y, section_z);
-                vec3 section_offset = vec3(section * 16) - regional_position;
-                gather_section_lights(sectionIndex(section), section_offset, receiver, owner, surface_normal,
-                                      radius * radius, block_light, lighting);
+    // Walk X, then Z, then Y. Each section already has nested sparse
+    // brick and emitter lists, so keep the outer traversal one-dimensional.
+    ivec3 section = first_section;
+    while (section.y <= last_section.y) {
+        vec3 section_offset = vec3(section * 16) - regional_position;
+        gather_section_lights(sectionIndex(section), section_offset, receiver, owner, surface_normal,
+                              radius * radius, block_light, lighting);
+        if (++section.x > last_section.x) {
+            section.x = first_section.x;
+            if (++section.z > last_section.z) {
+                section.z = first_section.z;
+                ++section.y;
             }
+        }
+    }
 
     vec3 direct = lighting.extra + lighting.vanilla * smoothstep(0.0, 0.12, block_light);
     // Only unaccounted light drives the fallback. A weak lamp crossing the

@@ -4,7 +4,6 @@
 #include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
 
-#include "/lib/light/emitters.glsl"
 #include "/lib/light/distant.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
@@ -50,20 +49,12 @@ float coherent_specular_area(int material_id, SurfaceMaterial material, float fa
     return mix(1.0, projected_area, grain);
 }
 
-// Secondary hits use probe lighting for subsequent bounces. Only the camera
-// needs highlights and the energy reserved for the later reflection pass.
-const int DIRECT_VIEW = 0;
-const int SUBMERGED_SURFACE = 1;
-const int SECONDARY_HIT = 2;
-
-Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, int view_path,
+Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, bool direct_view,
                       WaterColumn water, vec4 traced_irradiance) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
     float roughness = max(0.045, material.finish.roughness);
-    bool direct_view = view_path == DIRECT_VIEW;
-    bool secondary = view_path == SECONDARY_HIT;
     float facing = dot(face_normal, direction_to_camera);
     float coherent_area = coherent_specular_area(source.id, material, facing);
     float alpha = roughness * roughness;
@@ -81,8 +72,8 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
                              ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
                              : ivec3(-1);
     LocalLighting local =
-        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary);
-    SunLighting sun = sunlight(surface, source.id, material.scattering, water, highlight, secondary);
+        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction);
+    SunLighting sun = sunlight(surface, source.id, material.scattering, water, highlight, secondary_hit);
 
     // Mirror energy is reserved for a later reflection query. Counting
     // the same energy here would brighten smooth surfaces twice.

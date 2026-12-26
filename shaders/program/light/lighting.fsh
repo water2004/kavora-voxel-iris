@@ -1,5 +1,6 @@
 #include "/lib/core/gbuffer.glsl"
 #include "/lib/core/scene_depth.glsl"
+#define KV_PRIMARY_LIGHTING
 #include "/lib/light/lighting.glsl"
 #include "/lib/sky/sky.glsl"
 #include "/lib/sky/weather.glsl"
@@ -78,8 +79,7 @@ void main() {
                               block_and_corner.y, lighting.parallax_visibility, sky_light, block_and_corner.x);
     MaterialSample source =
         MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
-    Shading shaded = shade_surface(surface, source, dir_to_camera, is_under_water ? SUBMERGED_SURFACE : DIRECT_VIEW,
-                                   water, irradiance);
+    Shading shaded = shade_surface(surface, source, dir_to_camera, !is_under_water, water, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.

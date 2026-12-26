@@ -66,14 +66,16 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
 
 vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
     float support = voxel_support(origin);
-    if (support >= 1.0) return world_incident(origin, direction, skylight, 1.0);
-    ScreenHit screen;
-    float screen_reach = max(length(vec3(extent)), length(origin));
-    float confidence = screenRay(origin, direction, screen_reach, diffuse_trace, false, screen);
+    float confidence = 0.0;
     vec3 on_screen = vec3(0.0);
-    if (confidence > 0.0) {
-        confidence *= screen_radiance(screen, min(support, voxel_support(screen.position)), on_screen);
-        if (confidence >= 0.999) return on_screen;
+    if (support < 1.0) {
+        ScreenHit screen;
+        float screen_reach = max(length(vec3(extent)), length(origin));
+        confidence = screenRay(origin, direction, screen_reach, diffuse_trace, false, screen);
+        if (confidence > 0.0) {
+            confidence *= screen_radiance(screen, min(support, voxel_support(screen.position)), on_screen);
+            if (confidence >= 0.999) return on_screen;
+        }
     }
     return mix(world_incident(origin, direction, skylight, support), on_screen, confidence);
 }

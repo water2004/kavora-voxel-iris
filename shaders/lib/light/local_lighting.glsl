@@ -1,3 +1,14 @@
+struct LocalLighting {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+};
+
+// Only the camera pass owns the projection buffer and traces individual
+// lamp silhouettes. Ray hits read the full directional field instead.
+#ifdef KV_PRIMARY_LIGHTING
+const bool secondary_hit = false;
+#include "/lib/light/emitters.glsl"
 #include "/lib/light/projection_grid.glsl"
 uniform sampler2D colortex18;
 
@@ -29,15 +40,12 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
     }
     return transmittance * 0.25;
 }
-
-struct LocalLighting {
-    vec3 ambient;
-    vec3 diffuse;
-    vec3 specular;
-};
+#else
+const bool secondary_hit = true;
+#endif
 
 LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight highlight, vec3 albedo,
-                             vec3 broad_fraction, bool secondary) {
+                             vec3 broad_fraction) {
     vec3 normal = surface.face_normal;
     float grid_weight = voxel_support(surface.position, NEAR_LAMP_RADIUS);
     float sky_access = is_overworld ? surface.sky_access : 1.0;
@@ -49,13 +57,11 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
     if (grid_weight <= 0.0) return LocalLighting(ambient, regional * KV_LAMPS, vec3(0.0));
 
     vec3 voxel_position = cellSpace(surface.position);
-    vec3 receiver = voxel_position + normal * 0.026;
-    ProbeLighting probes = sample_probes(voxel_position + normal * 0.499, normal, sky_access, secondary);
+    ProbeLighting probes = sample_probes(voxel_position + normal * 0.499, normal, sky_access, secondary_hit);
     ambient = mix(ambient, probes.indirect, grid_weight);
-    if (secondary) {
-        vec3 total = mix(regional, probes.lamps, grid_weight);
-        return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
-    }
+
+#ifdef KV_PRIMARY_LIGHTING
+    vec3 receiver = voxel_position + normal * 0.026;
     vec3 specular;
     probes.lamps += projected_irradiance(ivec2(gl_FragCoord.xy));
     vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
@@ -82,4 +88,8 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
     direct += held_diffuse;
     return LocalLighting(ambient, mix(regional, direct, grid_weight) * KV_LAMPS,
                          specular * (grid_weight * KV_LAMPS));
+#else
+    vec3 total = mix(regional, probes.lamps, grid_weight);
+    return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
+#endif
 }
