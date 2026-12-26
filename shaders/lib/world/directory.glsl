@@ -36,10 +36,14 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uint directory[];
 };
 
-// Diffuse sampling and the local light solver share the same source set.
-// Lava surfaces are integrated as geometry, outside the point-light index.
+// Both light indices describe discrete emitters. Lava is an emitting surface,
+// integrated at ray hits, and has no point position in either index.
+bool indexed_lamp(int material_id, float level) {
+    return level > 0.0 && material_id != MAT_LAVA;
+}
+
 bool indexed_lamp(uint packed_cell) {
-    return cellGlow(packed_cell) > 0.0 && cellId(packed_cell) != MAT_LAVA;
+    return indexed_lamp(cellId(packed_cell), cellGlow(packed_cell));
 }
 // The fixed header describes bricks. Large tables live in a runtime-sized
 // tail: declaring millions of individual elements is expensive at GL link

@@ -33,7 +33,7 @@ vec3 lampPaint(sampler2D atlas, vec2 sprite_center, vec2 uv, vec3 tint) {
 }
 
 void recordLamp(ivec3 block, int material_id, uint level, vec3 sprite_color) {
-    if (level == 0u) return;
+    if (!indexed_lamp(material_id, float(level))) return;
     ivec3 section_offset = (block >> 4) - sectionOrigin();
     if (!resident(section_offset, sections)) return;
     int page = sectionIndex(section_offset);

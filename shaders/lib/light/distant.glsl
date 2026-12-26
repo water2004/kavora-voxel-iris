@@ -14,12 +14,11 @@ float regionalCoverage(vec3 eye_offset) {
 }
 
 // Extra emissive materials have no vanilla lightmap signal. Only the
-// vanilla sources fade with block light. Lava contributes once per receiver.
+// vanilla sources fade with block light.
 struct RegionalLighting {
     vec3 vanilla;
     vec3 extra;
     bool has_source;
-    bool has_lava;
 };
 
 void add_regional_lamp(RegionalLamp lamp, vec3 to_light, vec3 normal, float block_light, float crowding,
@@ -68,10 +67,6 @@ void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 o
 
         int region_brick = page * 64 + brick_index;
         LampBrick lamps = loadLampBrick(region_brick);
-        if (lamp_material(lamps.representative) == MAT_LAVA) {
-            lighting.has_lava = true;
-            continue;
-        }
         uvec2 cells = uvec2(lamps.low, lamps.high);
         int source_count = bitCount(cells.x) + bitCount(cells.y);
         float crowding = inversesqrt(float(max(1, source_count)));
@@ -103,7 +98,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     float radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
     ivec3 first_section = max(ivec3(0), ivec3(floor((regional_position - radius) / 16.0)));
     ivec3 last_section = min(sections - 1, ivec3(floor((regional_position + radius) / 16.0)));
-    RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), false, false);
+    RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), false);
     for (int section_y = first_section.y; section_y <= last_section.y; section_y++)
         for (int section_z = first_section.z; section_z <= last_section.z; section_z++)
             for (int section_x = first_section.x; section_x <= last_section.x; section_x++) {
@@ -113,11 +108,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
                                       radius * radius, block_light, lighting);
             }
 
-    if (lighting.has_lava) {
-        float estimated_distance = max(0.77, 12.075 * (1.0 - block_light) - 0.205);
-        lighting.vanilla += lampFlux(MAT_LAVA) * lampIntensity(1.0, estimated_distance * estimated_distance);
-    } else if (!lighting.has_source)
-        return fallback;
+    if (!lighting.has_source) return fallback;
 
     vec3 direct = lighting.extra + lighting.vanilla * smoothstep(0.0, 0.12, block_light);
     return mix(fallback, direct, coverage);
