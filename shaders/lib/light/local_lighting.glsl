@@ -20,7 +20,7 @@ struct LocalLighting {
 LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight highlight, vec3 albedo,
                              vec3 broad_fraction, bool secondary) {
     vec3 normal = surface.face_normal;
-    float grid_weight = lampCoverage(surface.position);
+    float grid_weight = voxel_support(surface.position, NEAR_LAMP_RADIUS);
     float sky_access = is_overworld ? surface.sky_access : 1.0;
     vec3 ambient = ambientSky(normal, sky_access);
     vec3 regional = vec3(0.0);

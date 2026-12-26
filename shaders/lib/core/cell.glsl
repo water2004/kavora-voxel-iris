@@ -31,6 +31,17 @@ vec3 cellSpace(vec3 pos_relative_to_camera) {
     return pos_relative_to_camera + eyePoint();
 }
 
+// The grid moves by eight blocks. Blend over one scroll step inside its
+// guaranteed footprint so a scroll cannot change a ray's support abruptly.
+float voxel_support(vec3 eye_offset, float radius) {
+    vec3 room = vec3(extent) * 0.5 - 4.0 - abs(eye_offset) - radius;
+    return smoothstep(0.0, 8.0, min(room.x, min(room.y, room.z)));
+}
+
+float voxel_support(vec3 eye_offset) {
+    return voxel_support(eye_offset, 0.0);
+}
+
 // Local geometry fades relative to the eye before the eight-block
 // recentering step can remove a sampled cell. Input is in cell space.
 float voxel_window_weight(vec3 sample_position) {

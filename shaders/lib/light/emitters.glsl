@@ -137,9 +137,11 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     if (count == 0) return cached_diffuse;
     ivec3 receiver = ivec3(floor(receiver_position));
     bool dense = count > DETAIL_LIMIT;
-    // At low density even a distant lamp can cast the only shadow in
-    // the room. Fade the whole partition across tile boundaries.
-    float isolated = dense ? 0.0 : 1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT);
+    // Sparse tiles can resolve the entire source list when the voxel window
+    // contains its full halo. Outside it, use the same split as dense tiles:
+    // resolve nearby emitters at the surface and keep the occluded remainder.
+    float full_halo = voxel_support(receiver_position - eyePoint(), LAMP_RADIUS);
+    float isolated = dense ? 0.0 : full_halo * (1.0 - crowdCoverage(tile, receiver_position, DETAIL_LIMIT));
     vec3 sum = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(diffuse * sum * KV_LAMPS);
     LampCursor cursor = beginLamps(tile, count);

@@ -1,13 +1,6 @@
 #ifndef KV_DISTANT_LAMPS
 #define KV_DISTANT_LAMPS
 #include "/lib/light/field.glsl"
-// Keep all lamp stencils inside the fine window. The transition depends on
-// the eye, not on the 8 m recentering of the voxel storage.
-float lampCoverage(vec3 eye_offset) {
-    return (1.0 - smoothstep(37.0, 46.0, length(eye_offset.xz)))
-           * (1.0 - smoothstep(10.0, 15.0, abs(eye_offset.y)));
-}
-
 float regionalCoverage(vec3 eye_offset) {
     return (1.0 - smoothstep(192.0, 224.0, max(abs(eye_offset.x), abs(eye_offset.z))))
            * (1.0 - smoothstep(76.0, 104.0, abs(eye_offset.y)));
@@ -18,26 +11,34 @@ float regionalCoverage(vec3 eye_offset) {
 struct RegionalLighting {
     vec3 vanilla;
     vec3 extra;
-    bool has_source;
+    float strongest_level;
 };
 
 void add_regional_lamp(RegionalLamp lamp, vec3 to_light, vec3 normal, float block_light, float crowding,
                        inout RegionalLighting lighting) {
     int material_id = lamp.material;
+    // Vanilla propagates the maximum, not the sum. Even a light below a
+    // floor can explain its lightmap without illuminating the upper face.
+    bool extra = defaultMask(material_id) > 0.0;
+    float predicted = nativeLevel(material_id, lamp.level) - dot(abs(to_light), vec3(1.0));
+    if (!extra) lighting.strongest_level = max(lighting.strongest_level, predicted);
     if (coral(material_id) || material_id == MAT_WARM_LIGHT || material_id == MAT_SOUL_LIGHT
         || material_id == MAT_END_ROD)
         to_light.y += emitterRise(KV_THIN);
 
-    bool extra = defaultMask(material_id) > 0.0;
     float distance_squared = dot(to_light, to_light);
     float facing = dot(normal, to_light);
     if (facing <= 0.0 || (extra && distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS)) return;
 
-    // Vanilla loses one level per block. Excess attenuation beyond the
-    // shortest grid path suggests an occluder between receiver and source.
-    float path_length = dot(abs(to_light), vec3(1.0));
-    float detour = nativeLevel(material_id, lamp.level) - 15.0 * block_light - path_length;
-    float visibility = 1.0 - smoothstep(1.0, 3.0, detour);
+    // An unexpectedly low level suggests a detour around a blocker.
+    // A stronger, unrelated source gives no evidence of a clear path.
+    float observed = 15.0 * block_light;
+    float visibility = 1.0 - smoothstep(1.0, 3.0, predicted - observed);
+    if (!extra) {
+        float share = saturate(predicted / max(observed, 1.0));
+        visibility *= share * share;
+    }
+    if (visibility <= 0.0) return;
     float cosine = facing * inversesqrt(max(0.0001, distance_squared));
     vec3 color = useSpriteColour(material_id) ? spriteTint(lamp.tint) : lampFlux(material_id);
     float intensity = lampIntensity(lamp.level / 15.0, distance_squared, panelLight(material_id));
@@ -59,11 +60,8 @@ void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 o
         float min_distance_squared = dot(to_bounds, to_bounds);
         if (min_distance_squared >= radius_squared) continue;
 
-        // Short-range lamps stop contributing before they stop suppressing
-        // the lightmap fallback. Preserve the latter test at its original radius.
         bool has_vanilla = (vanilla[brick_index >> 5] & (1u << (brick_index & 31))) != 0u;
-        bool outside_reach = !has_vanilla && min_distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
-        if (outside_reach && (lighting.has_source || block_light <= 0.0)) continue;
+        if (!has_vanilla && min_distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
 
         int region_brick = page * 64 + brick_index;
         LampBrick lamps = loadLampBrick(region_brick);
@@ -76,20 +74,22 @@ void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 o
             // Self emission is shaded separately. A known owner must still
             // suppress the warm fallback, even if no other source is visible.
             if (ivec3(floor(receiver + to_light)) == owner) {
-                lighting.has_source = true;
+                lighting.strongest_level = 15.0;
                 continue;
             }
             if (dot(to_light, to_light) >= radius_squared) continue;
-            lighting.has_source = true;
-            if (outside_reach) break;
             RegionalLamp lamp = read_lamp(region_brick, cell_index, lamps.representative);
             add_regional_lamp(lamp, to_light, normal, block_light, crowding, lighting);
         }
     }
 }
 
+vec3 lightmap_fill(float level) {
+    return vec3(0.42, 0.25, 0.11) * level * level * level;
+}
+
 vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float block_light) {
-    vec3 fallback = vec3(0.42, 0.25, 0.11) * block_light * block_light * block_light;
+    vec3 fallback = lightmap_fill(block_light);
     float coverage = regionalCoverage(eye_offset);
     if (coverage <= 0.0) return fallback;
 
@@ -98,7 +98,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     float radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
     ivec3 first_section = max(ivec3(0), ivec3(floor((regional_position - radius) / 16.0)));
     ivec3 last_section = min(sections - 1, ivec3(floor((regional_position + radius) / 16.0)));
-    RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), false);
+    RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), 0.0);
     for (int section_y = first_section.y; section_y <= last_section.y; section_y++)
         for (int section_z = first_section.z; section_z <= last_section.z; section_z++)
             for (int section_x = first_section.x; section_x <= last_section.x; section_x++) {
@@ -108,9 +108,10 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
                                       radius * radius, block_light, lighting);
             }
 
-    if (!lighting.has_source) return fallback;
-
     vec3 direct = lighting.extra + lighting.vanilla * smoothstep(0.0, 0.12, block_light);
-    return mix(fallback, direct, coverage);
+    // Only unaccounted light drives the fallback. A weak lamp crossing the
+    // search boundary cannot switch the entire fallback on or off.
+    float residual = max(0.0, block_light - lighting.strongest_level / 15.0);
+    return mix(fallback, direct + lightmap_fill(residual), coverage);
 }
 #endif

@@ -1,10 +1,3 @@
-// The grid moves by eight blocks. Blend over one scroll step inside its
-// guaranteed footprint so a scroll cannot change a ray's support abruptly.
-float voxel_support(vec3 position) {
-    vec3 room = vec3(extent) * 0.5 - 4.0 - abs(position);
-    return smoothstep(0.0, 8.0, min(room.x, min(room.y, room.z)));
-}
-
 // The environment texture contains clouds but no solar disc. Direct sunlight
 // has its own shadow query. Below the horizon use the distant ground estimate.
 vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
