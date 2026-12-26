@@ -2,7 +2,7 @@
 
 <p align="center">基于体素光线追踪的 Minecraft 光影</p>
 
-![Sunrise over a forested shoreline in Minecraft](screenshot.png)
+![Kavora Voxel 七色灯光下的石柱与柔和投影](screenshot.png)
 
 ## 兼容性
 
@@ -14,7 +14,7 @@
 
 ## 安装
 
-将 `kavora-voxel.zip` 放入你的 `shaderpacks` 文件夹，并在 Iris 中选择它。
+将 [`kavora-voxel-0.1.0.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.1.0/kavora-voxel-0.1.0.zip) 放入你的 `shaderpacks` 文件夹，并在 Iris 中选择它。
 
 ## 致谢
 

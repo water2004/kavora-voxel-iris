@@ -2,7 +2,7 @@
 
 <p align="center">A Minecraft shader pack built on voxel ray tracing</p>
 
-![Sunrise over a forested shoreline in Minecraft](screenshot.png)
+![Kavora Voxel — seven colored lights casting soft shadows across a row of stone pillars](screenshot.png)
 
 ## Compatibility
 
@@ -14,7 +14,7 @@
 
 ## Installation
 
-Place `kavora-voxel.zip` in your `shaderpacks` folder and select it in Iris.
+Place [`kavora-voxel-0.1.0.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.1.0/kavora-voxel-0.1.0.zip) in your `shaderpacks` folder and select it in Iris.
 
 ## Credits
 
