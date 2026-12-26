@@ -96,6 +96,7 @@ void main() {
 #endif
 
     float surface_sky_light = 1.0;
+    Reflection reflection = Reflection(vec3(0.0), vec3(0.0), vec3(0.0));
     if (has_transparent) {
         surface_sky_light = transparent_layer.sky;
         vec4 layer_color = texelFetch(colortex4, pixel_xy, 0);
@@ -109,7 +110,8 @@ void main() {
         } else {
             vec3 background =
                 render_layer ? background_behind_glass(hdr_color, dist_to_front, cloud_layer) : hdr_color;
-            hdr_color = shade_glass(background, front.position, ray_dir, normal, transparent_layer, layer_color);
+            hdr_color = glass_background(background, front.position, ray_dir, normal, transparent_layer,
+                                         layer_color, reflection);
             motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
         }
     } else if (front.found && !opaque_hand) {
@@ -118,8 +120,14 @@ void main() {
         if (glossy_candidate && opaque.found) {
             vec4 response = texelFetch(colortex2, pixel_xy, 0);
             if (peak(response.rgb) > 0.0)
-                hdr_color = gloss(hdr_color, front.position, ray_dir, face_meta, surface, response);
+                reflection = glossy_reflection(front.position, ray_dir, face_meta, surface, response);
         }
+    }
+
+    if (peak(reflection.weight) > 0.0) {
+        OpticalPath reflected = trace_air(reflection.origin, reflection.direction, surface_sky_light, 0.006);
+        hdr_color = is_glass_pane ? mix(hdr_color, reflected.radiance, reflection.weight)
+                                  : hdr_color + reflection.weight * reflected.radiance;
     }
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.

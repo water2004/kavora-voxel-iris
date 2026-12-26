@@ -92,7 +92,16 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath
     return blend_paths(fallback, screen, confidence);
 }
 
-vec3 shade_glass(vec3 background, vec3 position, vec3 view_ray, vec3 normal, InterfaceLayer layer, vec4 glass) {
+// Glass and opaque reflectors use the same dry reflection path. Glass
+// partitions the background, opaque materials already reserved this lobe.
+struct Reflection {
+    vec3 origin;
+    vec3 direction;
+    vec3 weight;
+};
+
+vec3 glass_background(vec3 background, vec3 position, vec3 view_ray, vec3 normal, InterfaceLayer layer,
+                        vec4 glass, out Reflection reflection) {
     float density = layer.material == MAT_TINTED_GLASS ? max(0.58, glass.a) : glass.a;
     vec3 tint = glass.rgb * glass.rgb;
     vec3 transmitted = background * mix(vec3(1.0), tint, density);
@@ -100,8 +109,8 @@ vec3 shade_glass(vec3 background, vec3 position, vec3 view_ray, vec3 normal, Int
 
     float reflectance = 0.042 + 0.958 * pow(1.0 - saturate(-dot(normal, view_ray)), 5.0);
     vec3 direction = normalize(reflect(view_ray, normal));
-    OpticalPath reflection = trace_air(position + normal * 0.015, direction, layer.sky, 0.006);
-    return mix(transmitted, reflection.radiance, reflectance);
+    reflection = Reflection(position + normal * 0.015, direction, vec3(reflectance));
+    return transmitted;
 }
 
 // Fresnel partitions energy between the air and water paths. Below the
@@ -146,7 +155,7 @@ vec3 shade_water(OpticalPath background, vec3 surface_position, vec3 view_ray, v
     return mix(water.radiance, air.radiance, air_weight);
 }
 
-vec3 gloss(vec3 hdr, vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
+Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
     vec3 face_normal = octDecode(face.xy);
     vec3 shading_normal = visibleNormal(face_normal, octDecode(surface.xy), -view_ray);
     float film_weight = response.a;
@@ -158,6 +167,5 @@ vec3 gloss(vec3 hdr, vec3 surface_position, vec3 view_ray, vec4 face, vec4 surfa
     }
     vec3 reflected = reflect(view_ray, shading_normal);
     if (dot(face_normal, reflected) < 0.0) reflected = reflect(view_ray, face_normal);
-    OpticalPath reflection = trace_air(surface_position + face_normal * 0.049, reflected, surface.w, 0.006);
-    return hdr + response.rgb * response.rgb * reflection.radiance;
+    return Reflection(surface_position + face_normal * 0.049, reflected, response.rgb * response.rgb);
 }
