@@ -17,13 +17,13 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
     // Drain each brick before fetching the next one. Keep the visibility
     // query outside the page and brick scans when the driver inlines it.
     for (;;) {
-        if ((sources.x | sources.y) == 0u) {
+        while ((sources.x | sources.y) == 0u) {
             if (bricks == 0u) {
-                if (pages == 0u) break;
+                if (pages == 0u) return sum;
                 page = findLSB(pages);
                 pages &= pages - 1u;
                 bricks = lights[table + 1 + page];
-                continue;
+                if (bricks == 0u) continue;
             }
 
             int address = 32 * page + findLSB(bricks);
@@ -34,7 +34,6 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
             if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS ||
                 dot(center, normal) + 2.0 * dot(abs(normal), vec3(1.0)) <= 0.0) continue;
             sources = extended_sources[brickIndex(brick)];
-            continue;
         }
 
         ivec3 target = worldTakePoint(sources, brick);
@@ -54,7 +53,6 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
         vec3 visible = lamp_visibility(receiver, delta, target, kind, float(LAMP_SAMPLES));
         sum += visible * tint * (strength * facing * inversesqrt(distance_squared));
     }
-    return sum;
 }
 
 vec3 evaluate_receiver(vec4 hit, vec2 encoded_normal) {

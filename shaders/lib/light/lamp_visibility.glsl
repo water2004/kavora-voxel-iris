@@ -26,33 +26,25 @@ vec3 face_delta(vec3 to_light, int axis) {
 
 // Alpha cutouts need finite ray segments. Distribute the budget by
 // projected area without changing the phase when the camera moves.
-vec3 sampled_face(vec3 receiver, vec3 to_face, int axis, ivec3 cell, float samples) {
-    float radius = emitterRadius(KV_SOLID);
-    vec2 shift = aperture_phase(cell);
-    vec3 face_sum = vec3(0.0);
-    for (int index = 0; index < int(ceil(samples)); ++index) {
-        float weight = min(1.0, samples - float(index));
-        vec2 point = vec2((float(index) + shift.x * weight) / samples,
-                          fract(shift.y + float(index) * 0.61803399));
-        vec3 ray = to_face;
-        ray[(axis + 1) % 3] += radius * (2.0 * point.x - 1.0);
-        ray[(axis + 2) % 3] += radius * (2.0 * point.y - 1.0);
-        face_sum += weight * lampSegment(receiver, ray, cell);
-    }
-    return face_sum / samples;
-}
-
-vec3 sampled_volume(vec3 receiver, vec3 to_light, ivec3 cell, uint type, float budget) {
+vec3 sampled_aperture(vec3 receiver, Aperture light, ivec3 cell, bool cube, float samples) {
     vec2 shift = aperture_phase(cell);
     vec3 phase = vec3(shift, fract(shift.x + shift.y));
     vec3 sum = vec3(0.0);
-    for (int index = 0; index < int(ceil(budget)); index++) {
-        vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
-        vec3 offset = emitterRadius(type) * (2.0 * lattice - 1.0);
-        float weight = min(1.0, budget - float(index));
-        sum += weight * lampSegment(receiver, to_light + offset, cell);
+    for (int index = 0; index < int(ceil(samples)); ++index) {
+        float weight = min(1.0, samples - float(index));
+        vec3 ray = light.center;
+        if (cube) {
+            vec2 point = vec2((float(index) + shift.x * weight) / samples,
+                              fract(shift.y + float(index) * 0.61803399));
+            ray[(light.axis + 1) % 3] += light.radius * (2.0 * point.x - 1.0);
+            ray[(light.axis + 2) % 3] += light.radius * (2.0 * point.y - 1.0);
+        } else {
+            vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
+            ray += light.radius * (2.0 * lattice - 1.0);
+        }
+        sum += weight * lampSegment(receiver, ray, cell);
     }
-    return sum / budget;
+    return sum / samples;
 }
 
 vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float budget) {
@@ -80,10 +72,9 @@ vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float 
         // A cutout may overlap just one face. The other faces still have
         // independent visibility, including their own glass transmission.
         bool segments = !project_beam(face, receiver, light, cell, last_cell);
-        if (segments && !cube) return sampled_volume(receiver, to_light, cell, kind, budget);
         vec3 transmitted;
         if (segments)
-            transmitted = sampled_face(receiver, to_face, axis, cell, max(1.0, budget * faces[axis]));
+            transmitted = sampled_aperture(receiver, light, cell, cube, max(1.0, budget * faces[axis]));
         else
             transmitted = integrated_transmission(face);
         total += faces[axis] * transmitted;
