@@ -1,6 +1,7 @@
 #ifndef KV_CELLS
 #define KV_CELLS
 #include "/lib/core/view.glsl"
+#include "/lib/water/dye.glsl"
 const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u, KV_LEAVES = 4u, KV_GLASS = 5u,
            KV_PARTIAL = 6u, KV_THIN = 7u;
 #include "/lib/surface/emission.glsl"
@@ -79,8 +80,9 @@ float captured_sky_light(uvec2 voxel) {
 //   bits 18..25: material_id (0..255)
 //   bits  0..17: 6-bit-per-channel RGB color
 uint encodeCell(int material_id, float light_level, vec3 block_color) {
+    if (material_id == MAT_COLORED_WATER) block_color = water_chroma(block_color);
     uvec3 rgb6 = uvec3(round(clamp(block_color, 0.0, 1.0) * 63.0));
-    return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(material_id != MAT_WATER) << 26u)
+    return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(!isWater(material_id)) << 26u)
            | (uint(max(0, material_id) & 255u) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
 }
 
@@ -102,7 +104,6 @@ vec3 transmission(uint packed_cell) {
     int material_id = cellId(packed_cell);
     if (material_id == MAT_LEAVES) return vec3(0.42, 0.61, 0.34);
     if (material_id == MAT_FOLIAGE) return vec3(0.84, 0.91, 0.77);
-    if (material_id == MAT_WATER) return vec3(0.76, 0.89, 0.95);
     if (material_id == MAT_TINTED_GLASS) return mix(vec3(0.1), cellColor(packed_cell), 0.82);
     if (material_id == MAT_CLEAR_GLASS || material_id == MAT_ICE) return vec3(0.94);
     if (material_id >= MAT_WARM_LIGHT || cellGlow(packed_cell) > 0.0) return vec3(0.68);

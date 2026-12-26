@@ -13,7 +13,8 @@ bool changes_light(uvec2 previous, uvec2 voxel) {
     if (modelAxes(previous) != modelAxes(voxel)) return true;
     int material = cellId(voxel.x);
     return previous.x != voxel.x
-           && (material == MAT_TINTED_GLASS || (worldEmission(voxel) > 0.0 && useSpriteColour(material)));
+           && (material == MAT_TINTED_GLASS || material == MAT_COLORED_WATER
+               || (worldEmission(voxel) > 0.0 && useSpriteColour(material)));
 }
 
 void main() {

@@ -77,7 +77,7 @@ void main() {
     // Its motion belongs to the hand, even over an opaque hand pixel.
     bool has_transparent = front.found && transparent_layer.material != MAT_NONE
                            && (!opaque_hand || transparent_layer.material == MAT_HAND);
-    bool is_water = has_transparent && transparent_layer.material == MAT_WATER;
+    bool is_water = has_transparent && isWater(transparent_layer.material);
     bool is_glass_pane = has_transparent && !is_water;
 
     // Glass sees the clouds behind it. Water ends the cloud ray at its
@@ -98,17 +98,18 @@ void main() {
     float surface_sky_light = 1.0;
     if (has_transparent) {
         surface_sky_light = transparent_layer.sky;
+        vec4 layer_color = texelFetch(colortex4, pixel_xy, 0);
         vec3 normal = octDecode(transparent_layer.normal);
         if (is_water) {
             vec3 to_bed = opaque.position - front.position;
             bool behind = opaque.found && dot(to_bed, ray_dir) > 0.0 && dot(to_bed, normal) < 0.0;
             OpticalPath background = OpticalPath(lit_opaque.rgb, behind ? length(to_bed) : 0.0);
-            hdr_color = shade_water(background, front.position, ray_dir, normal, surface_sky_light, motion_tag);
+            hdr_color = shade_water(background, front.position, ray_dir, normal, transparent_layer,
+                                    layer_color.rgb, motion_tag);
         } else {
-            vec4 glass = texelFetch(colortex4, pixel_xy, 0);
             vec3 background =
                 render_layer ? background_behind_glass(hdr_color, dist_to_front, cloud_layer) : hdr_color;
-            hdr_color = shade_glass(background, front.position, ray_dir, normal, transparent_layer, glass);
+            hdr_color = shade_glass(background, front.position, ray_dir, normal, transparent_layer, layer_color);
             motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
         }
     } else if (front.found && !opaque_hand) {

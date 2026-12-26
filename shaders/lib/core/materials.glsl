@@ -11,6 +11,7 @@ const int MAT_CLEAR_GLASS = 5;
 const int MAT_ICE = 6;
 const int MAT_SNOW = 7;
 const int MAT_SAND = 8;
+const int MAT_COLORED_WATER = 9;
 const int MAT_FOLIAGE = 10;
 const int MAT_POLISHED_STONE = 11;
 const int MAT_IRON = 12;
@@ -64,6 +65,10 @@ const int MAT_VERDANT_FROGLIGHT = 63;
 
 bool isFoliage(int id) {
     return id == MAT_LEAVES || id == MAT_FOLIAGE;
+}
+
+bool isWater(int id) {
+    return id == MAT_WATER || id == MAT_COLORED_WATER;
 }
 
 bool isGlassBlock(int id) {

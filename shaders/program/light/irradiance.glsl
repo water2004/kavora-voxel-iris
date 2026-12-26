@@ -92,8 +92,11 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
     vec3 throughput = vec3(1.0);
     uvec2 last_voxel = origin.voxel;
     uint last_kind = origin.kind;
-    float water_distance =
-        last_kind == KV_WATER ? min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z)) : 0.0;
+    vec3 water_optical_depth = vec3(0.0);
+    if (last_kind == KV_WATER) {
+        float distance_to_edge = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
+        water_optical_depth = voxel_water_extinction(last_voxel.x) * distance_to_edge;
+    }
     for (int step_index = 0; step_index < KV_GI_STEPS; step_index++) {
         float entry_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
         ivec3 axis = ivec3(lessThanEqual(boundary_distances, vec3(entry_distance)));
@@ -107,15 +110,13 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         last_kind = kind;
         last_voxel = voxel;
         if (kind == KV_AIR || kind == KV_THIN) continue;
-        if (cellId(voxel.x) == MAT_LAVA) return throughput * molten(worldAlbedo(voxel));
-        if (kind == KV_GLASS) {
+        if (cellId(voxel.x) == MAT_LAVA)
+            return throughput * exp(-water_optical_depth) * molten(worldAlbedo(voxel));
+        if (kind == KV_GLASS || kind == KV_WATER) {
             float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
-            throughput *= glass_transmission(voxel.x, exit_distance - entry_distance);
-            continue;
-        }
-        if (kind == KV_WATER) {
-            water_distance +=
-                min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z)) - entry_distance;
+            float path = exit_distance - entry_distance;
+            if (kind == KV_GLASS) throughput *= glass_transmission(voxel.x, path);
+            else water_optical_depth += voxel_water_extinction(voxel.x) * path;
             continue;
         }
         vec3 face_normal = -vec3(cell_step);
@@ -127,7 +128,7 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
                 continue;
         }
         vec3 outgoing = probe_hit_radiance(ray_cell - cell_step, voxel, kind, face_normal, submerged, illumination);
-        if (water_distance > 0.0) throughput *= exp(-waterAttenuation(viewerClimate()) * water_distance);
+        if (water_optical_depth.x > 0.0) throughput *= exp(-water_optical_depth);
         return throughput * outgoing;
     }
     float sky_access = last_voxel.x != 0u ? skyAccess(last_voxel) : origin.sky_access;
@@ -140,7 +141,7 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
             ? illumination.sky
             : illumination.sky * 0.23 + illumination.direct * min(0.16, illumination.light_direction.y * 0.16);
 #endif
-    if (water_distance > 0.0) throughput *= exp(-waterAttenuation(viewerClimate()) * water_distance);
+    if (water_optical_depth.x > 0.0) throughput *= exp(-water_optical_depth);
     return throughput * horizon * mix(sky_access, sky_access * sky_access, 0.45);
 }
 

@@ -32,7 +32,7 @@ SurfaceFinish default_finish(int id, vec3 albedo) {
     if (id == MAT_FOLIAGE) return dielectric(0.70, 0.030, 0.32);
     if (id == MAT_POLISHED_STONE) return dielectric(0.375, 0.042, 0.10);
     if (id == MAT_WOOD) return dielectric(0.65, 0.036, 0.43);
-    if (id == MAT_WATER) return dielectric(0.06, 0.0204, 0.0);
+    if (isWater(id)) return dielectric(0.06, 0.0204, 0.0);
     if (id == MAT_LAVA) return dielectric(0.46, 0.045, 0.0);
     if (id == MAT_ENTITY) return dielectric(0.73, 0.036, 0.36);
     if (id == MAT_SOIL) return dielectric(0.96, 0.033, 0.92);

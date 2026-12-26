@@ -108,8 +108,7 @@ vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_le
     vec3 refracted_direction = refractedSun(light);
     float anisotropy = 0.4;
     float water_distance = 0.0;
-    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction,
-                                       waterAttenuation(viewerClimate()), water_distance);
+    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction, water_distance);
     float scatter_cosine = clamp(dot(ray, refracted_direction), -1.0, 1.0);
     float lobe = mix(henyey_greenstein(scatter_cosine, 0.47), henyey_greenstein(scatter_cosine, 0.78), 0.24);
     float gain = is_end || is_nether

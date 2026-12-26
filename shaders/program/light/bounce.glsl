@@ -16,7 +16,7 @@ vec3 gatherLamp(ivec3 cell, ivec3 cell_step) {
             continue;
         }
         if (kind == KV_WATER) {
-            transmittance *= exp(-waterAttenuation(viewerClimate()));
+            transmittance *= exp(-voxel_water_extinction(voxel.x));
             continue;
         }
         if (cellId(voxel.x) == MAT_LAVA) return molten(worldAlbedo(voxel)) * transmittance;

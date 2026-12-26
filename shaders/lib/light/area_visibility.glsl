@@ -80,7 +80,7 @@ bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
         if (kind == KV_WATER) {
             // Absorption is additive in optical depth, even across
             // disconnected intervals and multiple layers of glass.
-            face.optical_depth += outerProduct(waterAttenuation(viewerClimate()) * log2(exp(1.0)), distance_in_medium);
+            face.optical_depth += outerProduct(voxel_water_extinction(geometry) * log2(exp(1.0)), distance_in_medium);
         } else {
             vec3 tint = transmission(geometry & geometry_payload);
             // Foliage is a single canopy filter per cell, not a volume.

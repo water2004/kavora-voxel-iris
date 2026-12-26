@@ -1,6 +1,14 @@
 #ifndef WATER_MEDIUM_GLSL
 #define WATER_MEDIUM_GLSL
 
+// A bed hit carries the medium at the entry surface. The flat sun path
+// outside the voxel window and off-screen refraction use that same medium.
+struct WaterColumn {
+    float depth;
+    vec3 extinction;
+};
+const WaterColumn DRY = WaterColumn(0.0, vec3(0.0));
+
 const float WATER_ETA = 1.0 / 1.333;
 float waterFresnel(float incident_cosine) {
     float eta = WATER_ETA;
@@ -37,14 +45,14 @@ struct WaterMedium {
 };
 
 WaterMedium waterMedium(vec3 ray_direction, vec3 sky_irradiance, vec3 lamp_irradiance, vec3 direct_irradiance,
-                        vec3 light_direction, vec4 climate) {
+                        vec3 light_direction, vec3 extinction) {
     vec3 refracted_direction = refractedSun(light_direction);
     float cosine = clamp(dot(refracted_direction, ray_direction), -1.0, 1.0);
     float phase = 0.84 * pow(1.16 - 0.8 * cosine, -1.5);
     float scattering_path_scale = 1.0 + max(-ray_direction.y, 0.0) * 1.24;
     vec3 light = 0.23 * sky_irradiance + 0.33 * KV_LAMPS * lamp_irradiance
                  + KV_SHAFTS * direct_irradiance * (0.25 * phase * waterBeam(light_direction, refracted_direction));
-    return WaterMedium(waterAttenuation(climate), scattering_path_scale, waterParticles(climate), light);
+    return WaterMedium(extinction, scattering_path_scale, waterParticles(viewerClimate()), light);
 }
 
 vec3 waterPath(vec3 background_radiance, float water_distance, WaterMedium medium) {

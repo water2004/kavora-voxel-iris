@@ -11,7 +11,7 @@ uvec2 worldLoad(ivec3 cell) {
 uint worldKind(uvec2 voxel) {
     if (voxel.x == 0u) return voxel.y == 0xffffffffu ? KV_UNKNOWN : KV_AIR;
     int id = cellId(voxel.x);
-    if (id == MAT_WATER) return KV_WATER;
+    if (isWater(id)) return KV_WATER;
     if (id == MAT_LEAVES) return KV_LEAVES;
     if (isGlassBlock(id)) return KV_GLASS;
     if (id == MAT_FOLIAGE || coral(id)) return KV_THIN;
@@ -24,6 +24,16 @@ uint worldKind(uvec2 voxel) {
     }
     // A composite shape may reach every outer plane without filling the block.
     return detailed_block_shadows && has_detail(voxel) ? KV_PARTIAL : KV_SOLID;
+}
+
+vec3 water_extinction(int material, vec3 color) {
+    return waterAttenuation(viewerClimate()) + KV_WATER_DENSITY * dye_absorption(material, color);
+}
+
+// Both a captured cell and its compact geometry record carry the same
+// material and color in the low 26 bits.
+vec3 voxel_water_extinction(uint record) {
+    return water_extinction(cellId(record), cellColor(record));
 }
 
 float worldEmission(uvec2 voxel) {
@@ -127,7 +137,7 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
             if (model_hit(handle, axes, ray_origin - vec3(cell), inverse_delta, enter, leave,
                           hit_normal, hit_distance)) return vec3(0.0);
         } else if (kind == KV_WATER)
-            transmittance *= exp(-waterAttenuation(viewerClimate()) * ((leave - enter) * length(delta)));
+            transmittance *= exp(-voxel_water_extinction(record) * ((leave - enter) * length(delta)));
         else if (kind == KV_GLASS)
             transmittance *= glass_transmission(record & geometry_payload, (leave - enter) * length(delta));
         else if (kind == KV_LEAVES)

@@ -10,7 +10,7 @@ void write_transparent_surface(vec4 tint, vec4 overlay) {
     compute_uv_steps(uv_step_x, uv_step_y);
 
     vec4 base_color = apply_surface_tint(textureGrad(gtexture, texture_uv, uv_step_x, uv_step_y), tint, overlay);
-    if (base_color.a < 0.001 && material_id != MAT_WATER) discard;
+    if (base_color.a < 0.001 && !isWater(material_id)) discard;
     transparent_color_out = base_color;
     transparent_surface_out =
         packInterface(octEncode(flat_face_normal), uint(material_id), block_and_sky_light.y, false);

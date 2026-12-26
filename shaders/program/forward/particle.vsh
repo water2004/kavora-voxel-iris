@@ -11,18 +11,16 @@ vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incid
     if (!eye_is_in_water && pos_relative_to_camera.y >= 0.0) return vec4(incident_light, 1.0);
 
     float dist_to_particle = max(0.0001, length(pos_relative_to_camera));
-    vec3 surface_tint;
+    vec3 surface_tint, extinction;
     // Trace from the wet side to the first air/water interface.
-    float water_crossing =
-        eye_is_in_water
-            ? beamLength(eyePoint(), pos_relative_to_camera / dist_to_particle, dist_to_particle, surface_tint)
-            : beamLength(cellSpace(pos_relative_to_camera), -pos_relative_to_camera / dist_to_particle,
-                         dist_to_particle, surface_tint);
+    vec3 origin = eye_is_in_water ? eyePoint() : cellSpace(pos_relative_to_camera);
+    vec3 direction = (eye_is_in_water ? 1.0 : -1.0) * pos_relative_to_camera / dist_to_particle;
+    float water_crossing = beamLength(origin, direction, dist_to_particle, surface_tint, extinction);
     if (!eye_is_in_water && water_crossing < 0.0) return vec4(incident_light, 1.0);
 
     float submerged_path = water_crossing < 0.0 ? dist_to_particle : min(water_crossing, dist_to_particle);
     bool particle_is_submerged = !eye_is_in_water || water_crossing < 0.0;
-    vec3 transmittance = exp(-waterAttenuation(viewerClimate()) * submerged_path);
+    vec3 transmittance = exp(-extinction * submerged_path);
 
     float opacity = 1.0;
     if (particle_is_submerged) {

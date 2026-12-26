@@ -10,7 +10,8 @@ in vec2 uv;
 //   colortex1: xy = detailed normal (oct), z = packed block light + corner visibility, w = sky light
 //   colortex2: LabPBR specular/roughness/metalness texture
 //   colortex3: xy = flat face normal (oct), zw = packed material metadata (lib/core/gbuffer.glsl)
-uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex12;
+//   colortex4: unlit interface color for dyed water
+uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex12;
 
 // Deferred lighting outputs:
 //   colortex6 (lit_scene_out):       rgb = outgoing radiance, a = signed range
@@ -48,17 +49,22 @@ void main() {
     SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data, material_id);
     float sky_light = is_end ? 1.0 : normal_and_light.w;
 
-    // Compute vertical water depth above this opaque pixel (used for underwater caustics).
-    float water_depth = 0.0;
+    // Use the actual entry material when looking through a water surface.
+    // From inside the volume the camera supplies only a medium type.
+    WaterColumn water = DRY;
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
     float depth = front_depth(uv);
-    bool is_under_water =
-        material_id != MAT_HAND && visible_interface(ivec2(gl_FragCoord.xy), depth).material == MAT_WATER;
+    int interface_id = visible_interface(pixel, depth).material;
+    bool is_under_water = material_id != MAT_HAND && isWater(interface_id);
     if (is_overworld && material_id != MAT_HAND) {
         if (isEyeInWater == 1 && !is_under_water) {
-            water_depth = max(0.05, -opaque.position.y);
+            water = WaterColumn(max(0.05, -opaque.position.y), waterAttenuation(viewerClimate()));
         } else if (isEyeInWater != 1 && is_under_water) {
-            SceneHit water = front_hit(uv, depth);
-            if (water.found) water_depth = max(0.0, water.position.y - opaque.position.y);
+            SceneHit entry = front_hit(uv, depth);
+            if (entry.found) {
+                vec3 color = interface_id == MAT_COLORED_WATER ? texelFetch(colortex4, pixel, 0).rgb : vec3(1.0);
+                water = WaterColumn(max(0.0, entry.position.y - opaque.position.y), water_extinction(interface_id, color));
+            }
         }
     }
 
@@ -73,7 +79,7 @@ void main() {
     MaterialSample source =
         MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
     Shading shaded = shade_surface(surface, source, dir_to_camera, is_under_water ? SUBMERGED_SURFACE : DIRECT_VIEW,
-                                   water_depth, irradiance);
+                                   water, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.

@@ -9,17 +9,15 @@ struct SunLighting {
 // Refracted sunlight enters at the water surface. Outside the voxel
 // window the vertical water depth supplies the flat-interface path.
 vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec3 light_direction,
-                            vec3 underwater_direction, float water_depth) {
-    vec3 water_extinction = waterAttenuation(viewerClimate());
-    float flat_path = water_depth / underwater_direction.y;
+                            vec3 underwater_direction, WaterColumn water) {
+    float flat_path = water.depth / underwater_direction.y;
     float water_path = flat_path;
     vec3 voxel_position = cellSpace(camera_relative_position) + 0.025 * face_normal;
     float detail_weight = 1.0 - smoothstep(37.0, 53.0, length(camera_relative_position.xz));
     vec3 transmission = vec3(0.0);
     if (detail_weight > 0.0 && worldContains(ivec3(floor(voxel_position)))) {
         float traced_path;
-        transmission =
-            waterSunlight(voxel_position, light_direction, underwater_direction, water_extinction, traced_path);
+        transmission = waterSunlight(voxel_position, light_direction, underwater_direction, traced_path);
         if (traced_path > 0.0)
             water_path = mix(water_path, traced_path, detail_weight);
         else
@@ -31,7 +29,7 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     if (detail_weight < 1.0) {
         vec3 entry = camera_relative_position + underwater_direction * flat_path;
         vec3 flat_beam = shadowAt(entry, light_direction, 1) * cloudShadow(entry)
-                         * waterBeamThrough(light_direction, underwater_direction, flat_path, water_extinction);
+                         * waterBeamThrough(light_direction, underwater_direction, flat_path, water.extinction);
         transmission = mix(flat_beam, transmission, detail_weight);
     }
     float footprint = render_pixel_span(length(camera_relative_position));
@@ -53,14 +51,14 @@ float foliage_response(int material_id, float cosine, float sun_height) {
     return wrap * mix(1.0, KV_LEAF_LIGHT, backlight);
 }
 
-SunLighting sunlight(Surface surface, int material_id, float scattering, float water_depth, Highlight highlight,
+SunLighting sunlight(Surface surface, int material_id, float scattering, WaterColumn water, Highlight highlight,
                      bool secondary) {
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
     vec3 light_direction = keyDir();
     vec3 beam = keyLight();
     bool leaves = isFoliage(material_id);
-    bool submerged = water_depth > 0.0;
+    bool submerged = water.depth > 0.0;
     vec3 shadow_normal = leaves ? light_direction : face_normal;
     float cosine = dot(face_normal, light_direction);
     float canopy_light = 0.0;
@@ -69,7 +67,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
     if (submerged) {
         vec3 underwater_direction = refractedSun(light_direction);
         transmission = submerged_transmission(camera_relative_position, face_normal, light_direction,
-                                              underwater_direction, water_depth);
+                                              underwater_direction, water);
         cosine = dot(face_normal, underwater_direction);
     } else if (surface.sky_access > 0.0 && (cosine > 0.0 || leaves)) {
         float openness = surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access);

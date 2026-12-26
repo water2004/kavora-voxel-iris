@@ -21,8 +21,8 @@ const uint mask_words = 16u * 16u * 16u / 32u;
 const uint mask_stride = mask_words + 1u;
 
 // Classify once after capture. All traversals use the same three-bit KV kind.
-// Partial blocks carry either three 9-bit axes or a mask handle. Glass and
-// leaves keep the original material and RGB needed for transmission.
+// Partial blocks carry either three 9-bit axes or a mask handle. Water, glass
+// and leaves keep the original material and RGB needed for transmission.
 const uint geometry_payload = 0x0fffffffu;
 const uint has_shape_mask = 1u << 28u;
 
@@ -30,7 +30,7 @@ uint encode_geometry(uvec2 voxel, uint kind, uint handle) {
     uint record = kind << 29u;
     if (kind == KV_PARTIAL)
         return record | (handle == 0u ? (voxel.y & geometry_payload) : (has_shape_mask | handle));
-    if (kind == KV_GLASS || kind == KV_LEAVES) return record | (voxel.x & geometry_payload);
+    if (kind == KV_WATER || kind == KV_GLASS || kind == KV_LEAVES) return record | (voxel.x & geometry_payload);
     return record;
 }
 

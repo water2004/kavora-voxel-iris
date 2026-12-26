@@ -9,7 +9,7 @@ float cloudEndpoint(vec2 screen_uv) {
     ivec2 size = ivec2(renderSize());
     ivec2 pixel = clamp(ivec2(screen_uv * size), ivec2(0), size - 1);
     float depth = front_depth(screen_uv);
-    bool water = visible_interface(pixel, depth).material == MAT_WATER;
+    bool water = isWater(visible_interface(pixel, depth).material);
     if (water) return cloud_limit(front_hit(screen_uv, depth));
     return cloud_limit(opaque_hit(screen_uv));
 }

@@ -57,7 +57,7 @@ const int SUBMERGED_SURFACE = 1;
 const int SECONDARY_HIT = 2;
 
 Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, int view_path,
-                      float water_depth, vec4 traced_irradiance) {
+                      WaterColumn water, vec4 traced_irradiance) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
@@ -82,7 +82,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
                              : ivec3(-1);
     LocalLighting local =
         local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction, secondary);
-    SunLighting sun = sunlight(surface, source.id, material.scattering, water_depth, highlight, secondary);
+    SunLighting sun = sunlight(surface, source.id, material.scattering, water, highlight, secondary);
 
     // Mirror energy is reserved for a later reflection query. Counting
     // the same energy here would brighten smooth surfaces twice.
@@ -96,7 +96,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     vec3 ambient = local.ambient * ((1.0 - covered) * corner + covered * (1.0 - KV_DIFFUSE_WEIGHT))
                  + KV_DIFFUSE_WEIGHT * traced_irradiance.rgb;
     ambient *= surface.material_ao;
-    if (isFoliage(source.id) && water_depth <= 0.0)
+    if (isFoliage(source.id) && water.depth <= 0.0)
         ambient += foliage_skylight(face_normal, surface.sky_access) * surface.material_ao;
     if (source.id == MAT_FOLIAGE) {
         float root_visibility = plant_exposure(cellSpace(surface.position));
@@ -104,7 +104,7 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
         sun.diffuse *= root_visibility;
         sun.specular *= root_visibility;
     }
-    if (source.id == MAT_FOLIAGE && water_depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
+    if (source.id == MAT_FOLIAGE && water.depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
     // Keep display gain out of feedback. The next bounce samples outgoing
     // radiance, so applying the slider to it would amplify light on each frame.
     vec3 emitted = KV_EMISSION * material.emission;

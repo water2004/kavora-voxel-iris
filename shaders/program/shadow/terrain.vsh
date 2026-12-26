@@ -48,11 +48,12 @@ void main() {
     capture_cell = -1;
     model_position = ivec3(round(32.0 - at_midBlock.xyz));
     if (resident(voxel_cell, volume_size)) {
-        if (detailed_block_shadows && terrain_material_id != MAT_WATER
+        bool water = isWater(terrain_material_id);
+        if (detailed_block_shadows && !water
             && !isFoliage(terrain_material_id) && !isGlassBlock(terrain_material_id))
             capture_cell = flatten(voxel_cell.xzy, extent.xz);
         // Publish each face once from its low-UV corner; never let water overwrite a waterlogged plant cutout.
-        if (terrain_material_id != MAT_WATER && all(lessThan(terrain_uv, mc_midTexCoord))) {
+        if (!water && all(lessThan(terrain_uv, mc_midTexCoord))) {
             mat3 normal_to_world_axes = mat3(shadowModelViewInverse) * normalMatrix;
             vec4 tangent = world_texture_tangent(shadowModelViewInverse);
             recordFace(voxel_cell, normal_to_world_axes * vaNormal, tangent.xyz, tangent.w,
