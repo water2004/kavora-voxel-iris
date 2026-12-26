@@ -12,7 +12,6 @@
 
 #include "/lib/surface/material.glsl"
 #include "/lib/light/probe_sampling.glsl"
-#include "/lib/world/screen_trace.glsl"
 #include "/lib/light/direct_sun.glsl"
 #include "/lib/light/local_lighting.glsl"
 

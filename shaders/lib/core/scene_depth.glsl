@@ -61,19 +61,4 @@ InterfaceLayer visible_interface(ivec2 pixel, float near_depth) {
     if ((code & DISTANT_INTERFACE) != 0u && near_depth < 1.0) return InterfaceLayer(vec2(0.0), MAT_NONE, 0.0);
     return InterfaceLayer(layer.xy, int(code & 255u), layer.w);
 }
-
-// Contact shadow rays use negative camera Z.
-float camera_z(float depth) {
-    float ndc_z = depth * 2.0 - 1.0;
-    return (gbufferProjectionInverse[2].z * ndc_z + gbufferProjectionInverse[3].z)
-           / (gbufferProjectionInverse[2].w * ndc_z + gbufferProjectionInverse[3].w);
-}
-
-// Contact shadows exclude the sky and the near hand depth range.
-bool opaque_trace_depth(vec2 screen_uv, out float surface_z) {
-    float depth = textureLod(depthtex1, sceneUV(screen_uv), 0.0).r;
-    if (depth >= 1.0 || depth < 0.56) return false;
-    surface_z = camera_z(depth);
-    return true;
-}
 #endif

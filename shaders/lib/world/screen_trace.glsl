@@ -20,7 +20,7 @@ float screen_edge_support(vec2 screen_uv) {
     return smoothstep(0.0, 2.0, min(edge_pixels.x, edge_pixels.y));
 }
 
-// Diffuse, glossy and sun rays validate the same opaque depth, including Voxy.
+// Diffuse and glossy rays validate the same opaque depth, including Voxy.
 // A diffuse sample covers a larger solid angle and needs less subpixel refinement.
 struct ScreenTraceBudget {
     int steps;
@@ -28,7 +28,6 @@ struct ScreenTraceBudget {
 };
 const ScreenTraceBudget glossy_trace = ScreenTraceBudget(KV_SSR_STEPS, 5);
 const ScreenTraceBudget diffuse_trace = ScreenTraceBudget(9, 2);
-const ScreenTraceBudget sunlight_trace = ScreenTraceBudget(15, 3);
 
 struct ScreenHit {
     vec2 uv;

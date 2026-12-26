@@ -92,12 +92,6 @@ const bool detailed_block_shadows = true;
 #else
 const bool detailed_block_shadows = false;
 #endif
-//#define KV_CONTACT_SHADOW
-#ifdef KV_CONTACT_SHADOW
-const bool enable_contact_shadows = true;
-#else
-const bool enable_contact_shadows = false;
-#endif
 #define KV_NORMAL 1.0 // [0.0 0.4 0.6 0.8 1.0 1.2 1.5]
 #define KV_ROUGHNESS 1.0 // [0.5 0.7 0.85 1.0 1.15 1.3 1.5]
 #define KV_CORAL_GLOW

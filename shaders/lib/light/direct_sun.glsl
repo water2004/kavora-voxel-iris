@@ -53,22 +53,6 @@ float foliage_response(int material_id, float cosine, float sun_height) {
     return wrap * mix(1.0, KV_LEAF_LIGHT, backlight);
 }
 
-// The distant renderer writes camera depth but has no shadow pass.
-// Use visible terrain to complete missing occlusion as the last loaded
-// sections and the light projection run out, even when looking down.
-float distant_sun_visibility(Surface surface, vec3 shadow_normal, vec3 light_direction, float coverage) {
-    float range = length(surface.position);
-    float fallback_weight = max(1.0 - coverage, smoothstep(0.58 * far, far, range));
-    if (fallback_weight <= 0.0) return 1.0;
-
-    float pixel_width = render_pixel_span(range);
-    vec3 origin = surface.position + shadow_normal * max(0.04, 0.72 * pixel_width);
-    ScreenHit blocker;
-    float occlusion = screenRay(origin, light_direction, range, sunlight_trace, false, blocker);
-    float sky_visibility = smoothstep(0.58, 1.0, surface.sky_access);
-    return mix(1.0, sky_visibility * (1.0 - occlusion), fallback_weight);
-}
-
 SunLighting sunlight(Surface surface, int material_id, float scattering, float water_depth, Highlight highlight,
                      bool secondary) {
     vec3 camera_relative_position = surface.position;
@@ -95,8 +79,13 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, float w
             SunShadow shadow = sample_sun_shadow(camera_relative_position, shadow_normal, secondary ? 1 : KV_SHADOW_TAPS);
             float incident = openness * cloudShadow(camera_relative_position);
             transmission = incident * mix(vec3(1.0), shadow.beam, shadow.coverage);
-            if (is_overworld && !secondary && peak(transmission) > 0.0)
-                transmission *= distant_sun_visibility(surface, shadow_normal, light_direction, shadow.coverage);
+            // Beyond the shadow map, sky light stays anchored to the terrain
+            // even when the occluder leaves the camera frustum.
+            if (is_overworld && !secondary) {
+                float distant = smoothstep(0.58 * far, far, length(camera_relative_position));
+                float fallback = max(1.0 - shadow.coverage, distant);
+                transmission *= mix(1.0, smoothstep(0.58, 1.0, surface.sky_access), fallback);
+            }
             canopy_light = incident * shadow.coverage * shadow.canopy;
         }
         float shading = max(0.0, dot(highlight.normal, light_direction));

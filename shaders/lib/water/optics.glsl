@@ -2,6 +2,7 @@
 #include "/lib/environment/reflection.glsl"
 #include "/lib/water/waves.glsl"
 #include "/lib/light/secondary.glsl"
+#include "/lib/world/screen_trace.glsl"
 
 struct OpticalPath {
     vec3 radiance;

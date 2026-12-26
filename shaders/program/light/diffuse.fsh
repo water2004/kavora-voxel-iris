@@ -1,6 +1,7 @@
 #include "/lib/core/scene_depth.glsl"
 #include "/lib/light/lighting.glsl"
 #include "/lib/light/secondary.glsl"
+#include "/lib/world/screen_trace.glsl"
 #include "/lib/environment/incident_sky.glsl"
 #include "/program/light/incident.glsl"
 #include "/lib/surface/vegetation.glsl"

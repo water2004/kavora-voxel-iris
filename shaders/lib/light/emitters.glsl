@@ -1,5 +1,3 @@
-#include "/lib/light/screen_trace.glsl"
-
 // A common pixel phase would move every partly occluded lamp in lockstep.
 // Anchor each aperture pattern to its emitter, including across grid scrolls.
 vec2 aperture_phase(ivec3 cell) {
@@ -115,44 +113,19 @@ vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, uint kind, float 
     return total;
 }
 
-struct LampRay {
-    ivec3 cell;
-    uint kind;
-    vec3 to_light;
-    vec3 direction;
-    float distance_squared;
-};
+// Partial coverage needs sampling only when the aperture cannot be resolved
+// analytically. A specular highlight can dominate even on a dark conductor.
+float aperture_budget(vec3 unoccluded, float background, float field_radiance) {
+    if (!temporal_sampling_enabled) return float(LAMP_SAMPLES);
 
-vec3 local_shadow(vec3 receiver_position, vec3 surface_normal, LampRay ray, BeamMasks visibility, uint lamp_bit,
-                  vec3 unoccluded, float background, float field_radiance) {
-    ivec3 receiver = ivec3(floor(receiver_position));
-    if (ray.cell == receiver) return vec3(1.0);
-    vec3 transmittance = vec3(1.0);
-    if ((visibility.clear_path & lamp_bit) == 0u) {
-        float budget = float(LAMP_SAMPLES);
-        if (temporal_sampling_enabled) {
-            // A bright specular lobe can dominate even on a dark conductor.
-            float signal = peak(unoccluded * KV_LAMPS);
-            float contrast = signal / (signal + background);
-            budget = mix(5.0, budget, smoothstep(0.0, 1.0, contrast));
+    float signal = peak(unoccluded * KV_LAMPS);
+    float contrast = signal / (signal + background);
+    float samples = mix(5.0, float(LAMP_SAMPLES), smoothstep(0.0, 1.0, contrast));
 
-            // The directional field is already part of this pixel. Spend the
-            // full aperture budget if this lamp can change it by one sample
-            // or more. Keep a visibility ray even for the faintest light.
-            float share = signal / max(1e-8, signal + field_radiance);
-            budget = mix(1.0, budget, smoothstep(0.0, 1.0, share * budget));
-        }
-        transmittance = lamp_visibility(receiver_position, ray.to_light, ray.cell, ray.kind, budget);
-    }
-    if (ray.distance_squared < 100.0 && peak(transmittance) > 0.01) {
-        float emitter_half_extent = ray.kind == KV_SOLID ? 0.5 : max(emitterRadius(ray.kind), 0.2);
-        float projected_half_extent =
-            emitter_half_extent / max(abs(ray.direction.x), max(abs(ray.direction.y), abs(ray.direction.z)));
-        float contact_range = min(sqrt(ray.distance_squared) - projected_half_extent - 0.08, 1.25);
-        transmittance *=
-            screenContactShadow(receiver_position - eyePoint(), surface_normal, ray.direction, contact_range);
-    }
-    return transmittance;
+    // Keep at least one ray. Spend the full budget when this lamp can
+    // change the directional field by one sample or more.
+    float share = signal / max(1e-8, signal + field_radiance);
+    return mix(1.0, samples, smoothstep(0.0, 1.0, share * samples));
 }
 
 vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 cached_diffuse,
@@ -208,10 +181,11 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         // diffuse term has been integrated entirely into the field.
         highlight *= gloss_weight;
         if (projection <= 0.0 && peak(highlight) <= 0.0) continue;
-        vec3 unoccluded = (light_cosine * projection * diffuse + highlight) * source;
-        LampRay ray = LampRay(cell, kind, to_light, light_direction, distance_squared);
-        source *= local_shadow(receiver_position, surface_normal, ray, visibility, lamp_bit, unoccluded,
-                               background, field_radiance);
+        if (cell != receiver && (visibility.clear_path & lamp_bit) == 0u) {
+            vec3 unoccluded = (light_cosine * projection * diffuse + highlight) * source;
+            float samples = aperture_budget(unoccluded, background, field_radiance);
+            source *= lamp_visibility(receiver_position, to_light, cell, kind, samples);
+        }
         if (projection > 0.0) sum += source * (light_cosine * projection);
         specular += source * highlight;
     }
