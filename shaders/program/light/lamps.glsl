@@ -66,7 +66,7 @@ void detailList(ivec3 base, int tile) {
         while ((mask.x | mask.y) != 0u && light_count <= DETAIL_LIMIT) {
             ivec3 cell = worldTakePoint(mask, brick);
             // Count the block once if any emitting face reaches the tile.
-            if (!reaches_tile(block_lamp(worldLoad(cell)), cell - base)) continue;
+            if (!reaches_tile(prepared_lamp(cell).source, cell - base)) continue;
             if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(world_slot_index(cell));
             light_count++;
         }
@@ -119,13 +119,13 @@ uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field, out boo
         uvec2 mask = worldPointMask(brick);
         while ((mask.x | mask.y) != 0u) {
             ivec3 target = worldTakePoint(mask, brick);
-            BlockLamp lamp = block_lamp(worldLoad(target));
+            PreparedLamp record = prepared_lamp(target);
+            BlockLamp lamp = record.source;
             // The cached and per-pixel fractions use the same probe lattice.
             // Every part shares this partition, even on opposite walls.
             vec3 offset = vec3(target - cell);
-            DiffuseSupport support = diffuse_support(lamp.level, lamp.shape.radius, lamp.tint);
-            float cached_share = 1.0 - detail_fraction(support, vec4(dot(offset, offset))).x;
-            cached_share *= 1.0 - extended_share(lamp.level, lamp.shape.radius, lamp.tint);
+            float cached_share = 1.0 - detail_fraction(record.support, vec4(dot(offset, offset))).x;
+            cached_share *= 1.0 - record.extended;
             while (lamp.parts != 0u) {
                 LampGeometry shape = take_lamp_part(lamp);
                 vec3 delta = vec3(target) + shape.center - receiver_position;

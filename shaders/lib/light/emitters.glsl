@@ -36,6 +36,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     ivec3 cell;
     uint lamp_bit;
     BlockLamp lamp;
+    DiffuseSupport support;
     lamp.parts = 0u;
     // Drain each source before advancing the cell cursor. Visibility bits
     // index blocks, so additional faces never shift the next lamp's bit.
@@ -43,7 +44,9 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (lamp.parts == 0u) {
             if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
             if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
-            lamp = block_lamp(worldLoad(cell));
+            PreparedLamp record = prepared_lamp(cell);
+            lamp = record.source;
+            support = record.support;
         }
         LampGeometry shape = take_lamp_part(lamp);
         vec3 to_light = vec3(cell) + shape.center - receiver_position;
@@ -55,7 +58,6 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (intensity <= 0.0) continue;
         float projection = 1.0;
         if (isolated < 1.0) {
-            DiffuseSupport support = diffuse_support(lamp.level, shape.radius, lamp.tint);
             projection = mix(receiver_fraction(footprint, cell, support), 1.0, isolated);
         }
         float gloss_weight = mix(nearLampWeight(distance_squared), 1.0, isolated);

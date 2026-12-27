@@ -1,29 +1,8 @@
 #ifndef KV_FIELD
 #define KV_FIELD
-#include "/lib/light/lamp_geometry.glsl"
+#include "/lib/light/prepared_lamp.glsl"
 #include "/lib/light/probe_grid.glsl"
-#include "/lib/light/lamp_cache.glsl"
 #include "/lib/light/held_lights.glsl"
-
-// Reserve the entire interpolation footprint of a lamp's own cell
-// for direct visibility. A powerful lamp can cast detailed shadows
-// beyond this footprint, within the apron covered by nextLamp.
-struct DiffuseSupport {
-    float outer_squared;
-    float inverse_width;
-};
-
-DiffuseSupport diffuse_support(float level, float radius, vec3 tint) {
-    const float outer_radius = NEAR_LAMP_RADIUS - 1.0;
-    const float inner_radius = 0.5 * NEAR_LAMP_RADIUS;
-    float reference = lampIntensity(1.0, inner_radius * inner_radius, panel_radius);
-    float power = peak(tint) * lampIntensity(level, inner_radius * inner_radius, radius);
-    float importance = saturate(power / reference);
-    const float cell_diagonal_squared = 3.0;
-    float inner = mix(cell_diagonal_squared, inner_radius * inner_radius, importance);
-    float outer = mix(inner_radius * inner_radius, outer_radius * outer_radius, importance);
-    return DiffuseSupport(outer, 1.0 / (outer - inner));
-}
 
 vec4 detail_fraction(DiffuseSupport support, vec4 squared_distances) {
     return clamp((support.outer_squared - squared_distances) * support.inverse_width, 0.0, 1.0);

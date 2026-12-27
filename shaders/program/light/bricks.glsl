@@ -1,4 +1,4 @@
-#include "/lib/light/lamp_geometry.glsl"
+#include "/lib/light/prepared_lamp.glsl"
 #include "/program/light/build_shapes.glsl"
 
 shared uint emitter_mask[2];
@@ -49,8 +49,7 @@ void main() {
     if (indexed_lamp(voxel.x)) {
         uint bit = 1u << (lane & 31u);
         atomicOr(emitter_mask[lane >> 5u], bit);
-        BlockLamp lamp = block_lamp(voxel);
-        if (extended_share(lamp.level, lamp.shape.radius, lamp.tint) > 0.0)
+        if (prepare_lamp(cell, voxel) > 0.0)
             atomicOr(extended_mask[lane >> 5u], bit);
     }
 

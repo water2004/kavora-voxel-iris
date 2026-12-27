@@ -65,7 +65,7 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
         if (lamp_bit == 0u) break;
         vec3 delta = vec3(lamp - cell);
         if (dot(delta, delta) > 15.0 * 15.0) continue;
-        BlockLamp source = block_lamp(worldLoad(lamp));
+        BlockLamp source = prepared_lamp(lamp).source;
         uint code = classify_beam(cell, lamp, source.shape);
         if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
         if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;

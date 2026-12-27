@@ -15,6 +15,8 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
     uvec2 sources = uvec2(0u);
     ivec3 target;
     BlockLamp lamp;
+    DiffuseSupport support;
+    float share;
     lamp.parts = 0u;
 
     // Drain each brick before fetching the next one. Keep the visibility
@@ -42,15 +44,16 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
         if (lamp.parts == 0u) {
             target = worldTakePoint(sources, brick);
             if (target == owner || target == cell) continue;
-            lamp = block_lamp(worldLoad(target));
+            PreparedLamp record = prepared_lamp(target);
+            lamp = record.source;
+            support = record.support;
+            share = record.extended;
         }
         LampGeometry shape = take_lamp_part(lamp);
         vec3 delta = vec3(target) + shape.center - receiver;
         float distance_squared = dot(delta, delta);
         float facing = dot(normal, delta);
         if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
-        float share = extended_share(lamp.level, shape.radius, lamp.tint);
-        DiffuseSupport support = diffuse_support(lamp.level, shape.radius, lamp.tint);
         float traced = receiver_fraction(footprint, target, support);
         float strength = (1.0 - traced) * share * lampIntensity(lamp.level, distance_squared, shape.radius);
         if (strength <= 0.0) continue;
