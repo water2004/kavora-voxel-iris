@@ -134,11 +134,20 @@ LampCandidates select_lamps(LampCursor cursor, vec3 normal) {
     return selection;
 }
 
-bool next_candidate(inout LampCandidates selection, inout LampCursor cursor, out ivec3 cell, out int ordinal) {
-    if (selection.cluster < 0) return next_lamp(cursor, cell, ordinal);
-    if ((selection.remaining.x | selection.remaining.y) == 0u) return false;
-    ordinal = take_first_bit(selection.remaining);
-    cell = cluster_source(selection.cluster, cursor.receiver, ordinal);
+// The cluster already excludes blocked lamps. The tile walk must consume
+// their ordinals too, or subsequent lamps would read the wrong visibility.
+bool next_candidate(inout LampCandidates selection, inout LampCursor cursor, out ivec3 cell, out bool clear_path) {
+    int ordinal;
+    if (selection.cluster < 0) {
+        do {
+            if (!next_lamp(cursor, cell, ordinal)) return false;
+        } while ((selection.visibility.opaque & beam_bit(ordinal)) != 0u);
+    } else {
+        if ((selection.remaining.x | selection.remaining.y) == 0u) return false;
+        ordinal = take_first_bit(selection.remaining);
+        cell = cluster_source(selection.cluster, cursor.receiver, ordinal);
+    }
+    clear_path = (selection.visibility.clear_path & beam_bit(ordinal)) != 0u;
     return true;
 }
 #endif

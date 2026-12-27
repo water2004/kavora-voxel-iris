@@ -115,8 +115,7 @@ struct LampCursor {
     uvec2 remaining_cells;
 };
 
-LampCursor begin_lamps(ivec3 receiver, int tile) {
-    int count = int(lamp_tiles[tile].source_count);
+LampCursor begin_lamps(ivec3 receiver, int tile, int count) {
     uvec2 bricks = uvec2(0u);
     if (count > sparse_lamp_capacity)
         bricks = uvec2(lamp_tiles[tile].near_sources[0], lamp_tiles[tile].near_sources[1]);

@@ -23,15 +23,16 @@ vec3 shade_near_lamps(vec3 receiver_position, ivec3 owner, vec3 surface_normal, 
     specular = vec3(0.0);
     int tile = receiver_tile_index(receiver_position);
     ivec3 receiver = ivec3(floor(receiver_position));
-    LampCursor cursor = begin_lamps(receiver, tile);
-    if (cursor.source_count == 0) return cached_diffuse;
+    int source_count = int(lamp_tiles[tile].source_count);
+    if (source_count == 0) return cached_diffuse;
+    LampCursor cursor = begin_lamps(receiver, tile, source_count);
     LampCandidates candidates = select_lamps(cursor, surface_normal);
 
     float isolated = isolated_share(tile, receiver_position);
     vec3 diffuse_light = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(albedo * diffuse_light * KV_LAMPS);
     ivec3 cell;
-    uint lamp_bit;
+    bool clear_path;
     BlockLamp lamp;
     DiffuseSupport support;
     lamp.parts = 0u;
@@ -39,10 +40,8 @@ vec3 shade_near_lamps(vec3 receiver_position, ivec3 owner, vec3 surface_normal, 
     // index blocks, so additional faces never shift the next lamp's bit.
     for (;;) {
         if (lamp.parts == 0u) {
-            int ordinal;
-            if (!next_candidate(candidates, cursor, cell, ordinal)) break;
-            lamp_bit = beam_bit(ordinal);
-            if (cell == owner || (candidates.visibility.opaque & lamp_bit) != 0u) continue;
+            if (!next_candidate(candidates, cursor, cell, clear_path)) break;
+            if (cell == owner) continue;
             PreparedLamp record = prepared_lamp(cell);
             lamp = record.source;
             support = record.support;
@@ -73,7 +72,7 @@ vec3 shade_near_lamps(vec3 receiver_position, ivec3 owner, vec3 surface_normal, 
         // diffuse term has been integrated entirely into the field.
         highlight *= specular_share;
         if (diffuse_share <= 0.0 && peak(highlight) <= 0.0) continue;
-        if (cell != receiver && (candidates.visibility.clear_path & lamp_bit) == 0u) {
+        if (cell != receiver && !clear_path) {
             vec3 unoccluded = (light_cosine * diffuse_share * albedo + highlight) * incoming;
             float samples = aperture_budget(unoccluded, background, field_radiance);
             incoming *= lamp_visibility(receiver_position, to_light, cell, shape, samples);

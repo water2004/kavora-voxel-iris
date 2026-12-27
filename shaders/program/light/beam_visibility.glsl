@@ -42,8 +42,8 @@ uint classify_beam(ivec3 receiver, ivec3 target, LampGeometry shape) {
 BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     BeamMasks masks = BeamMasks(0u, 0u);
     int tile = receiver_tile_index(vec3(cell) + 0.5);
-    LampCursor cursor = begin_lamps(cell, tile);
-    if (cursor.source_count == 0) return masks;
+    int source_count = int(lamp_tiles[tile].source_count);
+    if (source_count == 0) return masks;
     vec3 origin = vec3(cell) + 0.5 - eyePoint();
     vec4 clip = gbufferProjection * gbufferModelView * vec4(origin, 1.0);
     if (max(abs(clip.x), abs(clip.y)) > clip.w + 2.9 || dot(origin, origin) > 26.0 * 26.0) return masks;
@@ -60,7 +60,8 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     }
     // Keep only conclusive proofs in the spare bits of the existing
     // lobes. A missing proof, including a lamp beyond the mask, is unknown.
-    bool dense = cursor.source_count > sparse_lamp_capacity;
+    LampCursor cursor = begin_lamps(cell, tile, source_count);
+    bool dense = source_count > sparse_lamp_capacity;
     ivec3 lamp;
     int ordinal;
     uvec2 slots = uvec2(0);
