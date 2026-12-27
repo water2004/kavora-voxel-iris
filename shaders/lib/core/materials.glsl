@@ -88,8 +88,8 @@ struct LampOwner {
 
 // Both terrain light lists describe discrete emitters. Lava contributes
 // through surface hits, and emissive entities have no terrain cell.
-bool indexed_lamp(int material_id, float level) {
-    return level > 0.0 && material_id != MAT_LAVA && material_id != MAT_ENTITY;
+bool indexed_lamp(int material_id, bool emits_light) {
+    return emits_light && material_id != MAT_LAVA && material_id != MAT_ENTITY;
 }
 
 bool is_foliage(int id) {

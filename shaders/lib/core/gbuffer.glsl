@@ -73,7 +73,7 @@ SurfaceLighting unpack_surface_lighting(vec4 face_meta) {
     int material_id = block_material(surface_class);
     uint packed_light = uint(round(face_meta.w * 65535.0));
     float emission = float(packed_light & 15u) / 15.0;
-    int emitter = indexed_lamp(material_id, emission) ? surface_class : MAT_NONE;
+    int emitter = indexed_lamp(material_id, emission > 0.0) ? surface_class : MAT_NONE;
     float visibility = is_foliage(material_id) ? 1.0 : float((packed_light >> 4u) & 255u) / 255.0;
     return SurfaceLighting(material_id, emitter, emission, visibility, float(packed_light >> 12u) / 15.0);
 }

@@ -38,7 +38,7 @@ vec3 sample_lamp_color(sampler2D atlas, vec2 sprite_center, vec2 vertex_uv, vec3
 
 void record_regional_lamp(ivec3 block, int block_class, uint model, uint level, vec3 sprite_color) {
     int material_id = block_material(block_class);
-    if (!indexed_lamp(material_id, float(level))) return;
+    if (!indexed_lamp(material_id, level > 0u)) return;
     ivec3 section_offset = (block >> 4) - regional_section_origin();
     if (!resident(section_offset, regional_extent)) return;
     int page = regional_section_index(section_offset);

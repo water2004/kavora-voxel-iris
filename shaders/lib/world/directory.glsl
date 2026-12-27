@@ -8,7 +8,9 @@
 // Repeated vertices may set the same bit without adding duplicate lamps.
 const uint brick_edited = 1u;
 const uint brick_light_changed = 4u;
-const int local_brick_count = voxel_count / (4 * 4 * 4);
+// A brick occupies one 64-bit mask. Its bit addressing below is X, Z, Y.
+const int brick_edge = 4;
+const int local_brick_count = voxel_count / (brick_edge * brick_edge * brick_edge);
 const ivec3 regional_extent = ivec3(32, 16, 32);
 const int regional_section_count = regional_extent.x * regional_extent.y * regional_extent.z;
 
@@ -33,7 +35,7 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
 };
 
 bool indexed_lamp(uint packed_cell) {
-    return indexed_lamp(cell_material(packed_cell), cell_light_fraction(packed_cell));
+    return indexed_lamp(cell_material(packed_cell), cell_light_fraction(packed_cell) > 0.0);
 }
 
 // The fixed header describes bricks. Large tables live in a runtime-sized
@@ -79,7 +81,7 @@ ivec3 brick_offset_from_bit(int offset_index) {
 
 int local_brick_index(ivec3 cell) {
     ivec3 brick = cell >> 2;
-    return flatten(brick.xzy, voxel_extent.xz / 4);
+    return flatten(brick.xzy, voxel_extent.xz / brick_edge);
 }
 
 bool brick_was_edited(ivec3 cell) {

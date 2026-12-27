@@ -27,7 +27,7 @@ float held_light_change(vec3 eye_offset) {
         // Use relative motion at the receiver, not the speed in pixels.
         // The same short-range falloff regularizes both the light and its rate.
         float travel = length(to_light - to_previous);
-        change = max(change, saturate(2.0 * travel * inversesqrt(nearest + 0.38)));
+        change = max(change, saturate(2.0 * travel * inversesqrt(nearest + filament_spread_squared)));
     }
     return change;
 }

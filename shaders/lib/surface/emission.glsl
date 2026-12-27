@@ -10,6 +10,9 @@ float lamp_level_gain(float normalized_level) {
 // Effective half-widths of a compact filament and a whole block face.
 const float filament_radius = 0.083;
 const float panel_radius = 0.46;
+// Added to squared distance in the falloff denominator. The history
+// response to a moving hand uses the same finite source width.
+const float filament_spread_squared = 0.38;
 
 // Smooth handoff radius between per-lamp direct shading (near) and the coarse voxel light field (far).
 const float NEAR_LAMP_RADIUS = 4.0;
@@ -30,7 +33,7 @@ float lamp_intensity(float normalized_level, float dist_squared, float radius) {
     float edge_fade = max(0.0, 1.0 - dist_squared / (reach_radius * reach_radius));
     const float small_area = filament_radius * filament_radius;
     const float area_range = panel_radius * panel_radius - small_area;
-    float area_spread = mix(0.38, 1.82, (radius * radius - small_area) / area_range);
+    float area_spread = mix(filament_spread_squared, 1.82, (radius * radius - small_area) / area_range);
     return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lamp_level_gain(normalized_level)
            * edge_fade * edge_fade / (dist_squared + area_spread);
 }

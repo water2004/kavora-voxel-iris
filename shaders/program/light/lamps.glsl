@@ -10,6 +10,8 @@ const ivec3 workGroups = ivec3(16, 16, 8);
 const uint column_count = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
 const uint tile_lanes = column_count * gl_WorkGroupSize.z;
 const int slice_height = receiver_tile_edge / int(gl_WorkGroupSize.z);
+const float tile_half_extent = 0.5 * float(receiver_tile_edge);
+const float brick_half_extent = 0.5 * float(brick_edge);
 const int bricks_per_lane = (candidate_bricks + int(tile_lanes) - 1) / int(tile_lanes);
 shared uint lane_offsets[tile_lanes];
 shared uint visible_water_rows[column_count];
@@ -53,7 +55,8 @@ bool reaches_tile(BlockLamp lamp, ivec3 cell_offset) {
     float reach = lamp_reach(lamp.normalized_level);
     while (lamp.parts != 0u) {
         LampGeometry shape = take_lamp_part(lamp);
-        vec3 gap = max(abs(vec3(cell_offset) + shape.center - 4.0) - 4.0, vec3(0.0));
+        vec3 from_center = vec3(cell_offset) + shape.center - tile_half_extent;
+        vec3 gap = max(abs(from_center) - tile_half_extent, vec3(0.0));
         if (dot(gap, gap) < reach * reach) return true;
     }
     return false;
@@ -67,8 +70,8 @@ void write_near_sources(ivec3 tile_origin, int tile) {
     uvec2 nearby_bricks = uvec2(0);
     for (int brick_index = 0; brick_index < int(source_brick_count); brick_index++) {
         ivec3 brick = source_brick_origin(tile_origin, int(source_bricks[brick_index]));
-        ivec3 brick_offset = (brick - near_list_origin(tile_origin)) / 4;
-        if (all(lessThan(uvec3(brick_offset), uvec3(4)))) {
+        ivec3 brick_offset = (brick - near_list_origin(tile_origin)) / brick_edge;
+        if (all(lessThan(uvec3(brick_offset), uvec3(near_bricks_per_axis)))) {
             int bit = brick_bit_index(brick_offset);
             nearby_bricks[bit >> 5] |= 1u << (bit & 31);
         }
@@ -93,15 +96,18 @@ void write_near_sources(ivec3 tile_origin, int tile) {
 // All bright emitters, including those outside the contact neighbourhood.
 // Sorted brick indices let us publish a page once, after its final bit.
 void write_projected_sources(ivec3 tile_origin, int tile) {
-    // Each source brick extends two blocks from its center. A receiver
-    // tile extends four. Reject only when even their closest points miss.
+    // Compare the two boxes at their closest points, including sources
+    // on the far edge of a brick and receivers on the near edge of a tile.
+    const float half_extent_sum = tile_half_extent + brick_half_extent;
+    const float center_offset = tile_half_extent - brick_half_extent;
     uint pages = 0u;
     int page = -1;
     uint brick_bits = 0u;
     for (int index = 0; index < int(source_brick_count); ++index) {
         int brick_index = int(source_bricks[index]);
         ivec3 brick = source_brick_origin(tile_origin, brick_index);
-        vec3 gap = max(abs(vec3(brick - tile_origin) - 2.0) - 6.0, vec3(0.0));
+        vec3 center_delta = vec3(brick - tile_origin) - center_offset;
+        vec3 gap = max(abs(center_delta) - half_extent_sum, vec3(0.0));
         if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS) continue;
         uvec2 extended = extended_sources[local_brick_index(brick)];
         if ((extended.x | extended.y) == 0u) continue;
@@ -170,7 +176,7 @@ uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_
 bool halo_changed(ivec3 tile_origin) {
     ivec3 previous_origin = tile_origin + voxel_origin() - cell_origin_at(previousCameraPositionInt);
     ivec3 last_origin = voxel_extent - receiver_tile_edge;
-    const ivec3 margin = ivec3(4 * lamp_halo);
+    const ivec3 margin = ivec3(brick_edge * lamp_halo);
     return min(tile_origin, margin) != min(previous_origin, margin)
            || min(last_origin - tile_origin, margin) != min(last_origin - previous_origin, margin);
 }

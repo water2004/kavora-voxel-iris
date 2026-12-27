@@ -3,14 +3,18 @@
 #include "/lib/world/directory.glsl"
 // A tile can be rebuilt without changing any light at its receivers.
 const uint lamp_field_changed = 16u;
-// One tile is one scroll step of the voxel window. A source brick is 4³.
+// One receiver tile moves with the voxel window. In a dense tile the
+// near list adds one source brick on either side: 8 + 2 * 4 = 16 blocks.
+// Those 4³ bricks fit one 64-bit mask. Offsets in lamp_cluster.glsl
+// occupy exactly four bits per axis.
 const int receiver_tile_edge = voxel_scroll_step;
+const int near_bricks_per_axis = receiver_tile_edge / brick_edge + 2;
 const int receiver_tile_count = voxel_count / (receiver_tile_edge * receiver_tile_edge * receiver_tile_edge);
 const int sparse_lamp_capacity = 8;
 // A bit per 4³ source brick, plus a summary of the occupied words.
 // The same index covers the near list and every extended shadow caster.
-const int lamp_halo = int(ceil(LAMP_RADIUS / 4.0));
-const int lamp_span = receiver_tile_edge / 4 + 2 * lamp_halo;
+const int lamp_halo = int(ceil(LAMP_RADIUS / float(brick_edge)));
+const int lamp_span = receiver_tile_edge / brick_edge + 2 * lamp_halo;
 const int candidate_bricks = lamp_span * lamp_span * lamp_span;
 const int brick_words = (candidate_bricks + 31) / 32;
 
@@ -29,7 +33,7 @@ struct LampTile {
 
 ivec3 source_brick_origin(ivec3 tile_origin, int index) {
     ivec3 offset = ivec3(index % lamp_span, index / (lamp_span * lamp_span), (index / lamp_span) % lamp_span);
-    return tile_origin + 4 * (offset - lamp_halo);
+    return tile_origin + brick_edge * (offset - lamp_halo);
 }
 
 layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
@@ -86,7 +90,7 @@ ivec3 receiver_tile_origin(ivec3 cell) {
 }
 
 ivec3 near_list_origin(ivec3 receiver_cell) {
-    return receiver_tile_origin(receiver_cell) - 4;
+    return receiver_tile_origin(receiver_cell) - brick_edge;
 }
 
 // The first eight bits in a bounce record identify open corners in XZY order.
@@ -139,7 +143,7 @@ bool next_lamp(inout LampCursor cursor, out ivec3 cell, out int ordinal) {
         while ((cursor.remaining_cells.x | cursor.remaining_cells.y) == 0u) {
             if ((cursor.remaining_bricks.x | cursor.remaining_bricks.y) == 0u) return false;
             ivec3 brick_offset = brick_offset_from_bit(take_first_bit(cursor.remaining_bricks));
-            cursor.brick_origin = near_list_origin(receiver) + 4 * brick_offset;
+            cursor.brick_origin = near_list_origin(receiver) + brick_edge * brick_offset;
             vec3 gap = max(abs(vec3(cursor.brick_origin) + 2.0 - center) - 2.5, vec3(0.0));
             if (dot(gap, gap) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
             cursor.remaining_cells = brick_lamp_mask(cursor.brick_origin);
