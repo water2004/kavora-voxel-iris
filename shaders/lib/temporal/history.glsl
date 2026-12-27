@@ -1,6 +1,8 @@
 // colortex10.a stores the PREVIOUS frame's distance in blocks, not
 // colortex7's motion tag. Negative values exclude non-static receivers
 // from the static TAA path. Keep within the finite range of a half-float attachment.
+// A common finite distance lets sky pixels use the same relative-error test.
+const float sky_history_distance = 1e4;
 const float SKY_HISTORY = -1.0;
 const float FORWARD_HISTORY = -1.5;
 const float ACTOR_HISTORY = -2.0;
@@ -42,6 +44,6 @@ HistorySurface previous_surface(sampler2D history_color, vec2 previous_uv) {
     else if (foliage)
         distance_to_eye = max(0.1, -1.0 / tag - 1.0);
     else if (sky)
-        distance_to_eye = 1e4;
+        distance_to_eye = sky_history_distance;
     return HistorySurface(tag, actor, foliage, sky, distance_to_eye);
 }

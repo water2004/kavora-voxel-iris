@@ -31,7 +31,7 @@ void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     vec4 current = texelFetch(colortex7, pixel, 0);
     SceneHit front = front_hit(uv);
-    Reprojection motion = reprojectPixel(pixel, uv, current.a, front);
+    Reprojection motion = reproject_pixel(pixel, uv, current.a, front);
 #ifdef KV_SR
     export_frame(front.near_depth, uv, motion);
 #endif
