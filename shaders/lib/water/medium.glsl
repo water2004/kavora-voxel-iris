@@ -6,8 +6,9 @@
 struct WaterColumn {
     float depth;
     vec3 extinction;
+    float sky_access;
 };
-const WaterColumn DRY = WaterColumn(0.0, vec3(0.0));
+const WaterColumn DRY = WaterColumn(0.0, vec3(0.0), 0.0);
 
 const float WATER_ETA = 1.0 / 1.333;
 float waterFresnel(float incident_cosine) {

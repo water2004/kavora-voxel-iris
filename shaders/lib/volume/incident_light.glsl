@@ -25,7 +25,6 @@ struct MediumLight {
     vec3 beam_transmission;
     float probe_coverage;
     float sky_access;
-    float voxel_coverage;
     float medium_fraction;
 };
 
@@ -40,7 +39,7 @@ vec3 probeLamp(uvec2 entry, vec3 ray, float anisotropy) {
 }
 
 MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool underwater) {
-    MediumLight lighting = MediumLight(vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0, 0.0);
+    MediumLight lighting = MediumLight(vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0);
     vec3 grid_position = sample_position - 0.5;
     ivec3 base = ivec3(floor(grid_position));
     vec3 cell_fraction = fract(grid_position);
@@ -62,7 +61,6 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
         float sky_access =
             mix(distant_sky_access, type == KV_AIR ? distant_sky_access : skyAccess(voxel), voxel_coverage);
         lighting.medium_fraction += corner_weight;
-        lighting.voxel_coverage += corner_weight * voxel_coverage;
         lighting.sky_access += corner_weight * sky_access;
         uvec2 stationary = lampAt(cell);
         lighting.lamps += corner_weight * energy(stationary.x);
@@ -96,6 +94,5 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
     lighting.beam_transmission /= max(1e-5, lighting.probe_coverage);
     lighting.probe_coverage *= inverse_fill;
     lighting.sky_access *= inverse_fill;
-    lighting.voxel_coverage *= inverse_fill;
     return lighting;
 }

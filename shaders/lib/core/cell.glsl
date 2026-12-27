@@ -106,8 +106,8 @@ uvec3 modelAxes(uvec2 voxel) {
     return unpack_model_axes(voxel.y);
 }
 
-float captured_sky_light(uvec2 voxel) {
-    return float(max(0, findMSB(voxel.y >> 27u))) * 0.25;
+float captured_sky_light(uint bounds) {
+    return float(max(0, findMSB(bounds >> 27u))) * 0.25;
 }
 
 // Packs one voxel's material, glow level, and 6-bit RGB color into a 32-bit uint for atomicMax capture:

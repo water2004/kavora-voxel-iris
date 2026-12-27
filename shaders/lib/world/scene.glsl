@@ -56,7 +56,7 @@ float skyAccess(uvec2 voxel) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
     if (voxel.x == 0u) return 1.0;
-    return captured_sky_light(voxel);
+    return captured_sky_light(voxel.y);
 }
 
 bool model_hit(uint handle, uint bounds, vec3 local_origin, vec3 inverse_direction, float enter, float leave,

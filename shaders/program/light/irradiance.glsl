@@ -68,7 +68,7 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
     vec3 flux = ambient + KV_LAMPS * lampIrradiance(adjacent, face_normal);
     float cosine = max(0.0, dot(face_normal, submerged ? refractedSun(illumination.light_direction)
                                                        : illumination.light_direction));
-    if (cosine > 0.0 && (sky_access > 0.0 || submerged)) {
+    if (cosine > 0.0) {
         ivec3 probe_cell = adjacent - gridBase();
         vec3 sun_transmission = inGrid(probe_cell) ? unpackUnorm4x8(directProbe(gridIndex(probe_cell)).x).rgb
                                                    : vec3(smoothstep(0.68, 1.0, sky_access));

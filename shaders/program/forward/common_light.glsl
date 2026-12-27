@@ -14,10 +14,9 @@ vec3 compute_forward_light(vec3 pos_relative_to_camera, vec2 block_and_sky_light
     vec3 local_lamp_light = mix(vec3(vanilla_block_light), lampEstimate(voxel_cell), inside_volume_trust);
     vec3 total_light = ambientSky(world_normal, block_and_sky_light.y) + KV_LAMPS * local_lamp_light + vec3(0.0035);
 
-    if (block_and_sky_light.y > 0.0 && sun_facing_cosine > 0.0) {
-        float sky_factor = smoothstep(0.0, 0.64, block_and_sky_light.y);
-        total_light += keyLight() * sun_facing_cosine * sky_factor
-                       * shadowAt(pos_relative_to_camera, world_normal, 1) * cloudShadow(pos_relative_to_camera);
+    if (sun_facing_cosine > 0.0) {
+        vec3 visibility = solar_visibility(pos_relative_to_camera, world_normal, block_and_sky_light.y);
+        total_light += keyLight() * sun_facing_cosine * visibility * cloudShadow(pos_relative_to_camera);
     }
     return total_light;
 }

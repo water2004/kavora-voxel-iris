@@ -16,19 +16,19 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     float detail_weight = 1.0 - smoothstep(37.0, 53.0, length(camera_relative_position.xz));
     vec3 transmission = vec3(0.0);
     if (detail_weight > 0.0 && worldContains(ivec3(floor(voxel_position)))) {
-        float traced_path;
-        transmission = waterSunlight(voxel_position, light_direction, underwater_direction, traced_path);
-        if (traced_path > 0.0)
-            water_path = mix(water_path, traced_path, detail_weight);
-        else
-            detail_weight = 0.0;
+        WaterExit path;
+        transmission = waterSunlight(voxel_position, light_direction, underwater_direction, path);
+        // A ray stopped by terrain is a valid shadow. Only a missing
+        // interface needs the flat-water approximation.
+        if (path.distance > 0.0) water_path = mix(water_path, path.distance, detail_weight);
+        else if (!path.blocked) detail_weight = 0.0;
     } else {
         detail_weight = 0.0;
     }
     // A valid near hit already sampled both shadow maps at the interface.
     if (detail_weight < 1.0) {
         vec3 entry = camera_relative_position + underwater_direction * flat_path;
-        vec3 flat_beam = shadowAt(entry, light_direction, 1) * cloudShadow(entry)
+        vec3 flat_beam = solar_visibility(entry, light_direction, water.sky_access) * cloudShadow(entry)
                          * waterBeamThrough(light_direction, underwater_direction, flat_path, water.extinction);
         transmission = mix(flat_beam, transmission, detail_weight);
     }
@@ -69,21 +69,14 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, WaterCo
         transmission = submerged_transmission(camera_relative_position, face_normal, light_direction,
                                               underwater_direction, water);
         cosine = dot(face_normal, underwater_direction);
-    } else if (surface.sky_access > 0.0 && (cosine > 0.0 || leaves)) {
-        float openness = surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access);
+    } else if (cosine > 0.0 || leaves) {
         if (material_id == MAT_HAND) {
-            transmission = vec3(openness);
+            // The first-person model has its own projection and no world-space receiver.
+            transmission = vec3(surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access));
         } else {
             SunShadow shadow = sample_sun_shadow(camera_relative_position, shadow_normal, secondary ? 1 : KV_SHADOW_TAPS);
-            float incident = openness * cloudShadow(camera_relative_position);
-            // Chunk availability depends on horizontal distance. Retain any
-            // known blocker there, even if its shadow reaches unloaded terrain.
-            float sky_visibility = is_overworld ? smoothstep(0.58, 1.0, surface.sky_access) : 1.0;
-            float terrain_edge = smoothstep(0.58 * far, far, length(camera_relative_position.xz));
-            vec3 mapped_beam = shadow.beam * mix(1.0, sky_visibility, terrain_edge);
-            // Blend directly to skylight. Fading to white first creates a
-            // bright band when both the map and skylight indicate occlusion.
-            transmission = incident * mix(vec3(sky_visibility), mapped_beam, shadow.coverage);
+            float incident = surface.height_visibility * cloudShadow(camera_relative_position);
+            transmission = incident * solar_visibility(shadow, camera_relative_position, surface.sky_access);
             canopy_light = incident * shadow.coverage * shadow.canopy;
         }
         float shading = max(0.0, dot(highlight.normal, light_direction));
@@ -110,7 +103,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, WaterCo
         direct += beam * intercepted * KV_LEAF_LIGHT;
     } else if (scattering > 0.0 && dot(highlight.normal, light_direction) < 0.0) {
         vec3 exit_position = camera_relative_position - face_normal * 1.025;
-        vec3 visibility = shadowAt(exit_position, -face_normal, 1) * cloudShadow(exit_position);
+        vec3 visibility = solar_visibility(exit_position, -face_normal, surface.sky_access) * cloudShadow(exit_position);
         direct += beam * visibility * scattering * max(0.0, -dot(highlight.normal, light_direction))
                   * (0.36 + 0.52 * forward);
     }

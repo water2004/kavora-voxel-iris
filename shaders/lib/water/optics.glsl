@@ -67,7 +67,7 @@ vec4 registered_bed(vec3 hit_position) {
 // Attenuate each path over its own length before blending at a silhouette.
 OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath background, vec3 extinction) {
     vec3 light_direction = keyDir();
-    vec3 sun = keyLight() * shadowAt(origin, light_direction, 1) * openness * cloudShadow(origin);
+    vec3 sun = keyLight() * solar_visibility(origin, light_direction, openness) * cloudShadow(origin);
     WaterMedium medium =
         waterMedium(direction, skyIrradiance() * openness, cellFlux(origin), sun, light_direction, extinction);
     OpticalPath screen;
@@ -82,7 +82,7 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath
         fallback = OpticalPath(bed.rgb, length(hit.point - origin));
         if (bed.a < 0.999) {
             float depth = max(0.01, origin.y - hit.point.y);
-            vec3 bottom = hitRadiance(hit, direction, WaterColumn(depth, extinction));
+            vec3 bottom = hitRadiance(hit, direction, WaterColumn(depth, extinction, openness));
             fallback.radiance = mix(bottom, bed.rgb, bed.a);
         }
     } else if (background.travel <= 0.0) {

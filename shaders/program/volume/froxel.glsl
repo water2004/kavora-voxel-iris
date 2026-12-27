@@ -107,13 +107,13 @@ vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_le
     vec3 light = keyDir();
     vec3 refracted_direction = refractedSun(light);
     float anisotropy = 0.4;
-    float water_distance = 0.0;
-    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction, water_distance);
+    WaterExit path;
+    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction, path);
     float scatter_cosine = clamp(dot(ray, refracted_direction), -1.0, 1.0);
     float lobe = mix(henyey_greenstein(scatter_cosine, 0.47), henyey_greenstein(scatter_cosine, 0.78), 0.24);
     float gain = is_end || is_nether
                      ? 1.0
-                     : beamGain(sample_position, light, refracted_direction, water_distance,
+                     : beamGain(sample_position, light, refracted_direction, path.distance,
                                 slice_length * (ray.xz - ray.y * refracted_direction.xz / refracted_direction.y));
     vec3 sun = atmosphericBeam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
     MediumLight lightField = mediumLight(sample_position, ray, anisotropy, true);
@@ -147,32 +147,19 @@ vec4 endDust(vec3 world_position, vec3 ray, float width) {
 
 vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float slice_start, float slice_length,
                             vec3 light_direction, float scatter_cosine) {
-    float sky_access = field.sky_access;
-    float voxel_coverage = field.voxel_coverage;
-    vec3 transmittance = vec3(sky_access);
-    if (sky_access > 0.01) {
-        float probe_weight = field.probe_coverage * (1.0 - smoothstep(0.55, 0.8, scatter_cosine));
-        if (voxel_coverage < 1.0 && probe_weight < 0.999) transmittance *= shadowAt(eye_offset, light_direction, 1);
-        if (voxel_coverage > 0.0 && probe_weight < 0.999) {
-            // In the bright forward cone, filter the projected slice along the
-            // camera ray before compositing. Both taps share the cloud shadow.
-            vec3 incident;
-            if (scatter_cosine > 0.64 && slice_start > 1.0) {
-                vec3 filter_offset = ray * ((slice_length) * 0.272);
-                incident = 0.5
-                           * (shadowAt(eye_offset - filter_offset, light_direction, 1)
-                              + shadowAt(eye_offset + filter_offset, light_direction, 1));
-            } else
-                incident = shadowAt(eye_offset, light_direction, 1);
-            transmittance = mix(transmittance, incident, voxel_coverage);
-        }
-        if (light_direction.y > 0.04 && probe_weight < 0.999
-            && max(max(transmittance.r, transmittance.g), transmittance.b) > 0.012)
-            transmittance *= cloudShadow(eye_offset);
-        if (probe_weight > 0.0) transmittance = mix(transmittance, field.beam_transmission, probe_weight);
-    } else
-        transmittance = vec3(0.0);
-    return transmittance;
+    float probe_weight = field.probe_coverage * (1.0 - smoothstep(0.55, 0.8, scatter_cosine));
+    if (probe_weight >= 0.999) return field.beam_transmission;
+    vec3 incident;
+    if (scatter_cosine > 0.64 && slice_start > 1.0) {
+        // In the forward cone, filter along the slice and share the cloud sample.
+        vec3 offset = ray * (slice_length * 0.272);
+        incident = 0.5 * (solar_visibility(eye_offset - offset, light_direction, field.sky_access)
+                        + solar_visibility(eye_offset + offset, light_direction, field.sky_access));
+    } else {
+        incident = solar_visibility(eye_offset, light_direction, field.sky_access);
+    }
+    if (light_direction.y > 0.04 && peak(incident) > 0.012) incident *= cloudShadow(eye_offset);
+    return mix(incident, field.beam_transmission, probe_weight);
 }
 
 void main() {

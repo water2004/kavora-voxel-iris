@@ -55,16 +55,18 @@ void main() {
     WaterColumn water = DRY;
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     float depth = front_depth(uv);
-    int interface_id = visible_interface(pixel, depth).material;
+    InterfaceLayer layer = visible_interface(pixel, depth);
+    int interface_id = layer.material;
     bool is_under_water = material_id != MAT_HAND && isWater(interface_id);
     if (is_overworld && material_id != MAT_HAND) {
         if (isEyeInWater == 1 && !is_under_water) {
-            water = WaterColumn(max(0.05, -opaque.position.y), waterAttenuation(viewerClimate()));
+            water = WaterColumn(max(0.05, -opaque.position.y), waterAttenuation(viewerClimate()), sky_light);
         } else if (isEyeInWater != 1 && is_under_water) {
             SceneHit entry = front_hit(uv, depth);
             if (entry.found) {
                 vec3 color = interface_id == MAT_COLORED_WATER ? texelFetch(colortex4, pixel, 0).rgb : vec3(1.0);
-                water = WaterColumn(max(0.0, entry.position.y - opaque.position.y), water_extinction(interface_id, color));
+                water = WaterColumn(max(0.0, entry.position.y - opaque.position.y),
+                                    water_extinction(interface_id, color), layer.sky);
             }
         }
     }

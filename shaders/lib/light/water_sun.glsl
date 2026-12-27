@@ -4,12 +4,11 @@
 // The shadow atlas accumulates extinction along the straight air beam.
 // Query it at the interface. Only the bent segment below it absorbs water.
 vec3 waterSunlight(vec3 sample_position, vec3 light_direction, vec3 refracted_direction,
-                   out float water_distance) {
-    vec3 tint, extinction;
-    water_distance = beamLength(sample_position, refracted_direction, length(vec3(extent)), tint, extinction);
-    if (water_distance < 0.0) return vec3(0.0);
-    vec3 surface_position = sample_position + refracted_direction * (water_distance + 0.012);
-    vec3 transmission = shadowAt(surface_position - eyePoint(), light_direction, 1);
-    if (light_direction.y > 0.04) transmission *= cloudShadow(surface_position - eyePoint());
-    return tint * transmission * waterBeamThrough(light_direction, refracted_direction, water_distance, extinction);
+                   out WaterExit path) {
+    path = trace_water_exit(sample_position, refracted_direction, length(vec3(extent)));
+    if (path.distance < 0.0) return vec3(0.0);
+    vec3 entry = sample_position - eyePoint() + refracted_direction * (path.distance + 0.012);
+    vec3 transmission = solar_visibility(entry, light_direction, path.sky_access);
+    if (light_direction.y > 0.04) transmission *= cloudShadow(entry);
+    return path.tint * transmission * waterBeamThrough(light_direction, refracted_direction, path.distance, path.extinction);
 }

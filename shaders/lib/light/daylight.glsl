@@ -37,8 +37,19 @@ vec3 foliage_skylight(vec3 face_normal, float sky_access) {
     return (0.28 * KV_LEAF_LIGHT) * ambientSky(-face_normal, sky_access);
 }
 
-vec3 shadowAt(vec3 position, vec3 normal, int sample_count) {
-    SunShadow shadow = sample_sun_shadow(position, normal, sample_count);
-    return mix(vec3(1.0), shadow.beam, shadow.coverage);
+// Skylight measures the opening above a block. A low sun can reach under
+// that opening from the side. Only estimate visibility from skylight where
+// the shadow map or the resident terrain can no longer answer the query.
+vec3 solar_visibility(SunShadow shadow, vec3 position, float sky_access) {
+    if (!is_overworld) return shadow.beam;
+    float fallback = smoothstep(0.58, 1.0, sky_access);
+    float terrain_edge = smoothstep(0.58 * far, far, length(position.xz));
+    // A known blocker stays dark even if the terrain behind it is missing.
+    vec3 mapped = shadow.beam * mix(1.0, fallback, terrain_edge);
+    return mix(vec3(fallback), mapped, shadow.coverage);
+}
+
+vec3 solar_visibility(vec3 position, vec3 normal, float sky_access) {
+    return solar_visibility(sample_sun_shadow(position, normal, 1), position, sky_access);
 }
 #endif
