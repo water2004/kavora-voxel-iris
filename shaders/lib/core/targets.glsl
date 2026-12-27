@@ -11,11 +11,11 @@ const int colortex7Format = RGBA16F;  // composed HDR
 const int colortex8Format = RGBA16F;  // forward transparency
 const int colortex9Format = RGBA16F;  // premultiplied cloud radiance and opacity
 const int colortex10Format = RGBA16F; // history RGB and previous range
-const int colortex11Format = RGBA16F;
-const int colortex12Format = RGBA16F;
+const int colortex11Format = RGBA16F; // diffuse sample, then previous cloud layer, then horizontal bloom
+const int colortex12Format = RGBA16F; // diffuse receiver, then vertical bloom and log luminance
 const int colortex13Format = RG16F;  // cloud mean range and receiver distance
-const int colortex14Format = RGBA16F;
-const int colortex15Format = RG16F;
+const int colortex14Format = RGBA16F; // fresh cloud radiance and opacity
+const int colortex15Format = RG16F;  // fresh cloud range and terrain stop
 */
 #ifdef KV_SR
 /* Composite 4 exports current-to-previous UV and device depth to SR.

@@ -1,11 +1,14 @@
 #include "/lib/light/history.glsl"
 
-// Opaque radiance is stored on last frame's jittered grid.
+// Callers already applied camera and wind displacement. Both opaque
+// radiance and the irradiance receiver grid follow the previous raster
+// jitter, unlike resolved TAA history. Return logical UVs so each caller
+// can map them to its own texel grid.
 bool previous_projection(vec3 previous_position, out vec2 previous_uv) {
     if (!has_view_history()) return false;
-    vec4 previous_viewport = light_viewport[1 - (frameCounter & 1)];
+    vec2 previous_jitter_uv = light_viewport[1 - (frameCounter & 1)].xy;
     vec4 clip = gbufferPreviousProjection * (gbufferPreviousModelView * vec4(previous_position, 1.0));
     if (clip.w <= 0.0) return false;
-    previous_uv = clip.xy * (0.5 / clip.w) + 0.5 + previous_viewport.xy;
+    previous_uv = clip.xy * (0.5 / clip.w) + 0.5 + previous_jitter_uv;
     return all(lessThan(abs(previous_uv - 0.5), vec2(0.5)));
 }

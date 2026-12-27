@@ -5,7 +5,7 @@
 in vec2 uv;
 uniform sampler2D colortex14;
 
-// Quarter-resolution volumetric cloud raymarch outputs:
+// Low-resolution volumetric cloud raymarch outputs:
 //   colortex14 (cloud_layer_out):  rgb = fog-attenuated cloud radiance, a = cloud opacity
 //   colortex15 (cloud_depths_out): x = effective cloud distance, y = terrain stop distance
 /* RENDERTARGETS: 14,15 */
