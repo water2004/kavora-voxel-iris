@@ -15,12 +15,13 @@ void main() {
     float weight_sum = 0.0;
     float center_log_light = 0.0;
 
-    for (int offset = -6; offset <= 6; offset++) {
+    for (int offset = -bloom_radius_taps; offset <= bloom_radius_taps; offset++) {
         float horizontal_offset = float(offset);
-        float gaussian_weight = exp(-horizontal_offset * horizontal_offset * 0.083);
-        vec3 sample_rgb = textureLod(colortex10, uv + vec2(horizontal_offset * 3.0 / viewWidth, 0.0), 0.0).rgb;
-        if (offset == 0) center_log_light = logLight(sample_rgb);
-        blurred_light += gaussian_weight * bloomFlux(sample_rgb);
+        float gaussian_weight = bloom_weight(horizontal_offset);
+        vec2 sample_uv = uv + vec2(horizontal_offset * bloom_spacing_pixels / viewWidth, 0.0);
+        vec3 sample_rgb = textureLod(colortex10, sample_uv, 0.0).rgb;
+        if (offset == 0) center_log_light = log_luminance(sample_rgb);
+        blurred_light += gaussian_weight * bloom_flux(sample_rgb);
         weight_sum += gaussian_weight;
     }
 
