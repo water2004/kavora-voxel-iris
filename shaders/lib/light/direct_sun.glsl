@@ -76,14 +76,14 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, WaterCo
         } else {
             SunShadow shadow = sample_sun_shadow(camera_relative_position, shadow_normal, secondary ? 1 : KV_SHADOW_TAPS);
             float incident = openness * cloudShadow(camera_relative_position);
-            transmission = incident * mix(vec3(1.0), shadow.beam, shadow.coverage);
-            // Beyond the shadow map, sky light stays anchored to the terrain
-            // even when the occluder leaves the camera frustum.
-            if (is_overworld && !secondary) {
-                float distant = smoothstep(0.58 * far, far, length(camera_relative_position));
-                float fallback = max(1.0 - shadow.coverage, distant);
-                transmission *= mix(1.0, smoothstep(0.58, 1.0, surface.sky_access), fallback);
-            }
+            // Chunk availability depends on horizontal distance. Retain any
+            // known blocker there, even if its shadow reaches unloaded terrain.
+            float sky_visibility = is_overworld ? smoothstep(0.58, 1.0, surface.sky_access) : 1.0;
+            float terrain_edge = smoothstep(0.58 * far, far, length(camera_relative_position.xz));
+            vec3 mapped_beam = shadow.beam * mix(1.0, sky_visibility, terrain_edge);
+            // Blend directly to skylight. Fading to white first creates a
+            // bright band when both the map and skylight indicate occlusion.
+            transmission = incident * mix(vec3(sky_visibility), mapped_beam, shadow.coverage);
             canopy_light = incident * shadow.coverage * shadow.canopy;
         }
         float shading = max(0.0, dot(highlight.normal, light_direction));

@@ -22,6 +22,7 @@ screen.COLOR=Tone and color
 screen.DEBUG_MENU=Debug
 option.shadowMapResolution=Shadow map size
 option.shadowDistance=Shadow distance
+option.shadowDistance.comment=Sets the scale of the sun and moon shadow map. Shadows fade out between 1.6 and 2 times this distance in the light plane. Only geometry drawn into the map casts shadows.
 option.KV_SHADOW_TAPS=Shadow filter samples
 option.KV_SUN=Sunlight
 option.KV_MOON=Moonlight
