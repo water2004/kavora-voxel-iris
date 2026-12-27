@@ -69,7 +69,7 @@ uvec2 section_support(vec3 section_offset, float radius) {
     return brick_box(first, last);
 }
 
-void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 owner, vec3 normal,
+void gather_section_lights(int page, vec3 section_offset, ivec3 owner_in_section, vec3 normal,
                            float radius, float block_light, inout RegionalLighting lighting) {
     uvec2 vanilla = block_light > 0.0 ? vanillaBricks[page] : uvec2(0);
     uvec2 extra = extraBricks[page];
@@ -80,29 +80,42 @@ void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 o
     float normal_extent = 0.5 * dot(abs(normal), vec3(1.0));
     while ((bricks.x | bricks.y) != 0u) {
         int brick_index = worldTakeBit(bricks);
-        vec3 brick_offset = section_offset + vec3(worldOffset4(brick_index) * 4);
+        ivec3 brick = worldOffset4(brick_index);
+        vec3 brick_offset = section_offset + vec3(brick * 4);
         vec3 to_bounds = max(abs(brick_offset + 2.0) - 2.0, vec3(0.0));
         float min_distance_squared = dot(to_bounds, to_bounds);
         if (min_distance_squared >= radius_squared) continue;
 
         bool has_vanilla = (vanilla[brick_index >> 5] & (1u << (brick_index & 31))) != 0u;
-        if (!has_vanilla && min_distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
+        bool outside_extra = min_distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
+        if (!has_vanilla && outside_extra) continue;
 
         int region_brick = page * 64 + brick_index;
         LampBrick lamps = loadLampBrick(region_brick);
-        uvec2 cells = uvec2(lamps.low, lamps.high);
+        uvec2 cells = lamps.cells;
         int source_count = bitCount(cells.x) + bitCount(cells.y);
+
+        // Count the owner's light for crowding and the lightmap, but never
+        // add its emission to itself. Only its own brick can contain it.
+        if ((owner_in_section >> 2) == brick) {
+            int owner_index = offsetIndex(owner_in_section & 3);
+            uint bit = 1u << (owner_index & 31);
+            if ((cells[owner_index >> 5] & bit) != 0u) lighting.strongest_level = 15.0;
+            cells[owner_index >> 5] &= ~bit;
+        }
+
+        // Block light loses one level per Manhattan step between cell
+        // centers. Extra emitters use their own reach, even in mixed bricks.
+        float max_level = encoded_lamp_level(lamps.representative);
+        vec3 nearest_center = max(abs(brick_offset + 2.0) - 1.5, vec3(0.0));
+        if (outside_extra && dot(nearest_center, vec3(1.0)) > max_level) continue;
+
         float crowding = inversesqrt(float(max(1, source_count)));
         while ((cells.x | cells.y) != 0u) {
             int cell_index = worldTakeBit(cells);
             vec3 to_light = brick_offset + vec3(worldOffset4(cell_index)) + 0.5;
-            // Self emission is shaded separately. A known owner must still
-            // suppress the warm fallback, even if no other source is visible.
-            if (ivec3(floor(receiver + to_light)) == owner) {
-                lighting.strongest_level = 15.0;
-                continue;
-            }
             if (dot(to_light, to_light) >= radius_squared) continue;
+            if (outside_extra && dot(abs(to_light), vec3(1.0)) >= max_level) continue;
             RegionalLamp lamp = read_lamp(region_brick, cell_index, lamps.representative);
             add_regional_lamp(lamp, to_light, normal, normal_extent, block_light, crowding, lighting);
         }
@@ -118,7 +131,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     float coverage = regionalCoverage(eye_offset);
     if (coverage <= 0.0) return fallback;
 
-    vec3 receiver = cellSpace(eye_offset);
+    ivec3 regional_owner = owner + cellOrigin() - sectionOrigin() * 16;
     vec3 regional_position = eye_offset + cameraPositionFract + vec3(cameraPositionInt - sectionOrigin() * 16);
     float radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
     ivec3 first_section = max(ivec3(0), ivec3(floor((regional_position - radius) / 16.0)));
@@ -130,7 +143,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     ivec3 section = first_section;
     while (section.y <= last_section.y) {
         vec3 section_offset = vec3(section * 16) - regional_position;
-        gather_section_lights(sectionIndex(section), section_offset, receiver, owner, surface_normal,
+        gather_section_lights(sectionIndex(section), section_offset, regional_owner - section * 16, surface_normal,
                               radius, block_light, lighting);
         if (++section.x > last_section.x) {
             section.x = first_section.x;

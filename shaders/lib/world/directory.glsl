@@ -13,8 +13,7 @@ const ivec3 sections = ivec3(32, 16, 32);
 const int sectionCount = sections.x * sections.y * sections.z;
 struct LampBrick {
     uint representative;
-    uint low;
-    uint high;
+    uvec2 cells;
 };
 // Sprite rectangles are stable for the lifetime of an atlas. Resolve
 // collisions by comparing both words, including cropped model faces.
@@ -119,7 +118,7 @@ void decode_face_attributes(uint face_reference, vec3 face_normal, out vec3 tint
 
 LampBrick loadLampBrick(int brick_index) {
     uint slot_index = regionalSlot(brick_index);
-    return LampBrick(directory[slot_index], directory[slot_index + 1u], directory[slot_index + 2u]);
+    return LampBrick(directory[slot_index], directoryPair(slot_index + 1u));
 }
 
 ivec3 sectionOrigin() {
@@ -158,6 +157,12 @@ uint encode_lamp(int block_class, uint level, vec3 paint) {
            | packed_color.b;
 }
 
+// recordLamp publishes the maximum encoded lamp in each brick. The level
+// occupies the high bits, so it bounds every source, including shared slots.
+float encoded_lamp_level(uint lamp_code) {
+    return float(lamp_code >> 20u);
+}
+
 struct RegionalLamp {
     int block_class;
     uint model;
@@ -173,7 +178,7 @@ RegionalLamp read_lamp(int brick_index, int cell_index, uint representative) {
     uint model = directory[lampModelBase + tagSlot(hash)];
     if (!matches || (model & shared_model_slot) != 0u) model = 0u;
     vec3 tint = vec3((uvec3(lamp_code) >> uvec3(8, 4, 0)) & 15u) / 15.0;
-    return RegionalLamp(int((lamp_code >> 12u) & 255u), model, float(lamp_code >> 20u), tint);
+    return RegionalLamp(int((lamp_code >> 12u) & 255u), model, encoded_lamp_level(lamp_code), tint);
 }
 
 int brickIndex(ivec3 cell) {
