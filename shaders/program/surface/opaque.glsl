@@ -27,6 +27,8 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     vec3 flat_face_normal = compute_flat_face_normal();
     mat3 texture_to_world_basis = surface_texture_basis(flat_face_normal, texture_right_dir_and_flip);
 
+    // Use the original face gradients for all maps. Differentiating the
+    // displaced UV across a relief wall would select an unrelated mip.
     vec2 uv_step_x, uv_step_y;
     compute_uv_steps(uv_step_x, uv_step_y);
 
@@ -36,12 +38,7 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     if (base_color.a < max(0.01, alphaTestRef)) discard;
 
     vec4 normal_map_sample = textureGrad(normals, relief.uv, uv_step_x, uv_step_y);
-    // The specular atlas can have its own resolution. Select its mip in
-    // texels per resolved pixel, then preserve the discrete LabPBR bytes.
-    vec2 specular_size = vec2(textureSize(specular, 0));
-    float texels_per_pixel = max(length(uv_step_x * specular_size), length(uv_step_y * specular_size));
-    float specular_mip = log2(max(texels_per_pixel, 1.0));
-    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, specular_mip);
+    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, uv_step_x, uv_step_y);
     float material_ao;
     vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, material_ao);
     // The filtered wall vector already includes its subpixel coverage.

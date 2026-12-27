@@ -1,12 +1,27 @@
 #ifndef KV_LAB_PBR
 #define KV_LAB_PBR
 
+// Green changes from dielectric reflectance to a metal ID at byte 230.
+// Alpha 255 means no emission, so byte 254 is full authored emission.
+const uint lab_pbr_first_metal = 230u;
+const float lab_pbr_emission_scale = 255.0 / 254.0;
+
 // A specular texel can encode an integer metal ID or the no-emission
 // sentinel. Fetch one texel at the requested mip to preserve those bytes.
 vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, float mip) {
     int level = clamp(int(round(mip)), 0, textureQueryLevels(atlas) - 1);
     ivec2 size = textureSize(atlas, level);
     return texelFetch(atlas, clamp(ivec2(texture_uv * size), ivec2(0), size - 1), level);
+}
+
+// Raster hits carry UV gradients, while a voxel ray already has a mip.
+// Size the footprint in the specular atlas, independently of normal-map
+// resolution. Both paths then use the same discrete texel lookup.
+vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, vec2 uv_step_x, vec2 uv_step_y) {
+    vec2 specular_size = vec2(textureSize(atlas, 0));
+    float texels_per_pixel = max(length(uv_step_x * specular_size), length(uv_step_y * specular_size));
+    float specular_mip = log2(max(texels_per_pixel, 1.0));
+    return sample_specular_map(atlas, texture_uv, specular_mip);
 }
 
 // The red and green bytes are slopes along the texture's U and V axes.
@@ -35,8 +50,9 @@ vec3 metalF0(uint code, vec3 tint) {
                 vec3(3.3314, 3.3291, 3.135), vec3(3.6092, 2.6248, 2.2921), vec3(3.51, 3.4, 3.18),
                 vec3(4.2655, 3.7153, 3.1365), vec3(3.9291, 3.19, 2.3808));
     if (code > 237u) return tint;
-    vec3 refractive_index = refractive_indices[code - 230u],
-         extinction_coefficient = extinction_coefficients[code - 230u];
+    uint metal_index = code - lab_pbr_first_metal;
+    vec3 refractive_index = refractive_indices[metal_index];
+    vec3 extinction_coefficient = extinction_coefficients[metal_index];
     return tint
            * ((refractive_index - 1.0) * (refractive_index - 1.0) + extinction_coefficient * extinction_coefficient)
            / ((refractive_index + 1.0) * (refractive_index + 1.0)

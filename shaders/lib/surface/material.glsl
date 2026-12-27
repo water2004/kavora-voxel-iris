@@ -14,8 +14,8 @@ struct Surface {
     float block_light;
 };
 
-// Texture values are still encoded here. Only evaluate_material converts
-// them to linear light and applies the wet surface response.
+// Base color is still encoded. The specular map stores material data,
+// not display colors. Only the base color needs conversion to linear light.
 struct MaterialSample {
     int id;
     vec3 base_color;
@@ -38,7 +38,7 @@ struct SurfaceMaterial {
 vec3 surface_emission(MaterialSample source, vec3 albedo) {
     float alpha = source.specular_map.a;
     if (alpha > 0.0 && alpha < 0.999)
-        return emission_area_gain(source.emissive_coverage) * (alpha * (255.0 / 254.0)) * albedo;
+        return emission_area_gain(source.emissive_coverage) * (alpha * lab_pbr_emission_scale) * albedo;
     if (source.emission_level <= 0.0) return vec3(0.0);
     if (source.id == MAT_ENTITY) return 1.25 * albedo;
     if (source.emissive_coverage > 0.0) return vec3(0.0);
@@ -48,20 +48,26 @@ vec3 surface_emission(MaterialSample source, vec3 albedo) {
     return unmasked_emission(albedo, source.emission_level, is_panel_light(source.id));
 }
 
-// Decode the map once. A smoothness-only map keeps the material's dielectric F0.
 SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {
     vec3 albedo = source.base_color * source.base_color;
     SurfaceFinish finish = default_finish(source.id, albedo);
     vec4 specular = source.specular_map;
     bool mapped = has_specular_map(specular);
     if (mapped) {
-        uint code = uint(round(specular.g * 255.0));
-        if (code >= 230u) finish.f0 = metalF0(code, albedo);
-        else if (code == 0u && specular.r > 0.0) {
+        uint reflectance_code = uint(round(specular.g * 255.0));
+        bool metal = reflectance_code >= lab_pbr_first_metal;
+        if (metal) {
+            finish.f0 = metalF0(reflectance_code, albedo);
+        } else if (reflectance_code == 0u && specular.r > 0.0) {
+            // A smoothness-only map preserves a dielectric default, but the
+            // default metal tint cannot serve as dielectric reflectance.
             if (finish.metallic > 0.0) finish.f0 = vec3(0.041);
-        } else finish.f0 = vec3(specular.g);
-        finish.metallic = float(code >= 230u);
+        } else {
+            finish.f0 = vec3(specular.g);
+        }
+        finish.metallic = float(metal);
         finish.roughness = 1.0 - specular.r;
+        // Blue bytes 0..64 encode porosity. The rest encode scattering.
         finish.porosity = specular.b <= 0.251 ? specular.b * 3.984 : 0.0;
     } else if (source.id == MAT_POLISHED_STONE || source.id == MAT_WOOD
                || source.id == MAT_GLAZED_TILE || source.id == MAT_OBSIDIAN) {

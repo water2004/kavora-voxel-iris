@@ -1,6 +1,7 @@
 #include "/lib/world/shape_pool.glsl"
 #include "/lib/world/face_material.glsl"
 #include "/lib/surface/vegetation.glsl"
+#include "/lib/surface/lab_pbr.glsl"
 layout(local_size_x = 64) in;
 const ivec3 workGroups = ivec3(16384, 1, 1);
 uniform sampler2D blockSpecular;
@@ -27,7 +28,7 @@ void inspect_emission_mask(uint index) {
         float specular_alpha = texelFetch(blockSpecular, atlas_pixel, 0).a;
         if (specular_alpha > 0.0 && specular_alpha < 1.0) {
             vec2 uv = (vec2(atlas_pixel) + 0.5) / atlas_size;
-            lane_area += specular_alpha * (255.0 / 254.0) * textureLod(blockAtlas, uv, 0.0).a;
+            lane_area += specular_alpha * lab_pbr_emission_scale * textureLod(blockAtlas, uv, 0.0).a;
         }
     }
     emissive_area[lane] = lane_area;

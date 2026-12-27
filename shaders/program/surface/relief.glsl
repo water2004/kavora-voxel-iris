@@ -1,47 +1,49 @@
-// Trace the columns of the selected height mip. XY is measured in cells,
-// Z in depths below the nominal face. Keep the ray continuous at a seam,
-// wrapping only the lookup into the same sprite, never the adjacent atlas.
+// Keep the ray continuous across sprite boundaries. Only the atlas
+// lookup wraps, including when the ray crosses a negative texel index.
 ivec2 reliefCell(ivec2 cell, ivec2 sprite_size) {
     return cell - ivec2(floor(vec2(cell) / vec2(sprite_size))) * sprite_size;
 }
 
 struct ReliefHit {
-    vec3 position;
-    vec2 wall_normal;
-    ivec2 cell;
-    float height_above_ray;
+    vec3 position;          // XY in local mip texels, Z in normalized depth below the face
+    vec2 wall_normal;       // steps against the ray, zero for the top of a column
+    ivec2 cell;             // unwrapped texel occupied by the column
+    float height_above_ray; // shadow query only, in the same normalized depth units
 };
 
-// Both the eye and light rays walk the same sprite columns. A shadow
-// query measures the height above the ray, not the visible surface depth.
-bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 delta, float limit, bool shadow, out ReliefHit hit) {
+// The eye ray starts at the face and descends. The shadow ray starts
+// at that hit and ascends. Both advance in positive depth increments,
+// with XY measured in mip texels per unit depth.
+bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 texels_per_depth, float depth_limit,
+                 bool shadow_query, out ReliefHit hit) {
     hit = ReliefHit(start, vec2(0.0), ivec2(floor(start.xy)), 0.0);
-    ivec2 step_direction = ivec2(sign(delta));
-    vec2 stride = 1.0 / max(abs(delta), vec2(1e-20));
-    vec2 edge = mix(fract(start.xy), 1.0 - fract(start.xy), greaterThanEqual(delta, vec2(0.0))) * stride;
-    float enter = 0.0;
-    while (enter < limit) {
-        ivec2 pixel = tile.xy + reliefCell(hit.cell, tile.zw);
-        float depth = 1.0 - texelFetch(normals, pixel, mip).a;
-        float leave = min(edge.x, edge.y);
-        if (shadow) {
-            float occluder_height = start.z - enter - depth;
+    ivec2 step_direction = ivec2(sign(texels_per_depth));
+    vec2 depth_per_texel = 1.0 / max(abs(texels_per_depth), vec2(1e-20));
+    vec2 first_gap = mix(fract(start.xy), 1.0 - fract(start.xy), greaterThanEqual(texels_per_depth, vec2(0.0)));
+    vec2 next_crossing = first_gap * depth_per_texel;
+    float entry_depth = 0.0;
+    while (entry_depth < depth_limit) {
+        ivec2 atlas_texel = tile.xy + reliefCell(hit.cell, tile.zw);
+        float column_depth = 1.0 - texelFetch(normals, atlas_texel, mip).a;
+        float exit_depth = min(next_crossing.x, next_crossing.y);
+        if (shadow_query) {
+            float occluder_height = start.z - entry_depth - column_depth;
             if (occluder_height > 1e-6) {
                 hit.height_above_ray = occluder_height;
                 return true;
             }
-        } else if (depth <= leave) {
-            if (depth >= enter) hit.wall_normal = vec2(0.0);
-            float hit_depth = max(enter, depth);
-            hit.position = vec3(start.xy + delta * hit_depth, hit_depth);
+        } else if (column_depth <= exit_depth) {
+            if (column_depth >= entry_depth) hit.wall_normal = vec2(0.0);
+            float hit_depth = max(entry_depth, column_depth);
+            hit.position = vec3(start.xy + texels_per_depth * hit_depth, hit_depth);
             return true;
         }
-        bvec2 axes = lessThanEqual(edge, vec2(leave));
+        bvec2 axes = lessThanEqual(next_crossing, vec2(exit_depth));
         ivec2 cell_step = ivec2(axes) * step_direction;
         hit.cell += cell_step;
         hit.wall_normal = -vec2(cell_step);
-        edge += mix(vec2(0.0), stride, axes);
-        enter = leave;
+        next_crossing += mix(vec2(0.0), depth_per_texel, axes);
+        entry_depth = exit_depth;
     }
     return false;
 }
@@ -77,6 +79,8 @@ struct ReliefSample {
 };
 
 ReliefSample relief_level(ivec4 sprite, int mip, vec2 position, vec2 slope, vec3 tangent_light) {
+    // Both rays use this mip's exact sprite rectangle, XY origin and ZW
+    // extent in texels. The alignment check below makes the shift lossless.
     ivec4 tile = sprite >> mip;
     vec2 start = position * vec2(tile.zw);
     ReliefHit hit;
@@ -111,6 +115,8 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     float area = abs(texel_dx.x * texel_dy.y - texel_dx.y * texel_dy.x);
     float major_squared = max(dot(texel_dx, texel_dx), dot(texel_dy, texel_dy));
     float lod = 0.5 * log2(max(1.0, max(area, 0.25 * major_squared)));
+    // The shared trailing zeros count how many times the origin and
+    // extent can be halved before a mip texel straddles a sprite edge.
     int aligned_mip = findLSB(first_texel.x | first_texel.y | sprite_size.x | sprite_size.y);
     int last_mip = min(aligned_mip, textureQueryLevels(normals) - 1);
     int mip = int(lod);
@@ -130,8 +136,8 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     if (mip < last_mip && blend > 0.0)
         coarse = relief_level(sprite, mip + 1, position, slope, tangent_light);
     vec2 offset = mix(fine.offset, coarse.offset, blend);
-    vec2 hit_uv = fract(position + offset) * vec2(sprite_size);
-    surface.uv = (vec2(first_texel) + clamp(hit_uv, vec2(0.5), vec2(sprite_size) - 0.5)) / atlas_size;
+    vec2 hit_texel = fract(position + offset) * vec2(sprite_size);
+    surface.uv = (vec2(first_texel) + clamp(hit_texel, vec2(0.5), vec2(sprite_size) - 0.5)) / atlas_size;
     surface.wall_normal = texture_to_world * vec3(mix(fine.wall, coarse.wall, blend), 0.0);
     surface.displacement = mix(fine.depth, coarse.depth, blend) * KV_HEIGHT * length(tangent_view) / projected_depth;
     surface.sun_visibility = mix(fine.visibility, coarse.visibility, blend);
