@@ -27,7 +27,8 @@ layout(location = 2) out vec4 sharp_reflection_out;
 #include "/program/light/debug.glsl"
 
 void main() {
-    SceneHit opaque = opaque_hit(uv);
+    // Match the compute pass at the exact pixel center, including with SR.
+    SceneHit opaque = opaque_hit(gl_FragCoord.xy * pixelSize());
     if (!opaque.found) {
         // Sky pixel: evaluate sky dome radiance directly.
         lit_scene_out = vec4(skyRadiance(worldRay(uv)), 0.0);

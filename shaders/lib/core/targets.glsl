@@ -29,6 +29,10 @@ const bool colortex17Clear = false;
 const int colortex18Format = RGBA16F;
 */
 const bool colortex18Clear = false;
+/* Regional lighting at the primary opaque surface. No history or filtering.
+const int colortex21Format = RGBA32F;
+*/
+const bool colortex21Clear = false;
 #ifdef KV_DIFFUSE_TRACE
 /* Half-resolution diffuse histories:
    19 = incident RGB and estimated standard error.

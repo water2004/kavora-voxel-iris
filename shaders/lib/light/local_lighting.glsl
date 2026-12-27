@@ -10,7 +10,7 @@ struct LocalLighting {
 const bool secondary_hit = false;
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/projection_grid.glsl"
-uniform sampler2D colortex18;
+uniform sampler2D colortex18, colortex21;
 
 // Grid points and uncovered edges store irradiance directly. A receiver
 // with support on the same plane instead stores four interpolation weights.
@@ -52,7 +52,12 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
     vec3 ambient = ambientSky(normal, sky_access);
     vec3 regional = vec3(0.0);
     if (grid_weight < 1.0) {
+#ifdef KV_PRIMARY_LIGHTING
+        regional = texelFetch(colortex21, ivec2(gl_FragCoord.xy), 0).rgb;
+#else
+        // A secondary receiver usually has no corresponding screen pixel.
         regional = regionalLighting(surface.position + normal * 0.026, emitter_cell, normal, surface.block_light);
+#endif
     }
     if (grid_weight <= 0.0) return LocalLighting(ambient, regional * KV_LAMPS, vec3(0.0));
 
