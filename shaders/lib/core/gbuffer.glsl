@@ -33,7 +33,7 @@ int unpack_surface_class(vec4 face_meta) {
     return int(round(face_meta.z * 65535.0)) >> 8;
 }
 
-int unpackSurfaceId(vec4 face_meta) {
+int unpack_surface_id(vec4 face_meta) {
     return block_material(unpack_surface_class(face_meta));
 }
 
@@ -48,7 +48,7 @@ ivec3 emitter_owner(vec3 grid_position, vec3 normal, int source_class) {
     return source_class == MAT_NONE ? ivec3(-1) : surface_cell(grid_position, normal, source_class);
 }
 
-float unpackPomDist(vec4 face_meta) {
+float unpack_parallax_depth(vec4 face_meta) {
     return float(uint(round(face_meta.z * 65535.0)) & 255u) / 255.0;
 }
 

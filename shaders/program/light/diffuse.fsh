@@ -52,7 +52,7 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     ivec3 owner = surface_cell(cellSpace(hit.position), face, unpack_surface_class(surface));
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
-    if (isFoliage(unpackSurfaceId(surface))) previous_position.xz += wind_displacement(surface);
+    if (isFoliage(unpack_surface_id(surface))) previous_position.xz += wind_displacement(surface);
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return 0.0;
     vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * renderSize()), 0);
@@ -71,7 +71,7 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
     if (support < 1.0) {
         ScreenHit screen;
         float screen_reach = max(length(vec3(extent)), length(origin));
-        confidence = screenRay(origin, direction, screen_reach, diffuse_trace, false, screen);
+        confidence = trace_screen_ray(origin, direction, screen_reach, diffuse_trace, false, screen);
         if (confidence > 0.0) {
             confidence *= screen_radiance(screen, min(support, voxel_support(screen.position)), on_screen);
             if (confidence >= 0.999) return on_screen;
@@ -90,7 +90,7 @@ void main() {
     SceneHit receiver = opaque_hit(receiver_uv);
     if (!receiver.found) return;
     vec4 face_data = texelFetch(colortex3, pixel, 0);
-    int material_id = unpackSurfaceId(face_data);
+    int material_id = unpack_surface_id(face_data);
     if (material_id == MAT_HAND || material_id == MAT_NONE) return;
 
     vec3 face = octDecode(face_data.xy);

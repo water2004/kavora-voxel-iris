@@ -37,9 +37,9 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
     // Only the visible opaque layer owns these bytes. Glass and water
     // can have an independently swaying surface behind them.
     bool terrain = front.found && surface_tag == OPAQUE_TAG;
-    bool plant = terrain && isFoliage(unpackSurfaceId(face_meta));
+    bool plant = terrain && isFoliage(unpack_surface_id(face_meta));
     bool foliage = plant && front.near_depth < 1.0 && KV_WAVING > 0.0;
-    float parallax_depth = terrain && !plant ? unpackPomDist(face_meta) : 0.0;
+    float parallax_depth = terrain && !plant ? unpack_parallax_depth(face_meta) : 0.0;
     if (parallax_depth > 0.0) current_position += view_ray * parallax_depth;
 
     // Position relative to the previous frame's camera.

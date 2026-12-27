@@ -68,7 +68,7 @@ void main() {
         return;
     }
 
-    int material_id = unpackSurfaceId(face_meta);
+    int material_id = unpack_surface_id(face_meta);
     bool opaque_hand = front.found && material_id == MAT_HAND;
     if (front.found && material_id == MAT_ENTITY) motion_tag = ACTOR_TAG;
     if (opaque_hand) motion_tag = HAND_TAG;

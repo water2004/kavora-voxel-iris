@@ -12,7 +12,7 @@ struct OpticalPath {
 float screen_path(vec3 origin, vec3 direction, bool underwater, out OpticalPath path) {
     ScreenHit hit;
     float confidence =
-        screenRay(origin, direction, underwater ? 40.0 : 96.0, glossy_trace, underwater, hit);
+        trace_screen_ray(origin, direction, underwater ? 40.0 : 96.0, glossy_trace, underwater, hit);
     path.travel = hit.travel;
     path.radiance = confidence > 0.0 ? textureLod(colortex6, sceneUV(hit.uv), 0.0).rgb : vec3(0.0);
     return confidence;
@@ -30,7 +30,7 @@ OpticalPath trace_air(vec3 origin, vec3 direction, float openness, float slope_d
 
     OpticalHit hit;
     OpticalPath fallback;
-    if (traceWorld(origin, direction, 54.0, hit)) {
+    if (trace_world_ray(origin, direction, 54.0, hit)) {
         fallback = OpticalPath(hit_radiance(hit, direction, DRY), length(hit.point - origin));
     } else {
         vec3 sky = reflectedSky(direction, slope_deviation) * smoothstep(0.0, 0.86, openness);
@@ -77,7 +77,7 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath
 
     OpticalHit hit;
     OpticalPath fallback = background;
-    if (traceWorld(origin, direction, 36.0, hit)) {
+    if (trace_world_ray(origin, direction, 36.0, hit)) {
         vec4 bed = registered_bed(hit.point);
         fallback = OpticalPath(bed.rgb, length(hit.point - origin));
         if (bed.a < 0.999) {
