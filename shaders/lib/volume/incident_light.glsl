@@ -77,10 +77,10 @@ MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotro
         }
         if (probe_coverage < 1.0) {
             // Integrate the incoming field with the phase function, not the surface cosine.
-            lighting.indirect +=
-                corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outer_bounce_irradiance(cell, 3.0 * anisotropy * ray);
-            lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * scatter_lamp_field(stationary, ray, anisotropy);
-            sky_weight += corner_weight * (1.0 - probe_coverage) * (is_end ? 1.0 : sky_access);
+            float outer_weight = corner_weight * (1.0 - probe_coverage);
+            lighting.indirect += outer_weight * KV_LAMPS * outer_bounce_irradiance(cell, 3.0 * anisotropy * ray);
+            lighting.lamps += outer_weight * scatter_lamp_field(stationary, ray, anisotropy);
+            sky_weight += outer_weight * (is_end ? 1.0 : sky_access);
         }
     }
 #ifdef KV_END

@@ -33,7 +33,8 @@ vec3 interpolated_lamp_flux(vec3 camera_relative_position) {
     for (int corner = 0; corner < 8; corner++) {
         ivec3 cell_offset = ivec3(corner & 1, (corner >> 1) & 1, corner >> 2);
         vec3 axis_weight = mix(1.0 - fraction, fraction, vec3(cell_offset));
-        interpolated_light += axis_weight.x * axis_weight.y * axis_weight.z * mean_lamp_radiance(base_cell + cell_offset);
+        float corner_weight = axis_weight.x * axis_weight.y * axis_weight.z;
+        interpolated_light += corner_weight * mean_lamp_radiance(base_cell + cell_offset);
     }
     vec3 border = min(grid_position, vec3(voxel_extent) - grid_position);
     float grid_weight = smoothstep(0.0, 8.0, min(border.x, min(border.y, border.z)));
