@@ -50,10 +50,10 @@ void add_regional_lamp(RegionalLamp source, vec3 to_cell, vec3 normal, float nor
         float facing = dot(normal, to_light);
         if (facing <= 0.0 || (extra && distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS)) continue;
         float cosine = facing * inversesqrt(max(0.0001, distance_squared));
-        float intensity = lampIntensity(lamp.level, distance_squared, shape.radius);
+        float intensity = lamp_intensity(lamp.level, distance_squared, shape.radius);
         vec3 contribution = lamp.tint * (cosine * crowding * intensity) * visibility;
         if (extra)
-            lighting.extra += contribution * nearLampWeight(distance_squared);
+            lighting.extra += contribution * near_lamp_weight(distance_squared);
         else
             lighting.vanilla += contribution;
     }

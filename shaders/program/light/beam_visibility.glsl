@@ -39,29 +39,11 @@ uint classify_beam(ivec3 receiver, ivec3 target, LampGeometry shape) {
     return open ? CLEAR_BEAM : TRACE_BEAM;
 }
 
-// Bin only source identities. Receiver-specific BRDF, falloff, and
-// visibility still use the exact emitter coordinates at the pixel.
-void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 slots,
-              inout uvec2 directions[cluster_masks]) {
-    int component = (ordinal >> 1) & 1;
-    uint offset = cluster_offset(receiver, lamp);
-    if ((ordinal & 1) == 0) slots[component] = offset;
-    else slots[component] |= offset << 16u;
-    if ((ordinal & 3) == 3) probeData[address + cluster_masks + ordinal / 4] = slots;
-
-    uvec2 bit = uvec2(ordinal < 32, ordinal >= 32) << (ordinal & 31);
-    directions[0] |= bit;
-    for (int axis = 0; axis < 3; ++axis) {
-        if (lamp[axis] >= receiver[axis]) directions[1 + 2 * axis] |= bit;
-        if (lamp[axis] <= receiver[axis]) directions[2 + 2 * axis] |= bit;
-    }
-}
-
 BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     BeamMasks masks = BeamMasks(0u, 0u);
     int tile = receiver_tile_index(vec3(cell) + 0.5);
-    int count = int(lamp_tiles[tile].source_count);
-    if (count == 0) return masks;
+    LampCursor cursor = begin_lamps(cell, tile);
+    if (cursor.source_count == 0) return masks;
     vec3 origin = vec3(cell) + 0.5 - eyePoint();
     vec4 clip = gbufferProjection * gbufferModelView * vec4(origin, 1.0);
     if (max(abs(clip.x), abs(clip.y)) > clip.w + 2.9 || dot(origin, origin) > 26.0 * 26.0) return masks;
@@ -78,17 +60,18 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     }
     // Keep only conclusive proofs in the spare bits of the existing
     // lobes. A missing proof, including a lamp beyond the mask, is unknown.
-    LampCursor cursor = begin_lamps(tile, count);
+    bool dense = cursor.source_count > sparse_lamp_capacity;
     ivec3 lamp;
-    uint lamp_bit;
+    int ordinal;
     uvec2 slots = uvec2(0);
     uvec2 directions[cluster_masks];
     for (int side = 0; side < cluster_masks; ++side) directions[side] = uvec2(0);
-    while (next_lamp(cursor, tile, count, cell, lamp, lamp_bit)) {
-        if (count > sparse_lamp_capacity) {
-            if (cursor.next_ordinal > cluster_capacity) return masks;
-            bin_lamp(cluster, cursor.next_ordinal - 1, cell, lamp, slots, directions);
+    while (next_lamp(cursor, lamp, ordinal)) {
+        if (dense) {
+            if (ordinal >= cluster_capacity) return masks;
+            bin_lamp(cluster, ordinal, cell, lamp, slots, directions);
         }
+        uint lamp_bit = beam_bit(ordinal);
         if (lamp_bit == 0u) continue;
         vec3 delta = vec3(lamp - cell);
         if (dot(delta, delta) > 15.0 * 15.0) continue;
@@ -97,9 +80,6 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
         if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
         if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;
     }
-    if (count > sparse_lamp_capacity) {
-        if ((cursor.next_ordinal & 3) != 0) probeData[cluster + cluster_masks + cursor.next_ordinal / 4] = slots;
-        for (int side = 0; side < cluster_masks; ++side) probeData[cluster + side] = directions[side];
-    }
+    if (dense) publish_cluster(cluster, cursor.next_ordinal, slots, directions);
     return masks;
 }

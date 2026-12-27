@@ -1,4 +1,3 @@
-#include "/lib/light/shaft.glsl"
 #include "/lib/light/blocker_mask.glsl"
 
 // Full cubes project to at least the width of a light face. Its clipped

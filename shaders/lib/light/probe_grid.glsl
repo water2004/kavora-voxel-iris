@@ -36,27 +36,6 @@ uvec2 directProbe(int index) {
     return probeData[directBase + index];
 }
 
-// Two bits per light encode the clear and opaque proofs. A missing
-// proof always evaluates visibility at the surface.
-struct BeamMasks {
-    uint clear_path;
-    uint opaque;
-};
-
-uvec2 beam_payload(BeamMasks masks, int axis) {
-    return (uvec2(masks.clear_path, masks.opaque) >> (8 * axis)) << 24u;
-}
-
-BeamMasks read_beam_masks(int probe_index, bool dense) {
-    int first_lobe = 3 * probe_index;
-    uvec2 paths = filteredLobe(first_lobe) >> 24u;
-    if (dense) {
-        paths |= ((filteredLobe(first_lobe + 1) >> 24u) << 8u)
-                 | ((filteredLobe(first_lobe + 2) >> 24u) << 16u);
-    }
-    return BeamMasks(paths.x, paths.y);
-}
-
 ivec3 gridBase() {
     return ivec3(floor(eyePoint())) - gridSize / 2;
 }

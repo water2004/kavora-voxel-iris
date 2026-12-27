@@ -106,37 +106,36 @@ int bounce_index(ivec3 cell) {
 // The sparse list and dense brick mask describe the same world lights.
 // Walk the latter lazily so a dense group never truncates the source set.
 struct LampCursor {
+    ivec3 receiver;
+    int tile;
+    int source_count;
     int next_ordinal;
     uvec2 remaining_bricks;
     ivec3 brick_origin;
     uvec2 remaining_cells;
 };
 
-LampCursor begin_lamps(int tile, int count) {
+LampCursor begin_lamps(ivec3 receiver, int tile) {
+    int count = int(lamp_tiles[tile].source_count);
     uvec2 bricks = uvec2(0u);
     if (count > sparse_lamp_capacity)
         bricks = uvec2(lamp_tiles[tile].near_sources[0], lamp_tiles[tile].near_sources[1]);
-    return LampCursor(0, bricks, ivec3(0), uvec2(0));
-}
-
-// The upper byte of each of three filtered lobes holds visibility bits.
-// Lights beyond these 24 proofs still get a surface visibility query.
-uint beam_bit(int ordinal) {
-    return ordinal < 24 ? 1u << ordinal : 0u;
+    return LampCursor(receiver, tile, count, 0, bricks, ivec3(0), uvec2(0));
 }
 
 // Every point in a receiver cell must enumerate the same lights in
 // the same order, including lights near the edge of their range.
-bool next_lamp(inout LampCursor cursor, int tile, int count, ivec3 receiver, out ivec3 cell, out uint bit) {
-    if (count <= sparse_lamp_capacity) {
-        if (cursor.next_ordinal == count) return false;
-        bit = 1u << cursor.next_ordinal;
-        uint slot = lamp_tiles[tile].near_sources[cursor.next_ordinal++];
+bool next_lamp(inout LampCursor cursor, out ivec3 cell, out int ordinal) {
+    ordinal = cursor.next_ordinal;
+    if (cursor.source_count <= sparse_lamp_capacity) {
+        if (ordinal == cursor.source_count) return false;
+        uint slot = lamp_tiles[cursor.tile].near_sources[ordinal];
+        ++cursor.next_ordinal;
         cell = cell_from_world_slot(int(slot));
         return true;
     }
+    ivec3 receiver = cursor.receiver;
     vec3 center = vec3(receiver) + 0.5;
-    bit = 0u;
     for (;;) {
         while ((cursor.remaining_cells.x | cursor.remaining_cells.y) == 0u) {
             if ((cursor.remaining_bricks.x | cursor.remaining_bricks.y) == 0u) return false;
@@ -152,7 +151,7 @@ bool next_lamp(inout LampCursor cursor, int tile, int count, ivec3 receiver, out
         vec3 gap = max(vec3(abs(cell - receiver)) - 1.0, vec3(0.0));
         if (dot(gap, gap) < NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) break;
     }
-    bit = beam_bit(cursor.next_ordinal++);
+    ++cursor.next_ordinal;
     return true;
 }
 

@@ -47,7 +47,7 @@ bool held_light_at(int hand, vec3 receiver, out HeldLight light) {
     if (source.w <= 0.0) return false;
     light.to_light = eyePoint() + held_offset(hand) - receiver;
     light.distance_squared = dot(light.to_light, light.to_light);
-    float intensity = lampIntensity(source.w, light.distance_squared, HELD_LIGHT_RADIUS);
+    float intensity = lamp_intensity(source.w, light.distance_squared, HELD_LIGHT_RADIUS);
     if (intensity <= 0.0) return false;
 
     light.radiance = source.rgb * intensity;

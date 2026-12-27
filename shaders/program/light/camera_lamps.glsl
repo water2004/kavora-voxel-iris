@@ -47,8 +47,8 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, ivec3 emitter_cell, Sur
     vec3 specular;
     probes.lamps += projected_irradiance(pixel);
     float background = 0.01 + peak(probes.indirect * albedo);
-    vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
-                                lamp_highlight_tail(highlight, broad_fraction), albedo, background, specular);
+    vec3 direct = shade_near_lamps(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
+                                   lamp_highlight_tail(highlight, broad_fraction), albedo, background, specular);
     // Static lamps also appear in traced reflections. Held lights have no
     // matching world geometry, so retain their entire highlight.
     specular *= broad_fraction;

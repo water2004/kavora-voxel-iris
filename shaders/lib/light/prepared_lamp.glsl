@@ -14,8 +14,8 @@ struct DiffuseSupport {
 DiffuseSupport diffuse_support(float level, float radius, vec3 tint) {
     const float outer_radius = NEAR_LAMP_RADIUS - 1.0;
     const float inner_radius = 0.5 * NEAR_LAMP_RADIUS;
-    float reference = lampIntensity(1.0, inner_radius * inner_radius, panel_radius);
-    float power = peak(tint) * lampIntensity(level, inner_radius * inner_radius, radius);
+    float reference = lamp_intensity(1.0, inner_radius * inner_radius, panel_radius);
+    float power = peak(tint) * lamp_intensity(level, inner_radius * inner_radius, radius);
     float importance = saturate(power / reference);
     const float cell_diagonal_squared = 3.0;
     float inner = mix(cell_diagonal_squared, inner_radius * inner_radius, importance);

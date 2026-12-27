@@ -9,7 +9,7 @@ void main() {
     int probe_index = gridIndex(probe_cell);
     int output_lobe = 3 * probe_index;
     int cluster = cluster_base(probe_index);
-    probeData[cluster] = uvec2(0u);
+    invalidate_cluster(cluster);
     uvec2 center_voxel = worldLoad(cell);
     uint center_kind = worldKind(center_voxel);
     if (center_kind == KV_UNKNOWN || center_kind == KV_SOLID) {

@@ -56,7 +56,7 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
         float facing = dot(normal, delta);
         if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
         float traced = near_diffuse_share(footprint, target, support);
-        float strength = (1.0 - traced) * share * lampIntensity(lamp.level, distance_squared, shape.radius);
+        float strength = (1.0 - traced) * share * lamp_intensity(lamp.level, distance_squared, shape.radius);
         if (strength <= 0.0) continue;
         vec3 visible = lamp_visibility(receiver, delta, target, shape, float(LAMP_SAMPLES));
         sum += visible * lamp.tint * (strength * facing * inversesqrt(distance_squared));

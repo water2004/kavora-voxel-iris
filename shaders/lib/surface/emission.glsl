@@ -13,7 +13,7 @@ const float panel_radius = 0.46;
 
 // Smooth handoff radius between per-lamp direct shading (near) and the coarse voxel light field (far).
 const float NEAR_LAMP_RADIUS = 4.0;
-float nearLampWeight(float dist_squared) {
+float near_lamp_weight(float dist_squared) {
     float max_dist_sq = NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
     return 1.0 - smoothstep(0.25 * max_dist_sq, max_dist_sq, dist_squared);
 }
@@ -25,7 +25,7 @@ float lamp_reach(float normalized_level) {
     return min(LAMP_RADIUS, 4.0 + normalized_level * 15.0);
 }
 
-float lampIntensity(float normalized_level, float dist_squared, float radius) {
+float lamp_intensity(float normalized_level, float dist_squared, float radius) {
     float reach_radius = lamp_reach(normalized_level);
     float edge_fade = max(0.0, 1.0 - dist_squared / (reach_radius * reach_radius));
     const float small_area = filament_radius * filament_radius;
@@ -40,8 +40,8 @@ float lampIntensity(float normalized_level, float dist_squared, float radius) {
 // the diffuse field. A bright source keeps its entire projected shadow.
 float extended_share(float level, float radius, vec3 tint) {
     const float edge_squared = NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
-    float reference = lampIntensity(1.0, 4.0 * edge_squared, panel_radius);
-    float incident = peak(tint) * lampIntensity(level, edge_squared, radius);
+    float reference = lamp_intensity(1.0, 4.0 * edge_squared, panel_radius);
+    float incident = peak(tint) * lamp_intensity(level, edge_squared, radius);
     return smoothstep(reference, 2.0 * reference, incident);
 }
 

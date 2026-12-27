@@ -57,7 +57,7 @@ bool reaches_tile(BlockLamp lamp, ivec3 cell_offset) {
 
 // Sparse tiles index each emitter for the visibility masks. On overflow,
 // retain the complete 4^3 brick neighbourhood around this 8^3 receiver.
-// The one-brick apron covers the support of nearLampWeight.
+// The one-brick apron covers the support of near_lamp_weight.
 void write_near_sources(ivec3 tile_origin, int tile) {
     uint source_count = 0u;
     uvec2 nearby_bricks = uvec2(0);
@@ -140,7 +140,7 @@ uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_
                 LampGeometry shape = take_lamp_part(lamp);
                 vec3 delta = vec3(source_cell) + shape.center - receiver_position;
                 float distance_squared = dot(delta, delta);
-                float strength = lampIntensity(lamp.level, distance_squared, shape.radius);
+                float strength = lamp_intensity(lamp.level, distance_squared, shape.radius);
                 if (strength <= 0.0) continue;
                 vec3 incoming = lamp.tint * strength;
                 if (source_cell == cell) {

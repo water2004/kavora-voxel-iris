@@ -3,6 +3,35 @@
 #include "/lib/light/probe_grid.glsl"
 #include "/lib/light/lamp_cache.glsl"
 
+// Visibility and source positions share the ordinal from next_lamp.
+// Three lobe pairs each carry two spare bytes, one for each kind of proof.
+// No bit means unknown: run visibility at the pixel even beyond this range.
+const int beams_per_axis = 8;
+const int beam_payload_shift = 32 - beams_per_axis;
+
+uint beam_bit(int ordinal) {
+    return ordinal < 3 * beams_per_axis ? 1u << ordinal : 0u;
+}
+
+struct BeamMasks {
+    uint clear_path;
+    uint opaque;
+};
+
+uvec2 beam_payload(BeamMasks masks, int axis) {
+    return (uvec2(masks.clear_path, masks.opaque) >> (beams_per_axis * axis)) << beam_payload_shift;
+}
+
+BeamMasks read_beam_masks(int probe_index, bool dense) {
+    int first_lobe = 3 * probe_index;
+    uvec2 paths = filteredLobe(first_lobe) >> beam_payload_shift;
+    if (dense || sparse_lamp_capacity > beams_per_axis) {
+        paths |= ((filteredLobe(first_lobe + 1) >> beam_payload_shift) << beams_per_axis)
+                 | ((filteredLobe(first_lobe + 2) >> beam_payload_shift) << (2 * beams_per_axis));
+    }
+    return BeamMasks(paths.x, paths.y);
+}
+
 // Reuse the beam walk across pixels in a receiver cell. One bit per
 // emitter in the same order as the beam masks. An incomplete cluster
 // always uses the full brick walk, even in a scene of all emitters.
@@ -15,6 +44,21 @@ int cluster_base(int probe_index) {
     return directBase + probeCount + cluster_pairs * probe_index;
 }
 
+// The first mask is also the validity marker. Clear it before any early
+// return, including solid receivers and overflow of the source list.
+void invalidate_cluster(int address) {
+    probeData[address] = uvec2(0u);
+}
+
+int half_space_mask(int axis, bool negative) {
+    return 1 + 2 * axis + int(negative);
+}
+
+// Four 16-bit source records per uvec2, after the directional masks.
+int cluster_record(int address, int ordinal) {
+    return address + cluster_masks + ordinal / 4;
+}
+
 // A dense query spans at most four source bricks per axis. Offsets
 // from the tile's apron fit exactly in one nibble per coordinate.
 uint cluster_offset(ivec3 receiver, ivec3 lamp) {
@@ -22,8 +66,33 @@ uint cluster_offset(ivec3 receiver, ivec3 lamp) {
     return uint(offset.x | (offset.y << 4) | (offset.z << 8));
 }
 
+// Bin only source identities. Receiver-specific BRDF, falloff, and
+// visibility still use the exact emitter coordinates at the pixel.
+void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 slots,
+              inout uvec2 directions[cluster_masks]) {
+    int component = (ordinal >> 1) & 1;
+    uint offset = cluster_offset(receiver, lamp);
+    if ((ordinal & 1) == 0) slots[component] = offset;
+    else slots[component] |= offset << 16u;
+    if ((ordinal & 3) == 3) probeData[cluster_record(address, ordinal)] = slots;
+
+    uvec2 bit = uvec2(ordinal < 32, ordinal >= 32) << (ordinal & 31);
+    directions[0] |= bit;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (lamp[axis] >= receiver[axis]) directions[half_space_mask(axis, false)] |= bit;
+        if (lamp[axis] <= receiver[axis]) directions[half_space_mask(axis, true)] |= bit;
+    }
+}
+
+// Call only after the entire list fits. The final partial record has no
+// mask bits for its unused slots, so they never become source coordinates.
+void publish_cluster(int address, int count, uvec2 slots, uvec2 directions[cluster_masks]) {
+    if ((count & 3) != 0) probeData[cluster_record(address, count - 1)] = slots;
+    for (int side = 0; side < cluster_masks; ++side) probeData[address + side] = directions[side];
+}
+
 ivec3 cluster_source(int address, ivec3 receiver, int ordinal) {
-    uint pair = probeData[address + cluster_masks + ordinal / 4][(ordinal >> 1) & 1];
+    uint pair = probeData[cluster_record(address, ordinal)][(ordinal >> 1) & 1];
     uint offset = pair >> ((ordinal & 1) * 16);
     return near_list_origin(receiver) + ivec3((uvec3(offset) >> uvec3(0, 4, 8)) & 15u);
 }
@@ -36,6 +105,40 @@ uvec2 cluster_mask(int address, vec3 normal, uvec2 all_lamps) {
     if (axes.z > axes[axis]) axis = 2;
     axes[axis] = 0.0;
     if (dot(axes, axes) >= minimum_lamp_cosine * minimum_lamp_cosine) return all_lamps;
-    return probeData[address + 1 + 2 * axis + int(normal[axis] < 0.0)];
+    return probeData[address + half_space_mask(axis, normal[axis] < 0.0)];
+}
+
+// A valid cluster with no lamps facing the surface is different from
+// a missing one. Only a missing cluster needs the original cell walk.
+struct LampCandidates {
+    BeamMasks visibility;
+    int cluster;
+    uvec2 remaining;
+};
+
+LampCandidates select_lamps(LampCursor cursor, vec3 normal) {
+    LampCandidates selection = LampCandidates(BeamMasks(0u, 0u), -1, uvec2(0));
+    ivec3 probe_cell = cursor.receiver - gridBase();
+    if (!inGrid(probe_cell)) return selection;
+    int index = gridIndex(probe_cell);
+    bool dense = cursor.source_count > sparse_lamp_capacity;
+    selection.visibility = read_beam_masks(index, dense);
+    if (!dense) return selection;
+
+    int address = cluster_base(index);
+    uvec2 all_sources = probeData[address];
+    if ((all_sources.x | all_sources.y) == 0u) return selection;
+    selection.cluster = address;
+    selection.remaining = cluster_mask(address, normal, all_sources);
+    selection.remaining.x &= ~selection.visibility.opaque;
+    return selection;
+}
+
+bool next_candidate(inout LampCandidates selection, inout LampCursor cursor, out ivec3 cell, out int ordinal) {
+    if (selection.cluster < 0) return next_lamp(cursor, cell, ordinal);
+    if ((selection.remaining.x | selection.remaining.y) == 0u) return false;
+    ordinal = take_first_bit(selection.remaining);
+    cell = cluster_source(selection.cluster, cursor.receiver, ordinal);
+    return true;
 }
 #endif
