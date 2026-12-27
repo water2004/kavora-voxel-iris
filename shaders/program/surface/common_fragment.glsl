@@ -11,6 +11,8 @@ flat in int surface_class;
 flat in float glow_strength;
 flat in float glowing_area_ratio_of_texture;
 
+// Some vertex formats omit a usable normal. Recover it from position
+// derivatives and orient both sides of a thin surface toward the eye.
 vec3 compute_flat_face_normal() {
     vec3 face_direction = length(face_normal) > 0.1
                               ? normalize(face_normal)

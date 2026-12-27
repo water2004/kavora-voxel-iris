@@ -83,7 +83,8 @@ void main() {
     // Glass sees the clouds behind it. Water ends the cloud ray at its
     // surface. Resolve the layer once, then composite on the correct side.
     bool render_layer = render_clouds && isEyeInWater == 0 && !opaque_hand;
-    bool glossy_candidate = front.found && !has_transparent && !opaque_hand && camera_light.a < 0.56;
+    bool glossy_candidate = front.found && !has_transparent && !opaque_hand
+                            && camera_light.a < mirror_roughness_limit;
     SceneHit opaque = front;
     if (is_water || render_layer || glossy_candidate) opaque = opaque_hit(uv);
     vec4 cloud_layer = vec4(0.0);

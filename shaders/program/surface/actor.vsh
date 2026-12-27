@@ -1,7 +1,8 @@
 #include "/program/surface/common_vertex.glsl"
 #include "/lib/iris/tangent.glsl"
 
-// Item/armor-trim ID from item.properties for the currently drawn entity item (-1 if unmapped), provided by Iris.
+// The trim ID comes from item.properties. Set surface emission on this
+// draw only. The entity never becomes a terrain lamp.
 uniform int currentRenderedItemId;
 const int ITEM_ARMOR_TRIM = 80;
 

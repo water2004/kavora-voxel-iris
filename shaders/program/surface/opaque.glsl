@@ -13,15 +13,19 @@ layout(location = 3) out vec4 extra_surface_data_out;
 // this draw has the sprite bounds required for height tracing.
 #include "/program/surface/relief.glsl"
 
+// Interpolation can tilt the tangent out of the face. Project it back
+// before using the same texture axes for relief and normal mapping.
+// Iris measures the sign of +V against cross(+U, normal).
+mat3 surface_texture_basis(vec3 face, vec4 tangent_and_sign) {
+    vec3 tangent = tangent_and_sign.xyz;
+    vec3 texture_u = safeUnit(tangent - dot(tangent, face) * face);
+    vec3 texture_v = safeUnit(cross(texture_u, face)) * sign(tangent_and_sign.w);
+    return mat3(texture_u, texture_v, face);
+}
+
 void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, vec4 overlay) {
     vec3 flat_face_normal = compute_flat_face_normal();
-    vec3 texture_right_dir = safeUnit(texture_right_dir_and_flip.xyz
-                                      - dot(texture_right_dir_and_flip.xyz, flat_face_normal) * flat_face_normal);
-    // Iris encodes the sign relative to T cross N, with V increasing down the sprite.
-    mat3 texture_to_world_basis =
-        mat3(texture_right_dir,
-             safeUnit(cross(texture_right_dir, flat_face_normal)) * sign(texture_right_dir_and_flip.w),
-             flat_face_normal);
+    mat3 texture_to_world_basis = surface_texture_basis(flat_face_normal, texture_right_dir_and_flip);
 
     vec2 uv_step_x, uv_step_y;
     compute_uv_steps(uv_step_x, uv_step_y);
@@ -32,12 +36,12 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     if (base_color.a < max(0.01, alphaTestRef)) discard;
 
     vec4 normal_map_sample = textureGrad(normals, relief.uv, uv_step_x, uv_step_y);
-    // Metal IDs and emission sentinels must survive sampler filtering.
-    vec2 pbr_texture_size = vec2(textureSize(specular, 0));
-    float screen_pixel_size_in_texture =
-        max(length(uv_step_x * pbr_texture_size), length(uv_step_y * pbr_texture_size));
-    float mip_level = log2(max(screen_pixel_size_in_texture, 1.0));
-    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, mip_level);
+    // The specular atlas can have its own resolution. Select its mip in
+    // texels per resolved pixel, then preserve the discrete LabPBR bytes.
+    vec2 specular_size = vec2(textureSize(specular, 0));
+    float texels_per_pixel = max(length(uv_step_x * specular_size), length(uv_step_y * specular_size));
+    float specular_mip = log2(max(texels_per_pixel, 1.0));
+    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, specular_mip);
     float material_ao;
     vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, material_ao);
     // The filtered wall vector already includes its subpixel coverage.

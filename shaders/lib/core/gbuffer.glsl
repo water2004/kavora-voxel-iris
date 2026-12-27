@@ -18,9 +18,9 @@ vec2 unpack_block_and_corner(float encoded) {
 // Packing and unpacking for colortex3 (RGBA16):
 //   xy: oct-encoded geometric face normal
 //   z:  (surface class including shape flags << 8) | relief depth
-//   w:  (maskFill4 << 12) | (sun visibility << 4) | emissionLevel4
-// Foliage has no relief mapping. Its two relief bytes store signed XZ
-// displacement instead. A stationary vertex is exactly zero on both axes.
+//   w:  bits 12..15 mask coverage, 4..11 sun visibility, 0..3 emission
+// Foliage stores signed XZ motion in place of relief depth and sun
+// visibility. Both bytes encode zero displacement as 128.
 vec2 pack_surface_meta(int surface_class, float depth, float visibility, float emission,
                        float mask_coverage, vec2 wind_motion) {
     vec2 detail = round(clamp(vec2(depth, visibility), 0.0, 1.0) * 255.0);

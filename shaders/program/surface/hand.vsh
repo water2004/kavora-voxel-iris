@@ -6,7 +6,9 @@ void main() {
     texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
     surface_class = MAT_HAND;
     gl_Position = projectionMatrix * camera_space_pos;
-    // Native TAA resolves the transparent hand in a single frame.
+    // The pack does not accumulate a translucent hand over its moving
+    // background. Leave it unjittered unless the upscaler owns the resolve
+    // and needs the same viewport transform as the rest of the scene.
 #if !defined(KV_TRANSLUCENT_HAND) || defined(KV_UPSCALE)
     gl_Position = sceneClip(gl_Position);
 #endif
