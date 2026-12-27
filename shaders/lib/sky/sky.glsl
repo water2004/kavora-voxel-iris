@@ -43,9 +43,8 @@ vec3 skyRadiance(vec3 ray_dir) {
     float star_visibility = stellarVisibility(ray_dir);
     if (star_visibility > 0.0) {
         vec3 galactic_dir = galacticDirection(ray_dir);
-        float pixel_angle = render_pixel_span(1.0);
-        radiance += (milkyWay(galactic_dir, pixel_angle) + KV_STARS * foregroundStars(galactic_dir, pixel_angle))
-                    * star_visibility;
+        vec3 galaxy = milkyWay(galactic_dir, render_pixel_span(1.0));
+        radiance += (galaxy + KV_STARS * foreground_stars(galactic_dir)) * star_visibility;
     }
     radiance += auroraRadiance(ray_dir);
     return radiance;

@@ -31,10 +31,19 @@ vec3 camera_displacement() {
     return cameraPosition - previousCameraPosition;
 }
 
-// Width of one internal render pixel at the supplied distance, in blocks.
-// The output viewport can be larger when an external upscaler is active.
+// Projected height in blocks at the given distance along the view axis.
+float projected_view_height(float distance_to_eye) {
+    return 2.0 * length(gbufferProjectionInverse[1].xyz) * distance_to_eye;
+}
+
+// Texture filtering and intersections use the scene's sampling grid.
 float render_pixel_span(float distance_to_eye) {
-    return 2.0 * length(gbufferProjectionInverse[1].xyz) * distance_to_eye / renderSize().y;
+    return projected_view_height(distance_to_eye) / renderSize().y;
+}
+
+// The angular width of an output pixel is independent of render scale.
+float display_pixel_angle() {
+    return projected_view_height(1.0) / displaySize().y;
 }
 
 // Reconstructs a 3D position relative to the camera (world axes, origin at eye)

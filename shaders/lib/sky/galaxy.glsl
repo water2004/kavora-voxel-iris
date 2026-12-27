@@ -43,7 +43,7 @@ uniform sampler2D stars;
 // One cell stores a point, not a rasterized footprint. Project the subtexel
 // offset onto the ray's tangent plane and integrate a small optical spot.
 // Faces have a one-cell border so taps on either side see the same stars.
-vec3 foregroundStars(vec3 galactic_direction, float pixelAngle) {
+vec3 foreground_stars(vec3 galactic_direction) {
     vec3 absolute_direction = abs(galactic_direction);
     int axis = absolute_direction.x >= absolute_direction.y && absolute_direction.x >= absolute_direction.z ? 0
                : absolute_direction.y >= absolute_direction.z                                               ? 1
@@ -58,18 +58,21 @@ vec3 foregroundStars(vec3 galactic_direction, float pixelAngle) {
                     vec2(half_extent * 2.0 - 0.0001));
     ivec2 cell = ivec2(xy);
     vec2 cell_fraction = fract(xy);
-    float scale = abs(face_direction.x) / (pixelAngle * half_extent);
+    // Both the core and halo are specified in display pixels. Upscaling
+    // changes the sample spacing but must not enlarge either profile.
+    float pixels_per_cell = abs(face_direction.x) / (display_pixel_angle() * half_extent);
+    float height_scale = clamp(displaySize().y / 1080.0, 0.7, 2.5);
     vec3 sum = vec3(0.0);
     for (int offset_y = -1; offset_y <= 1; offset_y++)
         for (int offset_x = -1; offset_x <= 1; offset_x++) {
             ivec2 tap = cell + ivec2(1 + offset_x, face * side + 1 + offset_y);
             vec4 hit = texelFetch(stars, tap, 0);
             if (hit.z == 0.0) continue;
-            vec2 delta = (vec2(offset_x, offset_y) + hit.xy - cell_fraction) * scale;
+            vec2 delta = (vec2(offset_x, offset_y) + hit.xy - cell_fraction) * pixels_per_cell;
             float radial = dot(face_direction.yz, delta);
             float radial_distance_squared = max(0.0, dot(delta, delta) - radial * radial);
             float flux = hit.z * hit.z;
-            float sigma = 0.42 + (0.04 + 0.28 * hit.z) * clamp(viewHeight / 1080.0, 0.7, 2.5);
+            float sigma = 0.42 + (0.04 + 0.28 * hit.z) * height_scale;
             float psf = exp(-0.5 * radial_distance_squared / (sigma * sigma))
                         + 0.021 * flux * exp(-0.13 * radial_distance_squared);
             vec3 star_color = vec3(0.90, 1.0, 1.19) + (hit.w - 0.5) * vec3(1.22, -0.15, -1.38);
