@@ -23,6 +23,14 @@ DiffuseSupport diffuse_support(float level, float radius, vec3 tint) {
     return DiffuseSupport(outer, 1.0 / (outer - inner));
 }
 
+// For a crowded tile the three shares sum to one. The surface resolves
+// near light at the pixel. Projection resolves the extended fraction of
+// the remainder. Only the rest belongs in the cached surface lobes.
+// In a sparse tile the per-pixel solver can take over all three shares.
+vec4 detail_fraction(DiffuseSupport support, vec4 squared_distances) {
+    return clamp((support.outer_squared - squared_distances) * support.inverse_width, 0.0, 1.0);
+}
+
 // All parts of a block share their radius, tint and division of energy
 // between the field, near shading and extended shadows.
 struct PreparedLamp {

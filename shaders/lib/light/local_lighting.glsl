@@ -56,17 +56,17 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
         regional = texelFetch(colortex21, ivec2(gl_FragCoord.xy), 0).rgb;
 #else
         // A secondary receiver usually has no corresponding screen pixel.
-        regional = regionalLighting(surface.position + normal * 0.026, emitter_cell, normal, surface.block_light);
+        regional = regional_lighting(surface.position + normal * lamp_receiver_bias, emitter_cell, normal, surface.block_light);
 #endif
     }
     if (grid_weight <= 0.0) return LocalLighting(ambient, regional * KV_LAMPS, vec3(0.0));
 
     vec3 voxel_position = cellSpace(surface.position);
-    ProbeLighting probes = sample_probes(voxel_position + normal * 0.499, normal, sky_access, secondary_hit);
+    ProbeLighting probes = sample_probes(voxel_position, normal, sky_access, secondary_hit);
     ambient = mix(ambient, probes.indirect, grid_weight);
 
 #ifdef KV_PRIMARY_LIGHTING
-    vec3 receiver = voxel_position + normal * 0.026;
+    vec3 receiver = voxel_position + normal * lamp_receiver_bias;
     vec3 specular;
     probes.lamps += projected_irradiance(ivec2(gl_FragCoord.xy));
     vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,

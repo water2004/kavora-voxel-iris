@@ -1,4 +1,6 @@
 #include "/lib/light/field.glsl"
+#include "/lib/light/prepared_lamp.glsl"
+
 // Each workgroup owns one 8³ receiver tile. Its Z lanes split the height
 // of each XZ column, sharing the same sorted source list.
 const uint column_count = gl_WorkGroupSize.x * gl_WorkGroupSize.y;

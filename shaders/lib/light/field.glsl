@@ -1,30 +1,9 @@
 #ifndef KV_FIELD
 #define KV_FIELD
-#include "/lib/light/prepared_lamp.glsl"
+#include "/lib/world/scene.glsl"
+#include "/lib/light/lamp_cache.glsl"
 #include "/lib/light/probe_grid.glsl"
 #include "/lib/light/held_lights.glsl"
-
-vec4 detail_fraction(DiffuseSupport support, vec4 squared_distances) {
-    return clamp((support.outer_squared - squared_distances) * support.inverse_width, 0.0, 1.0);
-}
-
-// Keep the exact weights of the valid probes. When a surface straddles a
-// shadow, the direct solver must replace the same share the probes omitted.
-struct LampFootprint {
-    ivec3 base;
-    vec4 lower;
-    vec4 upper;
-};
-
-float receiver_fraction(LampFootprint footprint, ivec3 emitter, DiffuseSupport support) {
-    vec3 offset = vec3(emitter - footprint.base);
-    vec3 lower = offset * offset;
-    vec3 upper = (offset - 1.0) * (offset - 1.0);
-    vec4 xy = vec4(lower.x, upper.x, lower.x, upper.x) + vec4(lower.yy, upper.yy);
-    float fraction = dot(footprint.lower, detail_fraction(support, xy + lower.z))
-                     + dot(footprint.upper, detail_fraction(support, xy + upper.z));
-    return saturate(fraction);
-}
 
 // A cosine integral for each side of the three axes. Opposite colours
 // never share a direction. Axis-aligned faces read just their own lobe.

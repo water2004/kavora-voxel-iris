@@ -80,7 +80,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (intensity <= 0.0) continue;
         float projection = 1.0;
         if (isolated < 1.0) {
-            projection = mix(receiver_fraction(footprint, cell, support), 1.0, isolated);
+            projection = mix(near_diffuse_share(footprint, cell, support), 1.0, isolated);
         }
         float gloss_weight = mix(nearLampWeight(distance_squared), 1.0, isolated);
         if (projection <= 0.0 && (specular_lobe.alpha2 <= 0.0 || gloss_weight <= 0.0)) continue;

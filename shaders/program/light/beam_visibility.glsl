@@ -1,4 +1,5 @@
 #include "/lib/light/lamp_cluster.glsl"
+#include "/lib/light/prepared_lamp.glsl"
 #include "/lib/light/shaft.glsl"
 
 // Bound a beam from every point in the receiving voxel to the whole

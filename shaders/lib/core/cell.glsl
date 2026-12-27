@@ -12,6 +12,10 @@ const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u, KV_LEAVES
 const ivec3 extent = ivec3(128, 64, 128);
 const int cellCount = extent.x * extent.y * extent.z;
 
+// Lamp visibility and temporal invalidation must choose the same side
+// of a face. This bias is in blocks along the geometric normal.
+const float lamp_receiver_bias = 0.026;
+
 // World integer block coordinate of voxel cell (0, 0, 0).
 ivec3 cell_origin_at(ivec3 camera_block) {
     return ((camera_block + 4) & ~7) - extent / 2;

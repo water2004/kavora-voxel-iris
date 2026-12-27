@@ -1,3 +1,5 @@
+#include "/lib/light/lamp_footprint.glsl"
+
 // Both caches store the same six cosine integrals. Read the residual
 // direct light and indirect light together with one set of normal weights.
 vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool secondary, out vec3 direct) {
@@ -43,32 +45,20 @@ struct ProbeLighting {
     LampFootprint footprint;
 };
 
-ProbeLighting sample_probes(vec3 grid_position, vec3 surface_normal, float sky_access, bool secondary) {
-    vec3 bounce = vec3(0.0);
-    vec3 fraction = fract(grid_position - 0.5);
-    ivec3 base_cell = ivec3(floor(grid_position - 0.5));
-    LampFootprint footprint = LampFootprint(base_cell, vec4(0.0), vec4(0.0));
-    vec3 lamps = vec3(0.0);
+ProbeLighting sample_probes(vec3 position, vec3 face_normal, float sky_access, bool secondary) {
+    vec3 grid = surface_probe_grid(position, face_normal);
+    LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
+    vec3 indirect = vec3(0.0), lamps = vec3(0.0);
     float valid_weight = 0.0;
-    for (int corner = 0; corner < 8; corner++) {
-        ivec3 cell_offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
-        vec3 axis_weight = mix(1.0 - fraction, fraction, vec3(cell_offset));
-        float weight = axis_weight.x * axis_weight.y * axis_weight.z;
+    for (int corner = 0; corner < 8; ++corner) {
+        ivec3 cell;
+        float weight = add_probe_corner(footprint, fract(grid), corner, cell);
         if (weight <= 0.0) continue;
-        ivec3 cell = base_cell + cell_offset;
-        uint kind = kind_at(cell);
-        if (kind == KV_SOLID || kind == KV_UNKNOWN) continue;
         vec3 direct;
-        bounce += weight * probe_irradiance(cell, surface_normal, sky_access, secondary, direct);
-        if (corner < 4)
-            footprint.lower[corner] = weight;
-        else
-            footprint.upper[corner - 4] = weight;
+        indirect += weight * probe_irradiance(cell, face_normal, sky_access, secondary, direct);
         lamps += direct * weight;
         valid_weight += weight;
     }
-    float normalization = valid_weight > 0.0 ? 1.0 / valid_weight : 0.0;
-    footprint.lower *= normalization;
-    footprint.upper *= normalization;
-    return ProbeLighting(lamps * normalization, bounce * normalization, footprint);
+    float scale = normalize_footprint(footprint, valid_weight);
+    return ProbeLighting(lamps * scale, indirect * scale, footprint);
 }

@@ -1,7 +1,8 @@
 #ifndef KV_DISTANT_LAMPS
 #define KV_DISTANT_LAMPS
-#include "/lib/light/field.glsl"
-float regionalCoverage(vec3 eye_offset) {
+#include "/lib/light/lamp_geometry.glsl"
+
+float regional_coverage(vec3 eye_offset) {
     return (1.0 - smoothstep(192.0, 224.0, max(abs(eye_offset.x), abs(eye_offset.z))))
            * (1.0 - smoothstep(76.0, 104.0, abs(eye_offset.y)));
 }
@@ -126,9 +127,9 @@ vec3 lightmap_fill(float level) {
     return vec3(0.42, 0.25, 0.11) * level * level * level;
 }
 
-vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float block_light) {
+vec3 regional_lighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float block_light) {
     vec3 fallback = lightmap_fill(block_light);
-    float coverage = regionalCoverage(eye_offset);
+    float coverage = regional_coverage(eye_offset);
     if (coverage <= 0.0) return fallback;
 
     ivec3 regional_owner = owner + cellOrigin() - sectionOrigin() * 16;

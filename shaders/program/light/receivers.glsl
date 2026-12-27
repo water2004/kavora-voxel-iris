@@ -1,6 +1,6 @@
 #include "/lib/core/gbuffer.glsl"
 #include "/lib/core/scene_depth.glsl"
-#include "/lib/light/field.glsl"
+#include "/lib/light/lamp_cache.glsl"
 #include "/lib/light/crowding.glsl"
 
 layout(rgba16f) uniform writeonly image2D colorimg18;
@@ -21,7 +21,7 @@ vec4 read_receiver(ivec2 pixel, out vec2 encoded_normal) {
     vec4 surface = texelFetch(colortex3, pixel, 0);
     encoded_normal = surface.xy;
     vec3 normal = octDecode(surface.xy);
-    vec3 receiver = cellSpace(hit.position) + normal * 0.026;
+    vec3 receiver = cellSpace(hit.position) + normal * lamp_receiver_bias;
     int tile = receiver_tile_index(receiver);
     if (lamp_tiles[tile].projected_pages == 0u || isolated_share(tile, receiver) == 1.0) return vec4(0.0);
     // Reserve zero for missing receivers. Keep the emitter class so that

@@ -1,4 +1,5 @@
 #include "/program/light/receivers.glsl"
+#include "/lib/light/lamp_footprint.glsl"
 #include "/lib/light/lamp_visibility.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -54,7 +55,7 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
         float distance_squared = dot(delta, delta);
         float facing = dot(normal, delta);
         if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
-        float traced = receiver_fraction(footprint, target, support);
+        float traced = near_diffuse_share(footprint, target, support);
         float strength = (1.0 - traced) * share * lampIntensity(lamp.level, distance_squared, shape.radius);
         if (strength <= 0.0) continue;
         vec3 visible = lamp_visibility(receiver, delta, target, shape, float(LAMP_SAMPLES));
@@ -65,24 +66,15 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
 vec3 evaluate_receiver(vec4 hit, vec2 encoded_normal) {
     vec3 normal = octDecode(encoded_normal);
     vec3 position = cellSpace(hit.xyz);
-    vec3 receiver = position + normal * 0.026;
-    vec3 grid = position + normal * 0.499 - 0.5;
+    vec3 receiver = position + normal * lamp_receiver_bias;
+    vec3 grid = surface_probe_grid(position, normal);
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
-    float support = 0.0;
+    float valid_weight = 0.0;
     for (int corner = 0; corner < 8; ++corner) {
-        ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
-        uint kind = kind_at(footprint.base + offset);
-        if (kind == KV_SOLID || kind == KV_UNKNOWN) continue;
-        vec3 axis = mix(1.0 - fract(grid), fract(grid), vec3(offset));
-        float weight = axis.x * axis.y * axis.z;
-        if (corner < 4) footprint.lower[corner] = weight;
-        else footprint.upper[corner - 4] = weight;
-        support += weight;
+        ivec3 cell;
+        valid_weight += add_probe_corner(footprint, fract(grid), corner, cell);
     }
-    if (support > 0.0) {
-        footprint.lower /= support;
-        footprint.upper /= support;
-    }
+    normalize_footprint(footprint, valid_weight);
     ivec3 owner = emitter_owner(position, normal, int(hit.w) - 1);
     return project_sources(receiver, owner, normal, footprint);
 }
