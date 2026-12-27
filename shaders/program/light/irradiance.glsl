@@ -1,3 +1,6 @@
+layout(local_size_x = 8, local_size_y = 8) in;
+const ivec3 workGroups = ivec3(8, 320, 1);
+
 #include "/lib/world/scene.glsl"
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/lattice.glsl"
