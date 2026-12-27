@@ -14,7 +14,7 @@
 
 ## 安装
 
-将 [`kavora-voxel-0.1.0.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.1.0/kavora-voxel-0.1.0.zip) 放入你的 `shaderpacks` 文件夹，并在 Iris 中选择它。
+将 [`kavora-voxel-0.1.1.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.1.1/kavora-voxel-0.1.1.zip) 放入你的 `shaderpacks` 文件夹，并在 Iris 中选择它。
 
 ## 致谢
 
