@@ -18,12 +18,11 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
     // The shadow camera snaps to a grid. Measure coverage from the actual
     // camera in the light plane, before snapping and radial compression.
     vec3 light_offset = mat3(shadowModelView) * camera_relative_position;
-    float plane_scale = abs(shadowProjection[0][0]);
-    float radius = length(light_offset.xy) * plane_scale / shadow_outer_radius;
+    float radius = length(light_offset.xy) / shadow_outer_radius;
     if (radius >= 1.0) return SunShadow(vec3(1.0), 0.0, 0.0);
 
     vec3 light_view = light_offset + shadowModelView[3].xyz + mat3(shadowModelView) * (face_normal * 0.028);
-    ShadowProjection projected = project_shadow(vec4(light_view, 1.0), shadowProjection);
+    ShadowProjection projected = project_shadow(light_view, shadowProjection);
     float coverage = 1.0 - smoothstep(0.8, 1.0, radius);
     coverage *= 1.0 - smoothstep(0.95, 1.0, abs(projected.clip_position.z));
 
@@ -36,7 +35,7 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
 
     vec3 shadow_position = projected.clip_position * 0.5 + 0.5;
     float blocks_per_depth = projected.blocks_per_depth;
-    float pixel_span = 2.0 * projected.texel_scale * texel_size / plane_scale;
+    float pixel_span = projected.blocks_per_uv * texel_size;
     shadow_position.z -= (0.012 + 1.1 * pixel_span) / blocks_per_depth;
     if (sample_count <= 1) {
         float all_depth = textureLod(shadowtex0, shadow_position.xy, 0.0).r;
@@ -49,7 +48,8 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
     }
     float rotation_seed = hash12(shadow_position.xy / texel_size + jitter(frameCounter) * 31.71);
     float rotation_angle = rotation_seed * 6.2831853;
-    float search_radius = min(filter_room, texel_size * clamp(3.2 / projected.texel_scale, 2.2, 6.0));
+    float search_texels = clamp(3.2 * shadow_outer_radius / projected.blocks_per_uv, 2.2, 6.0);
+    float search_radius = min(filter_room, texel_size * search_texels);
     float blocker_depth_sum = 0.0;
     int blocker_count = 0;
     for (int sample_index = 0; sample_index < 4; sample_index++) {

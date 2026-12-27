@@ -54,7 +54,12 @@ const vec4 colortex8ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 const vec4 shadowcolor0ClearColor = vec4(1.0, 1.0, 1.0, 1.0);
 const bool shadowHardwareFiltering = false;
 const int shadowMapResolution = 2048; // [1024 2048 3072 4096 6144 8192]
-const float shadowDistance = 112.0;   // [64.0 80.0 96.0 112.0 128.0 144.0 160.0 192.0 256.0]
+// Iris safe_zone uses shadowDistance as its outer box. Retain casters
+// up to the 32-chunk terrain limit even at low sun angles.
+const float shadowDistance = 512.0;
+// Regional light queries reach 224 blocks, plus a 14-block light radius
+// and the cell footprint. Keep those 15 sections in every direction.
+const float voxelDistance = 240.0;
 const float shadowIntervalSize = 2.0;
 // Iris reads the option and its value list from a single line.
 // clang-format off
