@@ -3,6 +3,11 @@
 #include "/lib/world/directory.glsl"
 #include "/lib/core/gbuffer.glsl"
 
+// Sheets fixed to a support must stay in the same plane as their captured face.
+bool sways_in_wind(int block_class) {
+    return is_foliage(block_material(block_class)) && !attached_faces(block_class);
+}
+
 // The camera and the shadow map deform the same rest vertices. Keep the
 // actual time and rain of each draw in the coefficients of the two waves.
 // sin(space + time) = sin(space) * cos(time) + cos(space) * sin(time).

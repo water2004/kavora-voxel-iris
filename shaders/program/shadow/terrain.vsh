@@ -31,7 +31,7 @@ void main() {
     vec3 block_center_relative = terrain_block_center(pos_relative_to_camera);
 
     // Match the foliage wind sway used in the main camera pass so plant shadows sway in sync.
-    if (is_foliage(material_id)) {
+    if (sways_in_wind(block_class)) {
         float sky_light = vertex_light_levels().y;
         vec4 vertex = wind_vertex(pos_relative_to_camera, material_id, at_midBlock.y, sky_light);
         vec2 wind_xz = evaluate_wind(wind_basis[current_frame_slot()], vertex);
