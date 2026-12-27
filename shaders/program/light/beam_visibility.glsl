@@ -1,3 +1,4 @@
+#include "/lib/light/lamp_cluster.glsl"
 #include "/lib/light/shaft.glsl"
 
 // Bound a beam from every point in the receiving voxel to the whole
@@ -37,7 +38,25 @@ uint classify_beam(ivec3 receiver, ivec3 target, LampGeometry shape) {
     return open ? CLEAR_BEAM : TRACE_BEAM;
 }
 
-BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
+// Bin only source identities. Receiver-specific BRDF, falloff, and
+// visibility still use the exact emitter coordinates at the pixel.
+void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 slots,
+              inout uvec2 directions[cluster_masks]) {
+    int component = (ordinal >> 1) & 1;
+    uint offset = cluster_offset(receiver, lamp);
+    if ((ordinal & 1) == 0) slots[component] = offset;
+    else slots[component] |= offset << 16u;
+    if ((ordinal & 3) == 3) probeData[address + cluster_masks + ordinal / 4] = slots;
+
+    uvec2 bit = uvec2(ordinal < 32, ordinal >= 32) << (ordinal & 31);
+    directions[0] |= bit;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (lamp[axis] >= receiver[axis]) directions[1 + 2 * axis] |= bit;
+        if (lamp[axis] <= receiver[axis]) directions[2 + 2 * axis] |= bit;
+    }
+}
+
+BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     BeamMasks masks = BeamMasks(0u, 0u);
     int tile = lightTile(vec3(cell) + 0.5);
     int count = int(lights[tile]);
@@ -61,14 +80,25 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
     LampCursor cursor = beginLamps(tile, count);
     ivec3 lamp;
     uint lamp_bit;
+    uvec2 slots = uvec2(0);
+    uvec2 directions[cluster_masks];
+    for (int side = 0; side < cluster_masks; ++side) directions[side] = uvec2(0);
     while (nextLamp(cursor, tile, count, cell, lamp, lamp_bit)) {
-        if (lamp_bit == 0u) break;
+        if (count > DETAIL_LIMIT) {
+            if (cursor.index > cluster_capacity) return masks;
+            bin_lamp(cluster, cursor.index - 1, cell, lamp, slots, directions);
+        }
+        if (lamp_bit == 0u) continue;
         vec3 delta = vec3(lamp - cell);
         if (dot(delta, delta) > 15.0 * 15.0) continue;
         BlockLamp source = prepared_lamp(lamp).source;
         uint code = classify_beam(cell, lamp, source.shape);
         if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
         if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;
+    }
+    if (count > DETAIL_LIMIT) {
+        if ((cursor.index & 3) != 0) probeData[cluster + cluster_masks + cursor.index / 4] = slots;
+        for (int side = 0; side < cluster_masks; ++side) probeData[cluster + side] = directions[side];
     }
     return masks;
 }

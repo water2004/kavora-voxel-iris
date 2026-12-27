@@ -1,5 +1,5 @@
 #include "/lib/light/lamp_visibility.glsl"
-
+#include "/lib/light/lamp_cluster.glsl"
 #include "/lib/light/crowding.glsl"
 
 // Partial coverage needs sampling only when the aperture cannot be resolved
@@ -32,7 +32,21 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     LampCursor cursor = beginLamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
-    if (inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell), dense);
+    int cluster = -1;
+    uvec2 candidates = uvec2(0);
+    if (inGrid(probe_cell)) {
+        int index = gridIndex(probe_cell);
+        visibility = read_beam_masks(index, dense);
+        if (dense) {
+            int address = cluster_base(index);
+            uvec2 all_lamps = probeData[address];
+            if ((all_lamps.x | all_lamps.y) != 0u) {
+                cluster = address;
+                candidates = cluster_mask(cluster, surface_normal, all_lamps);
+                candidates.x &= ~visibility.opaque;
+            }
+        }
+    }
     ivec3 cell;
     uint lamp_bit;
     BlockLamp lamp;
@@ -42,8 +56,16 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     // index blocks, so additional faces never shift the next lamp's bit.
     for (;;) {
         if (lamp.parts == 0u) {
-            if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
-            if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
+            if (cluster >= 0) {
+                if ((candidates.x | candidates.y) == 0u) break;
+                int ordinal = worldTakeBit(candidates);
+                lamp_bit = beam_bit(ordinal);
+                cell = cluster_source(cluster, receiver, ordinal);
+            } else {
+                if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
+                if ((visibility.opaque & lamp_bit) != 0u) continue;
+            }
+            if (cell == owner) continue;
             PreparedLamp record = prepared_lamp(cell);
             lamp = record.source;
             support = record.support;
@@ -53,7 +75,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         float distance_squared = dot(to_light, to_light);
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
-        if (light_cosine <= 0.001) continue;
+        if (light_cosine <= minimum_lamp_cosine) continue;
         float intensity = lampIntensity(lamp.level, distance_squared, shape.radius);
         if (intensity <= 0.0) continue;
         float projection = 1.0;
