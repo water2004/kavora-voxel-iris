@@ -56,6 +56,7 @@ void classify_pixel(ivec2 tile_base, ivec2 offset) {
 }
 
 void main() {
+    if (!camera_ready()) return;
     uint lane = gl_LocalInvocationIndex;
     ivec2 tile_base = ivec2(gl_WorkGroupID.xy) * tile_edge;
     if (lane == 0u) job_count = 0u;

@@ -17,6 +17,13 @@ layout(std430, binding = KV_BIND_LIGHT_GRID) buffer LightGrid {
     vec4 hand_offsets[4];
     uvec2 probeData[];
 };
+
+// An invalid camera publishes a zero-sized viewport. Its successor must
+// start a new screen history, even when Iris did not reset frameCounter.
+bool has_view_history() {
+    return frameCounter > 1 && light_viewport[1 - (frameCounter & 1)].zw == renderSize();
+}
+
 uvec2 filteredLobe(int index) {
     return probeData[index];
 }

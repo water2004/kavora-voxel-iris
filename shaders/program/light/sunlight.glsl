@@ -18,7 +18,7 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
 void main() {
     if (gl_GlobalInvocationID == uvec3(0)) {
         int frame_slot = frameCounter & 1;
-        light_viewport[frame_slot] = vec4(currentJitter(), renderSize());
+        light_viewport[frame_slot] = camera_ready() ? vec4(currentJitter(), renderSize()) : vec4(0.0);
         for (int hand = 0; hand < 2; hand++) {
             int slot = 2 * frame_slot + hand;
             hand_sources[slot] = held_source(hand);

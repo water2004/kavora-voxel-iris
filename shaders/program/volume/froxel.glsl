@@ -164,7 +164,7 @@ vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float 
 
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(output_pixel, fogCells() * ivec2(8, 6)))) return;
+    if (!camera_ready() || any(greaterThanEqual(output_pixel, fogCells() * ivec2(8, 6)))) return;
     ivec2 columns = fogCells();
     // Each tile in the 8 x 6 atlas stores one depth slice for every view ray.
     ivec2 tile = output_pixel / columns;

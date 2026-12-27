@@ -1,5 +1,6 @@
 #include "/lib/surface/vegetation.glsl"
 #include "/lib/temporal/surface_tag.glsl"
+#include "/lib/light/probe_grid.glsl"
 #include "/lib/water/water_motion.glsl"
 
 // Temporal reprojection result mapping a current screen pixel back to where the same
@@ -27,6 +28,9 @@ Reprojection reprojectPixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, S
     bool is_hand = surface_tag == HAND_TAG || surface_tag == TRANSLUCENT_HAND_TAG;
     bool is_actor = is_hand || surface_tag == ACTOR_TAG;
     bool is_liquid = is_water_tag(surface_tag);
+    if (!has_view_history())
+        return Reprojection(current_position, current_position, screen_uv, vec2(0.0),
+                            0.0, 0.0, false, false, is_sky, is_actor, is_hand, is_liquid);
 
     vec3 view_ray = worldRay(screen_uv);
     vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);

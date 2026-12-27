@@ -33,7 +33,7 @@ WaterExit trace_water_exit(vec3 ray_origin, vec3 ray_direction, float reach) {
         if (kind == KV_GLASS)
             result.tint *= glass_transmission(record & geometry_payload, min(reach, exit_distance) - entry_distance);
         if (kind == KV_LEAVES) result.tint *= transmission(record & geometry_payload);
-        if (exit_distance >= reach) break;
+        if (!(exit_distance < reach)) break;
         ivec3 crossed = ivec3(lessThanEqual(boundary_distances, vec3(exit_distance)));
         entry_distance = exit_distance;
         cell += step_direction * crossed;

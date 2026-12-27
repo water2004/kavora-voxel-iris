@@ -1,4 +1,5 @@
 #include "/lib/cloud/screen.glsl"
+#include "/lib/light/probe_grid.glsl"
 in vec2 uv;
 uniform sampler2D colortex14, colortex15, colortex9, colortex13;
 /* RENDERTARGETS: 9,13,11 */
@@ -77,7 +78,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     vec3 camera_motion = camera_displacement();
     bool settled = dot(camera_motion, camera_motion) < 1.0e-6 && abs(simulationDelta) < 0.001;
     if (!fresh.supported || (!settled && fresh.maximum_sample.a <= 0.0001) || length(camera_motion) >= 12.0
-        || cloudRelight != 0 || !temporal_sampling_enabled || frameCounter <= 1)
+        || cloudRelight != 0 || !temporal_sampling_enabled || !has_view_history())
         return fresh.radiance_opacity;
 
     float cloud_distance = fresh.cloud_distance;

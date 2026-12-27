@@ -1,4 +1,4 @@
-#include "/lib/core/view.glsl"
+#include "/lib/light/probe_grid.glsl"
 uniform sampler2D colortex10;
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(1, 1, 1);
@@ -13,6 +13,10 @@ shared uint histogram_bins[64];
 
 void main() {
     uint thread_id = gl_LocalInvocationIndex;
+    if (!camera_ready()) {
+        if (thread_id == 0u) exposure = vec4(0.0);
+        return;
+    }
     histogram_bins[thread_id] = 0u;
     barrier();
 
@@ -52,7 +56,7 @@ void main() {
 
     // Smoothly adapt exposure over time (faster when darkening than brightening; freeze during lightning flashes).
     float next_ev = target_ev;
-    if (frameCounter > 1 && length(camera_displacement()) < 12.0) {
+    if (has_view_history() && length(camera_displacement()) < 12.0) {
         float prev_ev = exposure.x;
         float adapt_rate = target_ev > prev_ev ? 2.12 : 4.35;
         next_ev = lightningBoltPosition.w > 0.0 ? prev_ev : mix(target_ev, prev_ev, exp(-frameTime * adapt_rate));

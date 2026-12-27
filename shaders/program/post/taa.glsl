@@ -158,7 +158,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
 
     // A camera cut or a newly visible pixel has no usable previous sample.
     bool inside_screen = all(lessThan(abs(previous_uv - 0.5), vec2(0.5)));
-    if (frameCounter <= 1 || camera_travel >= 12.0 || !motion.in_front || !inside_screen) return color;
+    if (camera_travel >= 12.0 || !motion.in_front || !inside_screen) return color;
 
     vec3 previous_color = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
                                                : textureLod(colortex10, previous_uv, 0.0).rgb;

@@ -1,6 +1,7 @@
 #ifndef KV_VIEW
 #define KV_VIEW
 #include "/lib/core/math.glsl"
+#include "/lib/core/projection.glsl"
 
 // Frame and camera uniforms provided by Iris every frame.
 uniform int frameCounter;
@@ -8,7 +9,7 @@ uniform int frameCounter;
 uniform float frameTimeCounter, frameTime;
 uniform vec3 cameraPosition, previousCameraPosition;
 // Camera view/projection matrices for the current frame and previous frame (for temporal reprojection).
-uniform mat4 gbufferModelView, gbufferModelViewInverse, gbufferProjection, gbufferProjectionInverse;
+uniform mat4 gbufferModelView, gbufferModelViewInverse, gbufferProjection;
 uniform mat4 gbufferPreviousModelView, gbufferPreviousProjection;
 // Sun and active shadow-casting light positions in camera space (provided by Iris).
 uniform vec3 sunPosition, shadowLightPosition;

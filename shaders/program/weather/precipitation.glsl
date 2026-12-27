@@ -166,7 +166,7 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lan
 }
 
 void main() {
-    if (rainStrength <= 0.0) return;
+    if (rainStrength <= 0.0 || !camera_ready()) return;
     int rain_radius = int(columnRadius);
     if (rain_radius == 0 || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
     const vec2 wind = RAIN_WIND;
