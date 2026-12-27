@@ -120,7 +120,9 @@ vec3 first_crossing(vec3 origin, vec3 direction, vec3 inverse_direction) {
 
 // Finite visibility query for detailed models, media and uncached beams.
 // The target itself is excluded. Cells touching the endpoint have zero length.
-vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
+vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_water) {
+    through_water = false;
+    bool wet = false;
     ivec3 cell = ivec3(floor(ray_origin));
     ivec3 step_direction = ivec3(sign(delta));
     vec3 inverse_delta = grid_inverse(delta);
@@ -139,9 +141,10 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
             float hit_distance;
             if (model_hit(handle, axes, ray_origin - vec3(cell), inverse_delta, enter, leave,
                           hit_normal, hit_distance)) return vec3(0.0);
-        } else if (kind == KV_WATER)
+        } else if (kind == KV_WATER) {
+            wet = true;
             transmittance *= exp(-voxel_water_extinction(record) * ((leave - enter) * length(delta)));
-        else if (kind == KV_GLASS)
+        } else if (kind == KV_GLASS)
             transmittance *= glass_transmission(record & geometry_payload, (leave - enter) * length(delta));
         else if (kind == KV_LEAVES)
             transmittance *= transmission(record & geometry_payload);
@@ -150,6 +153,14 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
         next += vec3(crossed) * abs(inverse_delta);
         enter = leave;
     }
+    // A blocked segment returned above. Its contribution stays zero for
+    // every extinction coefficient until a geometry edit changes the path.
+    through_water = wet;
     return transmittance;
+}
+
+vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
+    bool through_water;
+    return lampSegment(ray_origin, delta, target, through_water);
 }
 #endif

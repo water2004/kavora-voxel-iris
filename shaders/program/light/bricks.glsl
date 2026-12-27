@@ -55,7 +55,7 @@ void main() {
     }
 
     uvec2 previous = directoryPair(index);
-    uint cell_flags = kind == KV_WATER ? brick_has_water : voxel.x == 0u ? 0u : brick_has_surface;
+    uint cell_flags = kind == KV_WATER || voxel.x == 0u ? 0u : brick_has_surface;
     if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
         if (frameCounter <= 1 || shape_changed || changes_light(previous, voxel)) cell_flags |= brick_light_changed;

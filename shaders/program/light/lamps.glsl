@@ -4,6 +4,7 @@ shared uint offsets[64];
 shared uint occupied[candidate_bricks];
 shared uint count;
 shared uint dirty;
+const uint update_water_paths = 8u;
 
 void collect(ivec3 base, uint lane) {
     uint bits = 0u;
@@ -102,7 +103,8 @@ void extendedList(ivec3 base, int tile) {
     lights[tile] = pages;
 }
 
-uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
+uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field, out bool water_dependent) {
+    water_dependent = false;
     surface_field = IrradianceCube(mat3(0.0), mat3(0.0));
     if (count == 0u) return uvec2(0);
     uint receiver_kind = kind_at(cell);
@@ -136,7 +138,9 @@ uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
                     continue;
                 }
                 vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
-                incoming *= lampSegment(receiver_position, delta, target);
+                bool through_water;
+                incoming *= lampSegment(receiver_position, delta, target, through_water);
+                water_dependent = water_dependent || through_water;
                 total += incoming;
                 first_moment += light_direction * luminance(incoming);
                 add_direction(surface_field, incoming * cached_share, light_direction);
@@ -168,30 +172,36 @@ void main() {
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
-    // Biome weights can decay for many seconds after the RGB extinction
-    // has settled. Only the extinction enters a lamp's water segments.
-    if ((changes & brick_has_water) != 0u
-        && waterAttenuation(viewerClimate()) != waterAttenuation(previous_lamp_climate)
-        && lights[TILE_WORDS * tile] != 0u)
-        changes |= brick_light_changed;
+    // Biome blending changes absorption continuously without moving the
+    // lamp or the blockers. The last geometry update identified exactly
+    // which receivers need their sums evaluated again.
+    uint column = uint(tile) * 64u + lane;
+    bool absorption_changed = waterAttenuation(viewerClimate()) != waterAttenuation(previous_lamp_climate);
+    uint wet = absorption_changed ? wet_columns[column] : 0u;
     changes &= brick_light_changed | brick_edited;
+    if (wet != 0u) changes |= update_water_paths;
     if (changes != 0u) atomicOr(dirty, changes);
     barrier();
-    if ((dirty & brick_light_changed) == 0u) {
+    bool rebuild = (dirty & brick_light_changed) != 0u;
+    if (!rebuild && (dirty & update_water_paths) == 0u) {
         if (lane == 0u) lampDirty[tile] = dirty;
         return;
     }
     collect(base, lane);
-    if (lane == 0u) {
+    if (rebuild && lane == 0u) {
         detailList(base, TILE_WORDS * tile);
         extendedList(base, TILE_WORDS * tile + extended_list);
     }
     bool changed = false;
+    uint next_wet = 0u;
     for (int cell_y = 0; cell_y < 8; cell_y++) {
+        if (!rebuild && (wet & (1u << cell_y)) == 0u) continue;
         ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
         int slot = world_slot_index(cell);
         IrradianceCube surface_field;
-        uvec2 direct = directAt(cell, base, surface_field);
+        bool water_dependent;
+        uvec2 direct = directAt(cell, base, surface_field, water_dependent);
+        if (water_dependent) next_wet |= 1u << cell_y;
         changed = changed || direct != lampData[slot];
         lampData[slot] = direct;
 
@@ -204,7 +214,8 @@ void main() {
                 uvec2(pack_lamp_lobe(positive), pack_lamp_lobe(negative));
         }
     }
+    if (rebuild) wet_columns[column] = next_wet;
     if (changed) atomicOr(dirty, lamp_field_changed);
     barrier();
-    if (lane == 0u) lampDirty[tile] = dirty;
+    if (lane == 0u) lampDirty[tile] = dirty & ~update_water_paths;
 }

@@ -23,6 +23,9 @@ layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
     vec4 previous_lamp_climate;
     uint lights[receiver_tile_count * TILE_WORDS];
     uint lampDirty[receiver_tile_count];
+    // One eight-bit mask per XZ column, owned by its prepare invocation.
+    // Set Y bits are receivers with at least one visible path through water.
+    uint wet_columns[receiver_tile_count * 64];
     uint projection_count;
     uvec2 lampData[];
 };

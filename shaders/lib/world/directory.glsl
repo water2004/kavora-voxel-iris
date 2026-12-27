@@ -8,7 +8,6 @@
 const uint brick_edited = 1u;
 const uint brick_has_surface = 2u;
 const uint brick_light_changed = 4u;
-const uint brick_has_water = 8u;
 const int local_brick_count = cellCount / (4 * 4 * 4);
 const ivec3 sections = ivec3(32, 16, 32);
 const int sectionCount = sections.x * sections.y * sections.z;
