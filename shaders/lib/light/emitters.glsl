@@ -17,7 +17,7 @@ float aperture_budget(vec3 unoccluded, float background, float field_radiance) {
     return mix(1.0, samples, smoothstep(0.0, 1.0, share * samples));
 }
 
-vec3 shade_near_lamps(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec3 cached_diffuse,
+vec3 shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_normal, vec3 cached_diffuse,
                       LampFootprint footprint, Highlight specular_lobe, vec3 albedo, float background,
                       out vec3 specular) {
     specular = vec3(0.0);
@@ -41,7 +41,7 @@ vec3 shade_near_lamps(vec3 receiver_position, ivec3 owner, vec3 surface_normal, 
     for (;;) {
         if (lamp.parts == 0u) {
             if (!next_candidate(candidates, cursor, cell, clear_path)) break;
-            if (cell == owner) continue;
+            if (owner.present && cell == owner.cell) continue;
             PreparedLamp record = prepared_lamp(cell);
             lamp = record.source;
             support = record.support;

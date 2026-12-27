@@ -81,4 +81,10 @@ vec3 lampFlux(int material_id) {
     return lampTint(material_id) * power;
 }
 
+// Both light lists must derive the same color from the captured block.
+// Only unmapped lamps use their sprite instead of a material light profile.
+vec3 emitter_tint(int material_id, vec3 sprite_color) {
+    return useSpriteColour(material_id) ? spriteTint(sprite_color) : lampFlux(material_id);
+}
+
 #endif

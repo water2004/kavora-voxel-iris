@@ -33,7 +33,7 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
 
 // Only the camera resolves individual emitters and the projected shadow
 // buffer. A foreground water interface suppresses specular, not these lamps.
-LocalLighting camera_lamps(ivec2 pixel, Surface surface, ivec3 emitter_cell, SurfaceResponse response) {
+LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, SurfaceResponse response) {
     ProbeLighting probes = sample_probes(surface, RESIDUAL_LAMP_FIELD);
     vec3 regional = vec3(0.0);
     if (probes.near_weight < 1.0) regional = texelFetch(colortex21, pixel, 0).rgb;
@@ -47,7 +47,7 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, ivec3 emitter_cell, Sur
     vec3 specular;
     probes.lamps += projected_irradiance(pixel);
     float background = 0.01 + peak(probes.indirect * albedo);
-    vec3 direct = shade_near_lamps(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
+    vec3 direct = shade_near_lamps(receiver, owner, normal, probes.lamps, probes.footprint,
                                    lamp_highlight_tail(highlight, broad_fraction), albedo, background, specular);
     // Static lamps also appear in traced reflections. Held lights have no
     // matching world geometry, so retain their entire highlight.

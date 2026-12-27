@@ -23,7 +23,7 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
     ProbeLighting probes = sample_probes(surface, FULL_LAMP_FIELD);
     vec3 regional = vec3(0.0);
     if (probes.near_weight < 1.0) {
-        ivec3 owner = indexed_lamp(hit.cell.x) ? hit.cell_position : ivec3(-1);
+        LampOwner owner = LampOwner(hit.cell_position, indexed_lamp(hit.cell.x));
         vec3 receiver = hit.point + hit.face * lamp_receiver_bias;
         regional = regional_lighting(receiver, owner, hit.face, surface.block_light);
     }

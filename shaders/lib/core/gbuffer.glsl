@@ -44,8 +44,8 @@ ivec3 surface_cell(vec3 grid_position, vec3 normal, int surface_class) {
     return ivec3(floor(grid_position + normal * offset));
 }
 
-ivec3 emitter_owner(vec3 grid_position, vec3 normal, int source_class) {
-    return source_class == MAT_NONE ? ivec3(-1) : surface_cell(grid_position, normal, source_class);
+LampOwner emitter_owner(vec3 grid_position, vec3 normal, int source_class) {
+    return LampOwner(surface_cell(grid_position, normal, source_class), source_class != MAT_NONE);
 }
 
 float unpack_parallax_depth(vec4 face_meta) {

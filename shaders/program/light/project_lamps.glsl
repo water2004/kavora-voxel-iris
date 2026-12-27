@@ -5,7 +5,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
 
-vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint footprint) {
+vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint footprint) {
     vec3 irradiance = vec3(0.0);
     ivec3 cell = ivec3(floor(receiver));
     int tile = receiver_tile_index(cell);
@@ -44,7 +44,7 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
 
         if (lamp.parts == 0u) {
             emitter_cell = take_lamp_cell(remaining_sources, brick_origin);
-            if (emitter_cell == owner || emitter_cell == cell) continue;
+            if (emitter_cell == cell || (owner.present && emitter_cell == owner.cell)) continue;
             PreparedLamp record = prepared_lamp(emitter_cell);
             lamp = record.source;
             support = record.support;
@@ -76,7 +76,7 @@ vec3 evaluate_receiver(ProjectionReceiver hit) {
         valid_weight += add_probe_corner(footprint, fract(grid), corner, cell);
     }
     normalize_footprint(footprint, valid_weight);
-    ivec3 owner = emitter_owner(position, normal, hit.emitter_class);
+    LampOwner owner = emitter_owner(position, normal, hit.emitter_class);
     return project_sources(receiver, owner, normal, footprint);
 }
 

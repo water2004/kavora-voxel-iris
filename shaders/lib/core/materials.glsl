@@ -79,6 +79,13 @@ bool attached_faces(int block_class) {
     return (block_class & ATTACHED_FACES) != 0;
 }
 
+// The near grid is only a window into the larger regional directory.
+// Negative coordinates can still identify a real regional light.
+struct LampOwner {
+    ivec3 cell;
+    bool present;
+};
+
 // Both terrain light lists describe discrete emitters. Lava contributes
 // through surface hits, and emissive entities have no terrain cell.
 bool indexed_lamp(int material_id, float level) {

@@ -44,8 +44,7 @@ float worldEmission(uvec2 voxel) {
 }
 
 vec3 emitter_tint(uint packed_cell) {
-    int id = cellId(packed_cell);
-    return useSpriteColour(id) ? spriteTint(cellColor(packed_cell)) : lampFlux(id);
+    return emitter_tint(cellId(packed_cell), cellColor(packed_cell));
 }
 
 vec3 worldAlbedo(uvec2 voxel) {

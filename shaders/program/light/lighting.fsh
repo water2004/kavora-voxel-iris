@@ -81,14 +81,14 @@ void main() {
     if (trace_diffuse && material_id != MAT_HAND)
         irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, response.highlight.normal);
 
-    ivec3 owner = emitter_owner(cellSpace(opaque.position), flat_face_normal, lighting.emitter_class);
+    LampOwner owner = emitter_owner(cellSpace(opaque.position), flat_face_normal, lighting.emitter_class);
     LocalLighting local = camera_lamps(pixel, surface, owner, response);
     Shading shaded = shade_surface(surface, material_id, response, local, water, KV_SHADOW_TAPS, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.
     float range = material_id == MAT_HAND ? 0.0 : length(opaque.position);
-    if (lighting.emitter_class != MAT_NONE) range = -range;
+    if (owner.present) range = -range;
     lit_scene_out = vec4(shaded.outgoing, range);
     camera_light_out = vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness);
     sharp_reflection_out = vec4(sqrt(shaded.sharp), shaded.film);
