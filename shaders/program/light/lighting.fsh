@@ -1,7 +1,7 @@
 #include "/lib/core/gbuffer.glsl"
 #include "/lib/core/scene_depth.glsl"
-#define KV_PRIMARY_LIGHTING
 #include "/lib/light/lighting.glsl"
+#include "/program/light/camera_lamps.glsl"
 #include "/lib/sky/sky.glsl"
 #include "/lib/sky/weather.glsl"
 
@@ -28,6 +28,7 @@ layout(location = 2) out vec4 sharp_reflection_out;
 
 void main() {
     // Match the compute pass at the exact pixel center, including with SR.
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
     SceneHit opaque = opaque_hit(gl_FragCoord.xy * pixelSize());
     if (!opaque.found) {
         // Sky pixel: evaluate sky dome radiance directly.
@@ -38,9 +39,9 @@ void main() {
     }
 
     vec4 color_and_ao = textureLod(colortex0, sceneUV(uv), 0.0);
-    vec4 normal_and_light = texelFetch(colortex1, ivec2(gl_FragCoord.xy), 0);
+    vec4 normal_and_light = texelFetch(colortex1, pixel, 0);
     vec2 block_and_corner = unpack_block_and_corner(normal_and_light.z);
-    vec4 extra_surface_data = texelFetch(colortex3, ivec2(gl_FragCoord.xy), 0);
+    vec4 extra_surface_data = texelFetch(colortex3, pixel, 0);
     vec4 pbr_sample = textureLod(colortex2, sceneUV(uv), 0.0);
 
     vec3 flat_face_normal = octDecode(extra_surface_data.xy);
@@ -54,7 +55,6 @@ void main() {
     // Use the actual entry material when looking through a water surface.
     // From inside the volume the camera supplies only a medium type.
     WaterColumn water = DRY;
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
     float depth = front_depth(uv);
     InterfaceLayer layer = visible_interface(pixel, depth);
     int interface_id = layer.material;
@@ -72,18 +72,18 @@ void main() {
         }
     }
 
-    vec4 irradiance = vec4(0.0);
-    if (trace_diffuse && material_id != MAT_HAND) {
-        vec3 receiver_normal = visibleNormal(flat_face_normal, detailed_normal, dir_to_camera);
-        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, receiver_normal);
-    }
-
     Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_ao.a,
                               block_and_corner.y, lighting.parallax_visibility, sky_light, block_and_corner.x);
     MaterialSample source =
         MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
+    SurfaceResponse response = surface_response(surface, source, dir_to_camera, !is_under_water);
+    vec4 irradiance = vec4(0.0);
+    if (trace_diffuse && material_id != MAT_HAND)
+        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, response.highlight.normal);
+
     ivec3 owner = emitter_owner(cellSpace(opaque.position), flat_face_normal, lighting.emitter_class);
-    Shading shaded = shade_surface(surface, source, owner, dir_to_camera, !is_under_water, water, irradiance);
+    LocalLighting local = camera_lamps(pixel, surface, owner, response);
+    Shading shaded = shade_surface(surface, material_id, response, local, water, KV_SHADOW_TAPS, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.

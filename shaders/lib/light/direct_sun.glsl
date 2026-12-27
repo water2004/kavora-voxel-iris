@@ -52,7 +52,7 @@ float foliage_response(int material_id, float cosine, float sun_height) {
 }
 
 SunLighting sunlight(Surface surface, int material_id, float scattering, WaterColumn water, Highlight highlight,
-                     bool secondary) {
+                     int shadow_samples) {
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
     vec3 light_direction = keyDir();
@@ -74,7 +74,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, WaterCo
             // The first-person model has its own projection and no world-space receiver.
             transmission = vec3(surface.height_visibility * smoothstep(0.0, 0.64, surface.sky_access));
         } else {
-            SunShadow shadow = sample_sun_shadow(camera_relative_position, shadow_normal, secondary ? 1 : KV_SHADOW_TAPS);
+            SunShadow shadow = sample_sun_shadow(camera_relative_position, shadow_normal, shadow_samples);
             float incident = surface.height_visibility * cloudShadow(camera_relative_position);
             transmission = incident * solar_visibility(shadow, camera_relative_position, surface.sky_access);
             canopy_light = incident * shadow.coverage * shadow.canopy;

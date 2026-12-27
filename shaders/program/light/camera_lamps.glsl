@@ -1,13 +1,3 @@
-struct LocalLighting {
-    vec3 ambient;
-    vec3 diffuse;
-    vec3 specular;
-};
-
-// Only the camera pass owns the projection buffer and traces individual
-// lamp silhouettes. Ray hits read the full directional field instead.
-#ifdef KV_PRIMARY_LIGHTING
-const bool secondary_hit = false;
 #include "/lib/light/emitters.glsl"
 #include "/lib/light/projection_grid.glsl"
 uniform sampler2D colortex18, colortex21;
@@ -34,43 +24,31 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
     vec3 sample_bitangent = cross(light_direction, sample_tangent);
     vec3 transmittance = vec3(0.0);
     for (int corner_index = 0; corner_index < 4; corner_index++) {
-        vec3 sampleDelta = delta + ((corner_index & 1) != 0 ? sample_tangent : -sample_tangent)
+        vec3 sample_offset = delta + ((corner_index & 1) != 0 ? sample_tangent : -sample_tangent)
                            + (corner_index >= 2 ? sample_bitangent : -sample_bitangent);
-        transmittance += lampSegment(receiver_position, sampleDelta, ivec3(-1));
+        transmittance += lampSegment(receiver_position, sample_offset, ivec3(-1));
     }
     return transmittance * 0.25;
 }
-#else
-const bool secondary_hit = true;
-#endif
 
-LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight highlight, vec3 albedo,
-                             vec3 broad_fraction) {
-    vec3 normal = surface.face_normal;
-    float grid_weight = voxel_support(surface.position, NEAR_LAMP_RADIUS);
-    float sky_access = is_overworld ? surface.sky_access : 1.0;
-    vec3 ambient = ambientSky(normal, sky_access);
+// Only the camera resolves individual emitters and the projected shadow
+// buffer. A foreground water interface suppresses specular, not these lamps.
+LocalLighting camera_lamps(ivec2 pixel, Surface surface, ivec3 emitter_cell, SurfaceResponse response) {
+    ProbeLighting probes = sample_probes(surface, RESIDUAL_LAMP_FIELD);
     vec3 regional = vec3(0.0);
-    if (grid_weight < 1.0) {
-#ifdef KV_PRIMARY_LIGHTING
-        regional = texelFetch(colortex21, ivec2(gl_FragCoord.xy), 0).rgb;
-#else
-        // A secondary receiver usually has no corresponding screen pixel.
-        regional = regional_lighting(surface.position + normal * lamp_receiver_bias, emitter_cell, normal, surface.block_light);
-#endif
-    }
-    if (grid_weight <= 0.0) return LocalLighting(ambient, regional * KV_LAMPS, vec3(0.0));
+    if (probes.near_weight < 1.0) regional = texelFetch(colortex21, pixel, 0).rgb;
+    if (probes.near_weight <= 0.0) return LocalLighting(probes.indirect, regional * KV_LAMPS, vec3(0.0));
 
-    vec3 voxel_position = cellSpace(surface.position);
-    ProbeLighting probes = sample_probes(voxel_position, normal, sky_access, secondary_hit);
-    ambient = mix(ambient, probes.indirect, grid_weight);
-
-#ifdef KV_PRIMARY_LIGHTING
-    vec3 receiver = voxel_position + normal * lamp_receiver_bias;
+    vec3 normal = surface.face_normal;
+    vec3 receiver = cellSpace(surface.position) + normal * lamp_receiver_bias;
+    Highlight highlight = response.highlight;
+    vec3 albedo = response.material.albedo;
+    vec3 broad_fraction = 1.0 - min(vec3(1.0), response.mirror / max(response.reflected, vec3(1e-5)));
     vec3 specular;
-    probes.lamps += projected_irradiance(ivec2(gl_FragCoord.xy));
+    probes.lamps += projected_irradiance(pixel);
+    float background = 0.01 + peak(probes.indirect * albedo);
     vec3 direct = localRadiance(receiver, emitter_cell, normal, probes.lamps, probes.footprint,
-                                lampTail(highlight, broad_fraction), albedo, 0.01 + peak(ambient * albedo), specular);
+                                lamp_highlight_tail(highlight, broad_fraction), albedo, background, specular);
     // Static lamps also appear in traced reflections. Held lights have no
     // matching world geometry, so retain their entire highlight.
     specular *= broad_fraction;
@@ -91,10 +69,6 @@ LocalLighting local_lighting(Surface surface, ivec3 emitter_cell, Highlight high
         }
     }
     direct += held_diffuse;
-    return LocalLighting(ambient, mix(regional, direct, grid_weight) * KV_LAMPS,
-                         specular * (grid_weight * KV_LAMPS));
-#else
-    vec3 total = mix(regional, probes.lamps, grid_weight);
-    return LocalLighting(ambient, total * KV_LAMPS, vec3(0.0));
-#endif
+    return LocalLighting(probes.indirect, mix(regional, direct, probes.near_weight) * KV_LAMPS,
+                         specular * (probes.near_weight * KV_LAMPS));
 }

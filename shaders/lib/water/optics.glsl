@@ -31,7 +31,7 @@ OpticalPath trace_air(vec3 origin, vec3 direction, float openness, float slope_d
     OpticalHit hit;
     OpticalPath fallback;
     if (traceWorld(origin, direction, 54.0, hit)) {
-        fallback = OpticalPath(hitRadiance(hit, direction, DRY), length(hit.point - origin));
+        fallback = OpticalPath(hit_radiance(hit, direction, DRY), length(hit.point - origin));
     } else {
         vec3 sky = reflectedSky(direction, slope_deviation) * smoothstep(0.0, 0.86, openness);
         fallback = OpticalPath(sky, 1e4);
@@ -69,7 +69,7 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath
     vec3 light_direction = keyDir();
     vec3 sun = keyLight() * solar_visibility(origin, light_direction, openness) * cloudShadow(origin);
     WaterMedium medium =
-        waterMedium(direction, skyIrradiance() * openness, cellFlux(origin), sun, light_direction, extinction);
+        waterMedium(direction, skyIrradiance() * openness, interpolated_lamp_flux(origin), sun, light_direction, extinction);
     OpticalPath screen;
     float confidence = screen_path(origin, direction, true, screen);
     if (confidence > 0.0) screen.radiance = waterPath(screen.radiance, screen.travel, medium);
@@ -82,7 +82,7 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath
         fallback = OpticalPath(bed.rgb, length(hit.point - origin));
         if (bed.a < 0.999) {
             float depth = max(0.01, origin.y - hit.point.y);
-            vec3 bottom = hitRadiance(hit, direction, WaterColumn(depth, extinction, openness));
+            vec3 bottom = hit_radiance(hit, direction, WaterColumn(depth, extinction, openness));
             fallback.radiance = mix(bottom, bed.rgb, bed.a);
         }
     } else if (background.travel <= 0.0) {
@@ -105,7 +105,7 @@ vec3 glass_background(vec3 background, vec3 position, vec3 view_ray, vec3 normal
     float density = layer.material == MAT_TINTED_GLASS ? max(0.58, glass.a) : glass.a;
     vec3 tint = glass.rgb * glass.rgb;
     vec3 transmitted = background * mix(vec3(1.0), tint, density);
-    transmitted += tint * density * (0.18 * skyIrradiance() * layer.sky + 0.2 * cellFlux(position));
+    transmitted += tint * density * (0.18 * skyIrradiance() * layer.sky + 0.2 * interpolated_lamp_flux(position));
 
     float reflectance = 0.042 + 0.958 * pow(1.0 - saturate(-dot(normal, view_ray)), 5.0);
     vec3 direction = normalize(reflect(view_ray, normal));
@@ -157,7 +157,7 @@ vec3 shade_water(OpticalPath background, vec3 surface_position, vec3 view_ray, v
 
 Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
     vec3 face_normal = octDecode(face.xy);
-    vec3 shading_normal = visibleNormal(face_normal, octDecode(surface.xy), -view_ray);
+    vec3 shading_normal = visible_normal(face_normal, octDecode(surface.xy), -view_ray);
     float film_weight = response.a;
     if (film_weight > 0.001 && face_normal.y > 0.9) {
         vec2 slope =

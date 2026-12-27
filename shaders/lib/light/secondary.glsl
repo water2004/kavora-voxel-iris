@@ -1,5 +1,6 @@
 #include "/lib/surface/lab_pbr.glsl"
 #include "/lib/world/trace.glsl"
+#include "/lib/light/distant.glsl"
 
 // The voxel trace returns the face and sprite coordinates. Evaluate
 // normal and specular maps only after the closest visible texel is known.
@@ -17,12 +18,22 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
         Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, 1.0, skyAccess(hit.cell), 0.0);
     MaterialSample source =
         MaterialSample(cellId(hit.cell.x), hit.base, specular_map, cellGlow(hit.cell.x), hit.maskFill);
-    // The outgoing term has no next specular bounce. Sample the same
-    // directional incident light for diffuse, reflected and refracted rays.
-    ivec3 owner = indexed_lamp(hit.cell.x) ? hit.cell_position : ivec3(-1);
-    return shade_surface(surface, source, owner, -ray_direction, false, water, vec4(0.0));
+    // A secondary hit need not have a screen pixel. Query the same regional
+    // sources in world space and read the full directional lamp field.
+    ProbeLighting probes = sample_probes(surface, FULL_LAMP_FIELD);
+    vec3 regional = vec3(0.0);
+    if (probes.near_weight < 1.0) {
+        ivec3 owner = indexed_lamp(hit.cell.x) ? hit.cell_position : ivec3(-1);
+        vec3 receiver = hit.point + hit.face * lamp_receiver_bias;
+        regional = regional_lighting(receiver, owner, hit.face, surface.block_light);
+    }
+    vec3 diffuse = mix(regional, probes.lamps, probes.near_weight) * KV_LAMPS;
+    LocalLighting local = LocalLighting(probes.indirect, diffuse, vec3(0.0));
+    // The outgoing term has no next specular bounce.
+    SurfaceResponse response = surface_response(surface, source, -ray_direction, false);
+    return shade_surface(surface, source.id, response, local, water, 1, vec4(0.0));
 }
 
-vec3 hitRadiance(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
+vec3 hit_radiance(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
     return shade_hit(hit, ray_direction, water).outgoing;
 }

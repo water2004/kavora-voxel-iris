@@ -95,7 +95,7 @@ void main() {
 
     vec3 face = octDecode(face_data.xy);
     vec4 material = texelFetch(colortex1, pixel, 0);
-    vec3 normal = visibleNormal(face, octDecode(material.xy), normalize(-receiver.position));
+    vec3 normal = visible_normal(face, octDecode(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
     vec2 sequence = diffuse_sample(ivec2(gl_FragCoord.xy));

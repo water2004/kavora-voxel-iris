@@ -8,11 +8,12 @@ struct Highlight {
 
 // The reflected image integrates the narrow peak. Represent only the
 // unresolved tail analytically, using the same roughness boundary as
-// sharpFraction so the proxy cannot create a second image of the light.
-Highlight lampTail(Highlight highlight, vec3 broad) {
+// mirror_fraction so the proxy cannot create a second image of the light.
+Highlight lamp_highlight_tail(Highlight highlight, vec3 broad) {
     float resolved = 1.0 - min(broad.r, min(broad.g, broad.b));
+    const float tail_alpha = mirror_roughness_limit * mirror_roughness_limit;
     if (highlight.alpha2 > 0.0)
-        highlight.alpha2 = mix(highlight.alpha2, max(highlight.alpha2, 0.56 * 0.56 * 0.56 * 0.56), resolved);
+        highlight.alpha2 = mix(highlight.alpha2, max(highlight.alpha2, tail_alpha * tail_alpha), resolved);
     return highlight;
 }
 
@@ -39,7 +40,7 @@ vec3 ggx(Highlight highlight, vec3 light_direction, float radius2) {
            * (highlight.coherent_area * smith * effective_alpha_squared / (distribution_denominator * distribution_denominator));
 }
 
-vec3 visibleNormal(vec3 geometric_normal, vec3 shading_normal, vec3 view_direction) {
+vec3 visible_normal(vec3 geometric_normal, vec3 shading_normal, vec3 view_direction) {
     // Keep visible relief walls intact. Only fold a back-facing map
     // normal back to the horizon of the view.
     float normal_dot_view = dot(shading_normal, view_direction);

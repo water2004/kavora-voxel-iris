@@ -10,7 +10,7 @@ const ivec3 workGroups = ivec3(16, 12, 1);
 
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
-    vec2 uv = (vec2(output_pixel) + 0.5) / vec2(lobeSize);
+    vec2 uv = (vec2(output_pixel) + 0.5) / vec2(brdf_lut_size);
     float normal_dot_view = uv.x * uv.x;
     float alpha = max(0.002, uv.y * uv.y);
     vec3 view_direction = vec3(sqrt(1.0 - normal_dot_view * normal_dot_view), 0.0, normal_dot_view);
@@ -43,6 +43,6 @@ void main() {
         sum += vec4(fresnel, fresnel * sharp);
     }
     vec4 result = sum / float(count);
-    integrated[output_pixel.y * lobeSize.x + output_pixel.x] =
+    integrated[output_pixel.y * brdf_lut_size.x + output_pixel.x] =
         uvec2(packHalf2x16(result.xy), packHalf2x16(result.zw));
 }

@@ -54,7 +54,7 @@ SurfaceFinish default_finish(int id, vec3 albedo) {
     return dielectric(0.83, 0.041, 0.55);
 }
 
-vec3 filmFresnel(SurfaceFinish mat, float film) {
+vec3 film_fresnel(SurfaceFinish mat, float film) {
     return mix(mat.f0, vec3(0.0204), film * (1.0 - mat.metallic));
 }
 

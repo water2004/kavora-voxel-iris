@@ -1,10 +1,9 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
 #include "/lib/light/daylight.glsl"
-#include "/lib/light/specular.glsl"
 #include "/lib/light/lobe.glsl"
+#include "/lib/light/specular.glsl"
 
-#include "/lib/light/distant.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
 #include "/lib/water/caustic_sample.glsl"
@@ -12,7 +11,12 @@
 #include "/lib/surface/material.glsl"
 #include "/lib/light/probe_sampling.glsl"
 #include "/lib/light/direct_sun.glsl"
-#include "/lib/light/local_lighting.glsl"
+
+struct LocalLighting {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+};
 
 // Radiance returned to another ray excludes the specular lobe seen only by
 // the camera. Primary pixels and off-screen hits share the same material.
@@ -26,6 +30,7 @@ struct Shading {
     float roughness;
     float film;
 };
+
 // Crossed plants have no actual volume at the root. Approximate its
 // contact occlusion only above a supporting block. Upper segments of
 // tall plants stay continuous across the cell boundary.
@@ -49,34 +54,47 @@ float coherent_specular_area(int material_id, SurfaceMaterial material, float fa
     return mix(1.0, projected_area, grain);
 }
 
-Shading shade_surface(Surface surface, MaterialSample source, ivec3 emitter_cell, vec3 direction_to_camera,
-                      bool direct_view, WaterColumn water, vec4 traced_irradiance) {
+// Split the BRDF once. Camera-visible lamps need this split before shading
+// so a traced reflection and an analytic highlight never count the same peak.
+struct SurfaceResponse {
+    SurfaceMaterial material;
+    Highlight highlight;
+    float roughness;
+    vec3 diffuse;
+    vec3 reflected;
+    vec3 mirror;
+};
+
+SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to_viewer, bool resolve_specular) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
-    vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
+    vec3 shading_normal = visible_normal(face_normal, surface.shading_normal, to_viewer);
     float roughness = max(0.045, material.finish.roughness);
-    float facing = dot(face_normal, direction_to_camera);
+    float facing = dot(face_normal, to_viewer);
     float coherent_area = coherent_specular_area(source.id, material, facing);
     float alpha = roughness * roughness;
-    Highlight highlight = Highlight(shading_normal, direction_to_camera, material.finish.f0,
-                                    direct_view ? alpha * alpha : 0.0, coherent_area);
-    vec3 base_reflectance = filmFresnel(material.finish, material.wet_film);
-    vec4 integrated_lobe = lobe(dot(shading_normal, direction_to_camera), roughness);
-    vec3 energy = reflectedFraction(integrated_lobe, base_reflectance);
+    Highlight highlight = Highlight(shading_normal, to_viewer, material.finish.f0,
+                                    resolve_specular ? alpha * alpha : 0.0, coherent_area);
+    vec3 base_reflectance = film_fresnel(material.finish, material.wet_film);
+    vec4 integrated_lobe = sample_brdf_integral(dot(shading_normal, to_viewer), roughness);
+    vec3 reflected = reflected_fraction(integrated_lobe, base_reflectance);
     vec3 mirror_energy = vec3(0.0);
     bool matte = (isFoliage(source.id) || source.id == MAT_ENTITY) && !material.has_specular_map;
-    if (direct_view && !matte)
-        mirror_energy = sharpFraction(integrated_lobe, base_reflectance, length(surface.position), roughness);
-    vec3 broad_specular_fraction = 1.0 - min(vec3(1.0), mirror_energy / max(energy, vec3(1e-5)));
-    LocalLighting local =
-        local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction);
-    SunLighting sun = sunlight(surface, source.id, material.scattering, water, highlight, secondary_hit);
+    if (resolve_specular && !matte)
+        mirror_energy = mirror_fraction(integrated_lobe, base_reflectance, reflected,
+                                        length(surface.position), roughness);
+    vec3 dielectric_reflection =
+        material.finish.metallic > 0.0 ? reflected_fraction(integrated_lobe, vec3(0.043)) : reflected;
+    vec3 diffuse = (1.0 - dielectric_reflection) * (1.0 - material.finish.metallic) * material.albedo;
+    return SurfaceResponse(material, highlight, roughness, diffuse, reflected, mirror_energy);
+}
 
-    // Mirror energy is reserved for a later reflection query. Counting
-    // the same energy here would brighten smooth surfaces twice.
-    vec3 reflected_energy =
-        material.finish.metallic > 0.0 ? reflectedFraction(integrated_lobe, vec3(0.043)) : energy;
-    vec3 diffuse = (1.0 - reflected_energy) * (1.0 - material.finish.metallic) * material.albedo;
+Shading shade_surface(Surface surface, int material_id, SurfaceResponse response, LocalLighting local,
+                      WaterColumn water, int shadow_samples, vec4 traced_irradiance) {
+    SurfaceMaterial material = response.material;
+    SunLighting sun = sunlight(surface, material_id, material.scattering, water, response.highlight, shadow_samples);
+    vec3 diffuse = response.diffuse;
+
     // Preserve vertex AO for directions without a visibility query.
     // Tracing weight controls the radiance blend, not a second shadow.
     float corner = max(0.0, mix(1.0, surface.corner_visibility, KV_AO_STRENGTH));
@@ -84,28 +102,30 @@ Shading shade_surface(Surface surface, MaterialSample source, ivec3 emitter_cell
     vec3 ambient = local.ambient * ((1.0 - covered) * corner + covered * (1.0 - KV_DIFFUSE_WEIGHT))
                  + KV_DIFFUSE_WEIGHT * traced_irradiance.rgb;
     ambient *= surface.material_ao;
-    if (isFoliage(source.id) && water.depth <= 0.0)
-        ambient += foliage_skylight(face_normal, surface.sky_access) * surface.material_ao;
-    if (source.id == MAT_FOLIAGE) {
+    if (isFoliage(material_id) && water.depth <= 0.0)
+        ambient += foliage_skylight(surface.face_normal, surface.sky_access) * surface.material_ao;
+    if (material_id == MAT_FOLIAGE) {
         float root_visibility = plant_exposure(cellSpace(surface.position));
         ambient *= root_visibility;
         sun.diffuse *= root_visibility;
         sun.specular *= root_visibility;
+        if (water.depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
     }
-    if (source.id == MAT_FOLIAGE && water.depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
     // Keep display gain out of feedback. The next bounce samples outgoing
     // radiance, so applying the slider to it would amplify light on each frame.
     vec3 emitted = KV_EMISSION * material.emission;
     vec3 direct = emitted + diffuse * (sun.diffuse + local.diffuse + 0.0035);
-    vec3 outgoing = direct + (diffuse + energy) * ambient;
-    vec3 camera = direct + sun.specular + local.specular + (diffuse + energy - mirror_energy) * ambient * KV_BOUNCE;
-    if (source.id == MAT_LAVA && !material.has_specular_map) {
+    vec3 outgoing = direct + (diffuse + response.reflected) * ambient;
+    // Mirror energy is reserved for the later reflection query.
+    vec3 camera = direct + sun.specular + local.specular
+                  + (diffuse + response.reflected - response.mirror) * ambient * KV_BOUNCE;
+    if (material_id == MAT_LAVA && !material.has_specular_map) {
         emitted = molten(material.albedo);
         outgoing = emitted;
         camera = outgoing;
-        mirror_energy = vec3(0.0);
+        response.mirror = vec3(0.0);
     }
-    return Shading(ambient * KV_BOUNCE, outgoing, emitted, camera, mirror_energy, sun.transmission, roughness,
-                   material.wet_film);
+    return Shading(ambient * KV_BOUNCE, outgoing, emitted, camera, response.mirror, sun.transmission,
+                  response.roughness, material.wet_film);
 }
 #endif

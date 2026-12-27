@@ -2,7 +2,7 @@
 
 // Both caches store the same six cosine integrals. Read the residual
 // direct light and indirect light together with one set of normal weights.
-vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool secondary, out vec3 direct) {
+vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool use_full_lamp_field, out vec3 direct) {
     ivec3 probe = cell - gridBase();
     float coverage = inGrid(probe) ? gridCoverage(probe) : 0.0;
     vec3 outer = vec3(0.0);
@@ -11,18 +11,18 @@ vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool secondary,
 
     int surface_base_index = surface_lamp_index(world_slot_index(cell));
     vec3 indirect = vec3(0.0);
-    direct = secondary ? lampIrradiance(cell, normal) : vec3(0.0);
+    direct = use_full_lamp_field ? lampIrradiance(cell, normal) : vec3(0.0);
     for (int axis = 0; axis < 3; ++axis) {
         if (abs(normal[axis]) < 0.001) continue;
         int side = int(normal[axis] < 0.0);
         float weight = normal[axis] * normal[axis];
-        if (!secondary) direct += weight * lamp_lobe(lamp_data[surface_base_index + axis][side]);
+        if (!use_full_lamp_field) direct += weight * lamp_lobe(lamp_data[surface_base_index + axis][side]);
         if (coverage > 0.0) indirect += weight * energy(filteredLobe(3 * gridIndex(probe) + axis)[side]);
     }
     return mix(outer, indirect, coverage);
 }
 
-vec3 cellFlux(vec3 camera_relative_position) {
+vec3 interpolated_lamp_flux(vec3 camera_relative_position) {
     vec3 grid_position = cellSpace(camera_relative_position) - 0.5;
     ivec3 base_cell = ivec3(floor(grid_position));
     vec3 fraction = fract(grid_position);
@@ -37,16 +37,27 @@ vec3 cellFlux(vec3 camera_relative_position) {
     return interpolated_light * grid_weight;
 }
 
-// Only open probes participate. Missing interpolation weight is
-// geometric support, not a measurement of absorbed light.
 struct ProbeLighting {
+    float near_weight;
     vec3 lamps;
     vec3 indirect;
     LampFootprint footprint;
 };
 
-ProbeLighting sample_probes(vec3 position, vec3 face_normal, float sky_access, bool secondary) {
-    vec3 grid = surface_probe_grid(position, face_normal);
+// Camera shading adds detailed lamps separately. Other rays need the
+// complete lamp field, including energy reserved for those detailed lights.
+const bool RESIDUAL_LAMP_FIELD = false;
+const bool FULL_LAMP_FIELD = true;
+
+ProbeLighting sample_probes(Surface surface, bool use_full_lamp_field) {
+    float near_weight = voxel_support(surface.position, NEAR_LAMP_RADIUS);
+    float sky_access = is_overworld ? surface.sky_access : 1.0;
+    vec3 ambient = ambientSky(surface.face_normal, sky_access);
+    if (near_weight <= 0.0) {
+        LampFootprint empty = LampFootprint(ivec3(0), vec4(0.0), vec4(0.0));
+        return ProbeLighting(0.0, vec3(0.0), ambient, empty);
+    }
+    vec3 grid = surface_probe_grid(cellSpace(surface.position), surface.face_normal);
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
     vec3 indirect = vec3(0.0), lamps = vec3(0.0);
     float valid_weight = 0.0;
@@ -55,10 +66,12 @@ ProbeLighting sample_probes(vec3 position, vec3 face_normal, float sky_access, b
         float weight = add_probe_corner(footprint, fract(grid), corner, cell);
         if (weight <= 0.0) continue;
         vec3 direct;
-        indirect += weight * probe_irradiance(cell, face_normal, sky_access, secondary, direct);
+        indirect += weight * probe_irradiance(cell, surface.face_normal, sky_access, use_full_lamp_field, direct);
         lamps += direct * weight;
         valid_weight += weight;
     }
+    // Only open probes participate. Missing weight denotes missing support, not absorption.
     float scale = normalize_footprint(footprint, valid_weight);
-    return ProbeLighting(lamps * scale, indirect * scale, footprint);
+    ambient = mix(ambient, indirect * scale, near_weight);
+    return ProbeLighting(near_weight, lamps * scale, ambient, footprint);
 }
