@@ -11,7 +11,6 @@ const uint column_count = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
 const uint tile_lanes = column_count * gl_WorkGroupSize.z;
 const int slice_height = receiver_tile_edge / int(gl_WorkGroupSize.z);
 const float tile_half_extent = 0.5 * float(receiver_tile_edge);
-const float brick_half_extent = 0.5 * float(brick_edge);
 const int bricks_per_lane = (candidate_bricks + int(tile_lanes) - 1) / int(tile_lanes);
 shared uint lane_offsets[tile_lanes];
 shared uint visible_water_rows[column_count];
@@ -96,18 +95,13 @@ void write_near_sources(ivec3 tile_origin, int tile) {
 // All bright emitters, including those outside the contact neighbourhood.
 // Sorted brick indices let us publish a page once, after its final bit.
 void write_projected_sources(ivec3 tile_origin, int tile) {
-    // Compare the two boxes at their closest points, including sources
-    // on the far edge of a brick and receivers on the near edge of a tile.
-    const float half_extent_sum = tile_half_extent + brick_half_extent;
-    const float center_offset = tile_half_extent - brick_half_extent;
     uint pages = 0u;
     int page = -1;
     uint brick_bits = 0u;
     for (int index = 0; index < int(source_brick_count); ++index) {
         int brick_index = int(source_bricks[index]);
         ivec3 brick = source_brick_origin(tile_origin, brick_index);
-        vec3 center_delta = vec3(brick - tile_origin) - center_offset;
-        vec3 gap = max(abs(center_delta) - half_extent_sum, vec3(0.0));
+        vec3 gap = source_brick_gap(brick - tile_origin, tile_half_extent);
         if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS) continue;
         uvec2 extended = extended_sources[local_brick_index(brick)];
         if ((extended.x | extended.y) == 0u) continue;

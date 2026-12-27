@@ -31,6 +31,14 @@ struct LampTile {
     uint projected_bricks[brick_words];
 };
 
+// The projected list bounds a whole tile. The dense iterator tightens
+// the same test to one receiver cell. Both offsets use minimum corners.
+vec3 source_brick_gap(ivec3 brick_offset, float receiver_half_extent) {
+    const float brick_half_extent = 0.5 * float(brick_edge);
+    vec3 center_delta = vec3(brick_offset) - (receiver_half_extent - brick_half_extent);
+    return max(abs(center_delta) - (receiver_half_extent + brick_half_extent), vec3(0.0));
+}
+
 ivec3 source_brick_origin(ivec3 tile_origin, int index) {
     ivec3 offset = ivec3(index % lamp_span, index / (lamp_span * lamp_span), (index / lamp_span) % lamp_span);
     return tile_origin + brick_edge * (offset - lamp_halo);
@@ -138,13 +146,12 @@ bool next_lamp(inout LampCursor cursor, out ivec3 cell, out int ordinal) {
         return true;
     }
     ivec3 receiver = cursor.receiver;
-    vec3 center = vec3(receiver) + 0.5;
     for (;;) {
         while ((cursor.remaining_cells.x | cursor.remaining_cells.y) == 0u) {
             if ((cursor.remaining_bricks.x | cursor.remaining_bricks.y) == 0u) return false;
             ivec3 brick_offset = brick_offset_from_bit(take_first_bit(cursor.remaining_bricks));
             cursor.brick_origin = near_list_origin(receiver) + brick_edge * brick_offset;
-            vec3 gap = max(abs(vec3(cursor.brick_origin) + 2.0 - center) - 2.5, vec3(0.0));
+            vec3 gap = source_brick_gap(cursor.brick_origin - receiver, 0.5);
             if (dot(gap, gap) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
             cursor.remaining_cells = brick_lamp_mask(cursor.brick_origin);
         }
