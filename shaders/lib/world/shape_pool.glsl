@@ -5,20 +5,38 @@
 // Corner links exist only during capture and assembly. After prepare,
 // projection reads compact ranges of faces and never chases vertex links.
 const uint cell_slots = uint(cellCount);
-const uint shape_heads = regionalBase + 3u * cell_slots;
-const uint previous_shape = shape_heads + cell_slots;
-const uint face_base = previous_shape + cell_slots;
+// Shadow vertices publish a list head here. Prepare replaces it with a
+// geometry record before any visibility query reads the same address.
+const uint cell_geometry_base = regionalBase + words_per_regional_brick * regional_brick_count;
+const uint previous_shape_base = cell_geometry_base + cell_slots;
+const uint corner_base = previous_shape_base + cell_slots;
 const uint corner_words = 4u;
 const uint corner_capacity = 2u * cell_slots;
-const uint panel_base = face_base + corner_words * corner_capacity;
+const uint panel_base = corner_base + corner_words * corner_capacity;
 // Four unique corners per face. Duplicated invocations only over-reserve.
 const uint mask_base = panel_base + corner_capacity / 4u;
 const uint incomplete_model = 0xffffffffu;
 const uint solid_layer = 0u, cutout_layer = 1u, translucent_layer = 2u;
 
-uint model_slot(uint link) {
-    return face_base + corner_words * (link - 1u);
+// Zero terminates a cell's list. All other links are one-based.
+uint corner_address(uint link) {
+    return corner_base + corner_words * (link - 1u);
 }
+
+// Each corner occupies four words: layer and vertex ID, next link,
+// position in 1/64 blocks (both endpoints fit in seven bits), and cutout UV.
+const uint corner_layer_shift = 30u;
+const uvec3 corner_shifts = uvec3(0, 7, 14);
+
+uint encode_corner_position(ivec3 position) {
+    uvec3 fields = uvec3(position) << corner_shifts;
+    return fields.x | fields.y | fields.z;
+}
+
+ivec3 corner_position(uint address) {
+    return ivec3((uvec3(directory[address + 2u]) >> corner_shifts) & 127u);
+}
+
 const uint mask_words = 16u * 16u * 16u / 32u;
 // Point rays use occupancy. Area lights use the first panel, count and
 // bounds in sixteenths of a block. A zero count denotes an alpha cutout.
@@ -46,12 +64,12 @@ uint shadow_handle(uint record) {
     return (record & has_shape_mask) != 0u ? record & geometry_payload : 0u;
 }
 
-uint shape_cell(ivec3 cell) {
-    return shape_heads + uint(flatten(cell.xzy, extent.xz));
+uint cell_geometry_address(ivec3 cell) {
+    return cell_geometry_base + uint(flatten(cell.xzy, extent.xz));
 }
 
 uint geometry_at(ivec3 cell) {
-    return worldContains(cell) ? directory[shape_cell(cell)] : 0u;
+    return worldContains(cell) ? directory[cell_geometry_address(cell)] : 0u;
 }
 
 uint kind_at(ivec3 cell) {

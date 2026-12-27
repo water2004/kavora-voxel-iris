@@ -51,6 +51,8 @@ const uint spriteBase = lampModelBase + tagCount;
 const uint faceBase = spriteBase + 2u * spriteCount;
 const uint previousBase = faceBase + 6u * uint(cellCount);
 const uint regionalBase = previousBase + 2u * uint(cellCount);
+const uint regional_brick_count = uint(sectionCount) * 64u;
+const uint words_per_regional_brick = 3u; // representative and a 64-bit cell mask
 uint tagSlot(uint hash) {
     return hash & (tagCount - 1u);
 }
@@ -64,7 +66,7 @@ uvec2 directoryPair(uint slot_index) {
 }
 
 uint regionalSlot(int brick_index) {
-    return regionalBase + 3u * uint(brick_index);
+    return regionalBase + words_per_regional_brick * uint(brick_index);
 }
 
 uint maskSlot(uvec2 rect) {

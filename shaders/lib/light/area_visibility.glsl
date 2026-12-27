@@ -130,7 +130,7 @@ bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
                 ++cursor.y;
             }
             if (cell == target) continue;
-            uint geometry = directory[shape_cell(cell)];
+            uint geometry = directory[cell_geometry_address(cell)];
             uint kind = geometry_kind(geometry);
             if (!blocks_lamp(kind)) continue;
             if (!project_cell(face, receiver, light, cell, geometry)) return false;

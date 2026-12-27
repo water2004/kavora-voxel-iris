@@ -151,7 +151,7 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
         int bit_index = offsetIndex(cell & 3);
         uint occupancy = surfaces[bit_index >> 5];
         bool occupied = (occupancy & (1u << (bit_index & 31))) != 0u;
-        uint record = occupied ? directory[shape_cell(cell)] : 0u;
+        uint record = occupied ? directory[cell_geometry_address(cell)] : 0u;
         uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
         if (kind == KV_GLASS && cellId(record) != MAT_ICE) {
             transmittance *= glass_transmission(record & geometry_payload, min(exit_distance, reach) - entry_distance);

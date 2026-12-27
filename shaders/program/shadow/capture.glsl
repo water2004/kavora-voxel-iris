@@ -2,7 +2,7 @@
 // terrain quad belongs to one block and one render layer. Prepare owns
 // assembly, so a vertex never waits for its neighbours to run.
 void record_corner(ivec3 cell, vec3 offset_to_center, vec2 uv) {
-    uint address = shape_cell(cell);
+    uint address = cell_geometry_address(cell);
     ivec3 position = ivec3(round(32.0 - offset_to_center));
     if (any(greaterThan(uvec3(position), uvec3(64u)))) {
         atomicExchange(directory[address], incomplete_model);
@@ -13,10 +13,10 @@ void record_corner(ivec3 cell, vec3 offset_to_center, vec2 uv) {
         atomicExchange(directory[address], incomplete_model);
         return;
     }
-    uint slot = model_slot(index + 1u);
-    directory[slot] = (terrain_layer << 30u) | uint(gl_VertexID);
+    uint slot = corner_address(index + 1u);
+    directory[slot] = (terrain_layer << corner_layer_shift) | uint(gl_VertexID);
     directory[slot + 1u] = atomicExchange(directory[address], index + 1u);
-    directory[slot + 2u] = uint(position.x | (position.y << 7) | (position.z << 14));
+    directory[slot + 2u] = encode_corner_position(position);
     if (terrain_layer == cutout_layer) directory[slot + 3u] = packUnorm2x16(uv);
 }
 

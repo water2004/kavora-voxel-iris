@@ -33,13 +33,13 @@ void main() {
     uint index = previousBase + 2u * slot;
     uvec2 voxel = worldLoad(cell);
     uint kind = worldKind(voxel);
-    uint cell_address = shape_cell(cell);
+    uint cell_address = cell_geometry_address(cell);
     uint handle = 0u;
     bool shape_changed = false;
     if (detailed_block_shadows) {
         uint signature;
         handle = build_shape(directory[cell_address], voxel, kind, signature);
-        uint history = previous_shape + slot;
+        uint history = previous_shape_base + slot;
         shape_changed = directory[history] != signature;
         directory[history] = signature;
     }

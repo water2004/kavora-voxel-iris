@@ -45,7 +45,7 @@ void main() {
             mask_count = 0u;
             panel_count = 0u;
         }
-        directory[shape_heads + invocation_index] = 0u;
+        directory[cell_geometry_base + invocation_index] = 0u;
     }
     if (invocation_index < tagCount) {
         directory[invocation_index] = 0u;

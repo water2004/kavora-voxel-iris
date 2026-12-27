@@ -80,7 +80,7 @@ bool model_hit(uint handle, uint bounds, vec3 local_origin, vec3 inverse_directi
 
 bool shapeHit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
               out vec3 hit_normal, out float hit_distance) {
-    uint handle = detailed_block_shadows ? shadow_handle(directory[shape_cell(cell)]) : 0u;
+    uint handle = detailed_block_shadows ? shadow_handle(directory[cell_geometry_address(cell)]) : 0u;
     return model_hit(handle, voxel.y, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 

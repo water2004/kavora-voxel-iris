@@ -1,3 +1,5 @@
+#include "/lib/world/panels.glsl"
+
 // The k-th sample lies at (k + 0.5) / 128. Edges are half-open:
 // a sample exactly on an edge belongs to the rectangle starting there.
 int prefix_length(float edge) {
@@ -44,21 +46,16 @@ void rasterize_blocker(inout uvec4 coverage, vec4 bounds) {
     coverage |= columns & rows;
 }
 
-void project_panel(inout uvec4 coverage, Aperture light, vec3 cell_corner, uint face) {
-    uint side = (face >> 20u) & 7u;
-    int axis = int(side >> 1u);
-    float depth = float(((face >> 16u) & 15u) + (side & 1u)) / 16.0;
-    float plane = cell_corner[axis] + depth;
+void project_panel(inout uvec4 coverage, Aperture light, vec3 cell_corner, ModelPanel panel) {
+    uint axis = panel.side >> 1u;
+    uint plane = panel_plane(panel);
+    float plane_offset = cell_corner[axis] + float(plane) / 16.0;
     // The near, front-facing surface already accounts for the back.
-    if ((side & 1u) != 0u ? plane >= 0.0 : plane <= 0.0) return;
-    // No ray can reach a plane beyond the light or behind the receiver.
-    float reach = light.center[axis] * sign(plane) + (axis == light.axis ? 0.0 : light.radius);
-    if (abs(plane) >= reach) return;
-    uvec4 edges = (uvec4(face) >> uvec4(0, 4, 8, 12)) & 15u;
-    vec3 lower = vec3(depth, vec2(edges.xz) / 16.0);
-    vec3 upper = vec3(depth, (vec2(edges.yw) + 1.0) / 16.0);
-    lower = axis == 0 ? lower : axis == 1 ? lower.zxy : lower.yzx;
-    upper = axis == 0 ? upper : axis == 1 ? upper.zxy : upper.yzx;
+    if ((panel.side & 1u) != 0u ? plane_offset >= 0.0 : plane_offset <= 0.0) return;
+    float reach = light.center[axis] * sign(plane_offset) + (int(axis) == light.axis ? 0.0 : light.radius);
+    if (abs(plane_offset) >= reach) return;
+    vec3 lower = vec3(panel_point(axis, plane, panel.first)) / 16.0;
+    vec3 upper = vec3(panel_point(axis, plane, panel.last + 1u)) / 16.0;
     rasterize_blocker(coverage, lamp_bounds(light, cell_corner + lower, cell_corner + upper));
 }
 
@@ -73,21 +70,18 @@ bool project_model(inout uvec4 coverage, Aperture light, uint geometry, vec3 cel
         rasterize_blocker(coverage, lamp_bounds(light, lower, upper));
         return true;
     }
-    uint metadata = mask_offset(handle) + mask_words;
-    uint count = directory[metadata + 1u];
-    uint box = directory[metadata + 2u];
-    vec3 lower = vec3((box >> uvec3(0, 5, 10)) & 31u) / 16.0;
-    vec3 upper = vec3((box >> uvec3(15, 20, 25)) & 31u) / 16.0;
-    // Cutouts fall back to a ray against the occupancy mask. Its painted
-    // layer has thickness even when the corresponding panel is planar.
-    vec4 bounds = count == 0u ? lamp_bounds(light, cell_corner, cell_corner + 1.0)
-                              : lamp_bounds(light, cell_corner + lower, cell_corner + upper);
+    PanelRange panels = load_panel_range(handle);
+    // Alpha-tested masks have thickness, even for planar panels. Test the
+    // full block before falling back to occupancy rays in that case.
+    bool cutout = panels.count == 0u;
+    vec4 bounds = cutout ? lamp_bounds(light, cell_corner, cell_corner + 1.0)
+                         : lamp_bounds(light, cell_corner + vec3(panels.lower) / 16.0,
+                                       cell_corner + vec3(panels.upper) / 16.0);
     if (any(greaterThanEqual(bounds.xy, bounds.zw))) return true;
-    if (count == 0u) return false;
-    uint first = directory[metadata];
-    for (uint index = 0u; index < count; index++) {
+    if (cutout) return false;
+    for (uint index = 0u; index < panels.count; index++) {
         if (coverage == uvec4(0xffffffffu)) break;
-        project_panel(coverage, light, cell_corner, directory[first + index]);
+        project_panel(coverage, light, cell_corner, decode_panel(directory[panels.first + index]));
     }
     return true;
 }
