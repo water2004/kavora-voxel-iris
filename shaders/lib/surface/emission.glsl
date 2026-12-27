@@ -2,8 +2,8 @@
 #define VOXEL_EMISSION
 
 // Scales how strongly a light source illuminates surrounding blocks based on its normalized glow level (0..1).
-// Dim decorative blocks (level <= 7) stay mostly self-lit; bright torches/lamps (level >= 10) emit full light.
-float lampGain(float normalized_level) {
+// Dim decorative blocks (level <= 7) stay mostly self-lit. Torches and lamps (level >= 10) emit full light.
+float lamp_level_gain(float normalized_level) {
     return 0.035 + 0.965 * smoothstep(7.0 / 15.0, 10.0 / 15.0, normalized_level);
 }
 
@@ -31,7 +31,7 @@ float lamp_intensity(float normalized_level, float dist_squared, float radius) {
     const float small_area = filament_radius * filament_radius;
     const float area_range = panel_radius * panel_radius - small_area;
     float area_spread = mix(0.38, 1.82, (radius * radius - small_area) / area_range);
-    return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lampGain(normalized_level)
+    return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lamp_level_gain(normalized_level)
            * edge_fade * edge_fade / (dist_squared + area_spread);
 }
 
@@ -47,7 +47,7 @@ float extended_share(float level, float radius, vec3 tint) {
 
 // Compensates self-luminous surface brightness by the glowing area fraction of the texture:
 // small glowing filaments (low area ratio) appear brighter per pixel than full glowing blocks.
-float maskGain(float glowing_area_ratio) {
+float emission_area_gain(float glowing_area_ratio) {
     // A luminous texel without a measured area is still awaiting inspection.
     // Keep its authored value until we know it is a small filament.
     if (glowing_area_ratio <= 0.0) return 1.0;
@@ -55,13 +55,13 @@ float maskGain(float glowing_area_ratio) {
 }
 
 // Computes visible self-emission color from a block's base color while keeping dark frames/outlines unlit.
-vec3 luminousPaint(vec3 base_color, float normalized_level, bool full_block) {
+vec3 unmasked_emission(vec3 base_color, float normalized_level, bool full_block) {
     float brightest_channel = max(base_color.r, max(base_color.g, base_color.b));
     float glow_coverage = full_block ? 1.0 : smoothstep(0.07, 0.49, brightest_channel);
     return base_color * (normalized_level * normalized_level * glow_coverage * (0.38 + 0.46 * brightest_channel));
 }
 
-// Stylizes molten lava emission using the green channel's high contrast to separate bright yellow crust from deep red lava.
+// Green has the strongest contrast between the bright crust and the deep red lava.
 vec3 molten(vec3 base_color) {
     float green = base_color.g;
     float hot_crust = saturate((green - 0.082) * 4.1);

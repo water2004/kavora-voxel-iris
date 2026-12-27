@@ -23,7 +23,7 @@ LampGeometry sheet_geometry(uint faces) {
 LampGeometry model_geometry(int material, uint model) {
     uvec3 axes = unpack_model_axes(model);
     if (any(equal(axes, uvec3(0u))))
-        return LampGeometry(vec3(0.5), panelLight(material) ? panel_radius : filament_radius, bulb_aperture);
+        return LampGeometry(vec3(0.5), is_panel_light(material) ? panel_radius : filament_radius, bulb_aperture);
 
     ivec3 lower = findLSB(axes), upper = findMSB(axes);
     ivec3 span = upper - lower;

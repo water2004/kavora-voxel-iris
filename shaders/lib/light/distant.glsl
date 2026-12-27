@@ -27,11 +27,11 @@ float lightmap_distance(vec3 offset) {
 void add_regional_lamp(RegionalLamp source, vec3 to_cell_center, vec3 normal, float cell_half_extent,
                        float block_light, float crowding, inout RegionalLighting lighting) {
     int material_id = block_material(source.block_class);
-    bool material_glow = defaultMask(material_id) > 0.0;
+    bool material_glow = default_emission_mask(material_id) > 0.0;
 
     // A light below a floor can explain its lightmap without illuminating
     // the upper face. Record the maximum before rejecting back-facing cells.
-    float predicted_level = nativeLevel(material_id, source.level) - lightmap_distance(to_cell_center);
+    float predicted_level = vanilla_lamp_level(material_id, source.level) - lightmap_distance(to_cell_center);
     if (!material_glow) lighting.strongest_level = max(lighting.strongest_level, predicted_level);
 
     // An attached sheet can face the receiver even if the cell center does not.

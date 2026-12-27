@@ -25,9 +25,13 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
     kvAlbedo = vec4(tinted_color.rgb, 1.0);
     kvSurface = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0), lightmap_uv.y);
     kvSpecular = vec4(0.0, 0.0, 0.0, 1.0);
-    float light = defaultMask(material) > 0.0  ? maskLevel(material)
-                  : material >= MAT_WARM_LIGHT ? nativeLevel(material, round(lightmap_uv.x * 15.0))
-                                               : 0.0;
+    // Voxy supplies illumination at the surface. Only a mapped source can
+    // use that value as its own emission level.
+    float light = 0.0;
+    if (default_emission_mask(material) > 0.0)
+        light = enhanced_lamp_level(material);
+    else if (material >= MAT_WARM_LIGHT)
+        light = vanilla_lamp_level(material, round(lightmap_uv.x * 15.0));
     kvFace = vec4(encoded_normal, pack_surface_meta(surface_class, 0.0, 1.0, light / 15.0, 0.0, vec2(0.0)));
 #endif
 }

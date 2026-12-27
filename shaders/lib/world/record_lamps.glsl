@@ -43,7 +43,7 @@ void record_regional_lamp(ivec3 block, int block_class, uint model, uint level, 
     if (!resident(section_offset, regional_extent)) return;
     int page = regional_section_index(section_offset);
     int brick_offset = brick_bit_index((block >> 2) & 3);
-    if (defaultMask(material_id) > 0.0)
+    if (default_emission_mask(material_id) > 0.0)
         atomicOr(glow_lamp_bricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
     else
         atomicOr(vanilla_lamp_bricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
@@ -77,13 +77,13 @@ struct CapturedLamp {
 CapturedLamp capture_lamp(int block_class, uint model, float vanilla_level, vec3 block_center, sampler2D atlas,
                           vec2 sprite_center, vec2 vertex_uv, vec3 tint) {
     int material_id = block_material(block_class);
-    float level = opticalLevel(material_id, vanilla_level);
+    float level = emitted_light_level(material_id, vanilla_level);
     CapturedLamp lamp = CapturedLamp(level, 0.0, vec3(0.0), false);
     if (level <= 0.5) return lamp;
 
     uvec2 rect = sprite_rectangle(sprite_center, 2.0 * abs(sprite_center - vertex_uv));
     lamp.mask_coverage = request_emission_mask(rect);
-    lamp.uses_sprite_color = useSpriteColour(material_id);
+    lamp.uses_sprite_color = uses_sprite_tint(material_id);
     if (lamp.uses_sprite_color) lamp.sprite_color = sample_lamp_color(atlas, sprite_center, vertex_uv, tint);
     ivec3 block = cameraPositionInt + ivec3(floor(block_center + cameraPositionFract));
     record_regional_lamp(block, block_class, model, uint(round(level)), lamp.sprite_color);

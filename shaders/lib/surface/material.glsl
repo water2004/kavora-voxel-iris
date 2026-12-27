@@ -38,16 +38,15 @@ struct SurfaceMaterial {
 vec3 surface_emission(MaterialSample source, vec3 albedo) {
     float alpha = source.specular_map.a;
     if (alpha > 0.0 && alpha < 0.999)
-        return maskGain(source.emissive_coverage) * (alpha * (255.0 / 254.0)) * albedo;
+        return emission_area_gain(source.emissive_coverage) * (alpha * (255.0 / 254.0)) * albedo;
     if (source.emission_level <= 0.0) return vec3(0.0);
     if (source.id == MAT_ENTITY) return 1.25 * albedo;
     if (source.emissive_coverage > 0.0) return vec3(0.0);
 
-    float mask = defaultMask(source.id);
+    float mask = default_emission_mask(source.id);
     if (mask > 0.0) return 5.0 * mask * albedo;
-    return luminousPaint(albedo, source.emission_level, panelLight(source.id));
+    return unmasked_emission(albedo, source.emission_level, is_panel_light(source.id));
 }
-
 
 // Decode the map once. A smoothness-only map keeps the material's dielectric F0.
 SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {

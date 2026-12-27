@@ -7,9 +7,9 @@ uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 uniform bool isSpectator;
 float held_light_level(int hand) {
     if (isSpectator || KV_HELD <= 0.0) return 0.0;
-    int id = hand == 0 ? heldItemId : heldItemId2;
+    int material_id = hand == 0 ? heldItemId : heldItemId2;
     int vanilla_level = hand == 0 ? heldBlockLightValue : heldBlockLightValue2;
-    return opticalLevel(id, float(vanilla_level)) / 15.0;
+    return emitted_light_level(material_id, float(vanilla_level)) / 15.0;
 }
 
 bool has_moving_lights() {
@@ -21,9 +21,9 @@ uniform vec3 heldBlockLightColor, heldBlockLightColor2;
 vec4 held_source(int hand) {
     float level = held_light_level(hand);
     if (level <= 0.0) return vec4(0.0);
-    int id = hand == 0 ? heldItemId : heldItemId2;
+    int material_id = hand == 0 ? heldItemId : heldItemId2;
     vec3 tint = hand == 0 ? heldBlockLightColor : heldBlockLightColor2;
-    return vec4(KV_HELD * (id > 0 ? lampFlux(id) : tint), level);
+    return vec4(KV_HELD * (material_id > 0 ? mapped_lamp_flux(material_id) : tint), level);
 }
 
 vec3 held_offset(int hand) {
