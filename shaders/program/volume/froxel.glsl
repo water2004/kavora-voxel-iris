@@ -77,24 +77,33 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access) {
 // A broad art-directed band of converging shafts modulates the FFT
 // caustics in suspension. Integrate along the projected ray footprint
 // so thin shafts don't break up at the logarithmic shell boundaries.
-float convergence(vec2 entry) {
+float shaft_convergence(vec2 entry) {
     vec4 wave_noise = cloudBody(vec3(entry, secondsNow * (164.0 / 65536.0)));
     float broad = smoothstep(0.52, 0.735, 0.57 * wave_noise.r + 0.43 * wave_noise.g);
     float narrow = smoothstep(0.53, 0.75, 0.41 * wave_noise.g + 0.59 * wave_noise.b);
     return 0.1 + 3.9 * broad * broad + 2.8 * narrow * narrow;
 }
 
-float beamGain(vec3 sample_position, vec3 light, vec3 refracted_direction, float water_distance, vec2 footprint) {
+float underwater_shaft_gain(vec3 receiver_in_grid, vec3 to_light, vec3 to_surface,
+                            float water_distance, vec2 footprint) {
     if (water_distance <= 0.0) return 1.0;
-    vec2 entry_xz = cameraPosition.xz + ((sample_position - eye_in_grid()) + water_distance * refracted_direction).xz;
-    vec2 slope = textureLod(swellTex, fract(entry_xz / 64.0), 0.0).zw * KV_SWELL;
+    vec2 entry_xz = water_entry_xz(receiver_in_grid, to_surface, water_distance);
+    vec2 swell_slope = entry_swell_slope(entry_xz);
+    vec2 slope = swell_slope * KV_SWELL;
     // Integer periods in the 65536 m and 65536 s rebasing windows.
     const float cycles = 2427.0 / 65536.0;
     vec2 entry = (entry_xz - 1.65 * slope) * cycles - vec2(388.0, 158.0) * (secondsNow / 65536.0);
-    vec2 halfStep = (0.288675 * cycles) * footprint;
-    float shafts = 0.5 * (convergence(entry - halfStep) + convergence(entry + halfStep));
+    vec2 half_step = (0.288675 * cycles) * footprint;
+    float shafts = 0.5 * (shaft_convergence(entry - half_step) + shaft_convergence(entry + half_step));
+
+    // Horizontal caustic planes use vertical depth. Shaft coherence fades
+    // with the full distance traveled along the refracted beam.
+    float vertical_depth = water_distance * to_surface.y;
+    float strength = caustic_strength(to_light.y, vertical_depth);
+    float gain = 1.0;
+    if (strength != 0.0)
+        gain = min(2.6, caustic_gain(entry_xz, swell_slope, to_light, to_surface, vertical_depth, strength));
     float detail = 1.0 - smoothstep(0.17, 0.8, length(footprint));
-    float gain = min(2.6, causticGain(sample_position, light, refracted_direction, water_distance));
     float coherence = smoothstep(0.2, 3.0, water_distance) * (1.0 - smoothstep(29.0, 49.0, water_distance));
     return mix(1.0, shafts * mix(1.0, gain, 0.82 * detail), coherence);
 }
@@ -102,22 +111,23 @@ float beamGain(vec3 sample_position, vec3 light, vec3 refracted_direction, float
 // Water occupies the first camera segment. The pixel shader supplies
 // its exact endpoint, so it does not need a low-resolution depth approximation.
 // Evaluate the directional source before integrating the three channels.
-vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_length) {
+vec3 submerged_source(vec3 receiver_in_grid, vec3 ray, uvec2 voxel, float slice_length) {
     if (voxel_kind(voxel) == KV_SOLID) return vec3(0.0);
-    vec3 light = keyDir();
-    vec3 refracted_direction = refracted_sun_direction(light);
+    vec3 to_light = keyDir();
+    vec3 to_surface = refracted_sun_direction(to_light);
     float anisotropy = 0.4;
     WaterExit path;
-    vec3 transmittance = trace_sun_through_water(sample_position, light, refracted_direction, path);
-    float scatter_cosine = clamp(dot(ray, refracted_direction), -1.0, 1.0);
+    vec3 transmittance = trace_sun_through_water(receiver_in_grid, to_light, to_surface, path);
+    float scatter_cosine = clamp(dot(ray, to_surface), -1.0, 1.0);
     float lobe = mix(henyey_greenstein(scatter_cosine, 0.47), henyey_greenstein(scatter_cosine, 0.78), 0.24);
-    float gain = is_end || is_nether
-                     ? 1.0
-                     : beamGain(sample_position, light, refracted_direction, path.distance,
-                                slice_length * (ray.xz - ray.y * refracted_direction.xz / refracted_direction.y));
+    float gain = 1.0;
+    if (!is_end && !is_nether) {
+        vec2 footprint = slice_length * (ray.xz - ray.y * to_surface.xz / to_surface.y);
+        gain = underwater_shaft_gain(receiver_in_grid, to_light, to_surface, path.distance, footprint);
+    }
     vec3 sun = atmosphericBeam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
-    MediumLight lightField = medium_incident_light(sample_position, ray, anisotropy, true);
-    return KV_SHAFTS * sun + lightField.indirect + KV_LAMPS * lightField.lamps;
+    MediumLight field = medium_incident_light(receiver_in_grid, ray, anisotropy, true);
+    return KV_SHAFTS * sun + field.indirect + KV_LAMPS * field.lamps;
 }
 
 // A slow sheet of luminescent dust drifts between the islands. Both
@@ -179,7 +189,7 @@ void main() {
     ivec3 cell = ivec3(floor(sample_position));
     uvec2 voxel = load_voxel(cell);
     if (isEyeInWater == 1) {
-        vec3 incident = slice_start > 56.0 ? vec3(0.0) : submergedSource(sample_position, ray, voxel, slice_length);
+        vec3 incident = slice_start > 56.0 ? vec3(0.0) : submerged_source(sample_position, ray, voxel, slice_length);
         imageStore(colorimg7, output_pixel, vec4(incident, slice_length));
         return;
     }

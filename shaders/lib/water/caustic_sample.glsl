@@ -1,34 +1,59 @@
 #include "/lib/water/caustic.glsl"
 #include "/lib/water/wave_strength.glsl"
-float focusAt(vec3 uv) {
-    vec3 texel_position = vec3(fract(uv.xy) * 128.0, uv.z * 8.0) - 0.5;
-    ivec3 base_cell = ivec3(floor(texel_position));
-    vec3 cell_fraction = fract(texel_position);
-    float sum = 0.0;
-    for (int corner_index = 0; corner_index < 8; corner_index++) {
-        ivec3 offset = (ivec3(corner_index) >> ivec3(0, 1, 2)) & 1;
-        vec3 axis_weights = mix(1.0 - cell_fraction, cell_fraction, vec3(offset));
-        ivec3 cell = base_cell + offset;
-        cell.z = clamp(cell.z, 0, 7);
-        sum += axis_weights.x * axis_weights.y * axis_weights.z * filteredFocus(focusIndex(cell));
-    }
-    return sum;
+
+// Both the bed and suspended particles follow the same bent ray up to the
+// surface. Convert from voxel coordinates before adding the world origin.
+vec2 water_entry_xz(vec3 receiver_in_grid, vec3 to_surface, float water_distance) {
+    return cameraPosition.xz + ((receiver_in_grid - eye_in_grid()) + water_distance * to_surface).xz;
 }
 
-float causticGain(vec3 sample_position, vec3 light, vec3 bent, float path) {
-    if (path <= 0.0) return 1.0;
-    float depth = path * bent.y;
-    float visible = smoothstep(0.075, 0.44, light.y) * (1.0 - 0.58 * rainStrength);
-    visible *= 1.0 - smoothstep(28.0, 49.0, depth);
-    if (KV_CAUSTICS * visible == 0.0) return 1.0;
-    vec2 entry_xz = cameraPosition.xz + ((sample_position - eye_in_grid()) + path * bent).xz;
+vec2 entry_swell_slope(vec2 entry_xz) {
+    const float swell_period = 64.0;
+    return textureLod(swellTex, fract(entry_xz / swell_period), 0.0).zw;
+}
+
+float sample_caustic_volume(vec3 uvw) {
+    vec3 texel_position = vec3(fract(uvw.xy) * float(caustic_resolution), uvw.z * float(caustic_layers)) - 0.5;
+    ivec3 base_texel = ivec3(floor(texel_position));
+    vec3 fraction = fract(texel_position);
+    float gain = 0.0;
+    // Trilinear interpolation visits the eight corners of one cell.
+    for (int corner = 0; corner < 8; corner++) {
+        ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
+        vec3 axis_weights = mix(1.0 - fraction, fraction, vec3(offset));
+        ivec3 texel = base_texel + offset;
+        texel.z = clamp(texel.z, 0, caustic_layers - 1);
+        gain += axis_weights.x * axis_weights.y * axis_weights.z * filtered_caustic(caustic_index(texel));
+    }
+    return gain;
+}
+
+float caustic_strength(float sun_height, float vertical_depth) {
+    float visible = smoothstep(0.075, 0.44, sun_height) * (1.0 - 0.58 * rainStrength);
+    visible *= 1.0 - smoothstep(28.0, 49.0, vertical_depth);
+    return KV_CAUSTICS * visible;
+}
+
+// Swell displaces the entry point over its own longer period. The shorter
+// chop band supplies the focused light, scaled to the local wind strength.
+float caustic_gain(vec2 entry_xz, vec2 swell_slope, vec3 to_light, vec3 to_surface,
+                   float vertical_depth, float strength) {
     float wind = waveStrength(entry_xz);
-    // The swell changes the entry point over a longer period. Apply its
-    // displacement to the short band without tiling it four times as fast.
-    vec2 tilt = textureLod(swellTex, fract(entry_xz / 64.0), 0.0).zw * wind * KV_SWELL;
-    vec2 origin = entry_xz - depth * deflection(tilt, light, bent);
-    float plane = depth * wind * KV_CHOP / (FOCUS_DEPTH * FOCUS_WIND);
-    vec3 uv = vec3(origin / 16.0, clamp(plane - 0.5, 0.5, 7.5) / 8.0);
-    float gain = focusAt(uv);
-    return max(0.0, mix(1.0, gain, KV_CAUSTICS * visible * min(1.0, plane)));
+    vec2 tilt = swell_slope * wind * KV_SWELL;
+    vec2 chop_origin = entry_xz - vertical_depth * caustic_deflection(tilt, to_light, to_surface);
+    float depth_in_layers = vertical_depth * wind * KV_CHOP / (caustic_layer_spacing * caustic_reference_wind);
+    float layer_center = clamp(depth_in_layers - 0.5, 0.5, float(caustic_layers) - 0.5);
+    float gain = sample_caustic_volume(vec3(chop_origin / caustic_period, layer_center / float(caustic_layers)));
+    return max(0.0, mix(1.0, gain, strength * min(1.0, depth_in_layers)));
+}
+
+// On the bed, skip the swell lookup when the caustic is not visible.
+// In the water column the broad shafts need that same lookup regardless.
+float bed_caustic_gain(vec3 receiver_in_grid, vec3 to_light, vec3 to_surface, float water_distance) {
+    if (water_distance <= 0.0) return 1.0;
+    float vertical_depth = water_distance * to_surface.y;
+    float strength = caustic_strength(to_light.y, vertical_depth);
+    if (strength == 0.0) return 1.0;
+    vec2 entry_xz = water_entry_xz(receiver_in_grid, to_surface, water_distance);
+    return caustic_gain(entry_xz, entry_swell_slope(entry_xz), to_light, to_surface, vertical_depth, strength);
 }
