@@ -55,7 +55,7 @@ void main() {
         bool front = !attached_faces(block_class) || dot(face_normal, at_midBlock.xyz) > 0.0;
         if (!water && front && all(lessThan(texture_uv, mc_midTexCoord))) {
             vec4 tangent = world_texture_tangent(shadowModelViewInverse);
-            recordFace(voxel_cell, face_normal, tangent.xyz, tangent.w,
+            record_face(voxel_cell, face_normal, tangent.xyz, tangent.w,
                        mc_midTexCoord, 2.0 * (mc_midTexCoord - texture_uv), vertex_color.rgb);
         }
         vec3 block_color = lamp.uses_sprite_color

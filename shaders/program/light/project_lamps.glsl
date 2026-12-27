@@ -39,7 +39,7 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
             vec3 gap = max(abs(center) - 2.0, vec3(0.0));
             if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS ||
                 dot(center, normal) + 2.0 * dot(abs(normal), vec3(1.0)) <= 0.0) continue;
-            remaining_sources = extended_sources[brickIndex(brick_origin)];
+            remaining_sources = extended_sources[local_brick_index(brick_origin)];
         }
 
         if (lamp.parts == 0u) {

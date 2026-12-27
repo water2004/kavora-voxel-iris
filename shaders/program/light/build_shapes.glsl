@@ -158,7 +158,7 @@ uint build_shape(uint head, uvec2 voxel, uint kind, out uint signature) {
     uint link = order_corners(head, has_detail(voxel), vertex_count);
     if (link == 0u) return 0u;
 
-    uint handle = atomicAdd(mask_count, 1u) + 1u;
+    uint handle = atomicAdd(shape_mask_count, 1u) + 1u;
     uint mask_address = mask_offset(handle);
     if (mask_address + mask_stride > uint(directory.length())) return 0u;
     for (uint word = 0u; word < mask_words; word++) directory[mask_address + word] = 0u;

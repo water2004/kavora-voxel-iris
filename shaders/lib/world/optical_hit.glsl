@@ -1,4 +1,5 @@
 #include "/lib/world/scene.glsl"
+#include "/lib/world/face_material.glsl"
 
 // The same ray in two coordinate systems. DDA uses the voxel window,
 // while shading needs camera-relative positions. Distances are in blocks.
@@ -29,16 +30,16 @@ struct OpticalHit {
 uniform sampler2D blockAtlas, blockNormals, blockSpecular;
 
 uint lookup_face_reference(ivec3 cell, vec3 face_normal, bool crossed_plane) {
-    uint face_reference = directory[faceSlot(cell, face_normal)];
-    if (face_reference == 0u) face_reference = directory[faceSlot(cell, -face_normal)];
+    uint face_reference = directory[face_address(cell, face_normal)];
+    if (face_reference == 0u) face_reference = directory[face_address(cell, -face_normal)];
     // Crossed sprites may have been recorded under either horizontal axis.
     // Keep the captured face first, then its reverse, before trying the others.
     if (face_reference == 0u && crossed_plane) {
         vec3 z_axis = vec3(0.0, 0.0, 1.0);
-        face_reference = directory[faceSlot(cell, z_axis)];
-        if (face_reference == 0u) face_reference = directory[faceSlot(cell, -z_axis)];
-        if (face_reference == 0u) face_reference = directory[faceSlot(cell, vec3(1.0, 0.0, 0.0))];
-        if (face_reference == 0u) face_reference = directory[faceSlot(cell, vec3(-1.0, 0.0, 0.0))];
+        face_reference = directory[face_address(cell, z_axis)];
+        if (face_reference == 0u) face_reference = directory[face_address(cell, -z_axis)];
+        if (face_reference == 0u) face_reference = directory[face_address(cell, vec3(1.0, 0.0, 0.0))];
+        if (face_reference == 0u) face_reference = directory[face_address(cell, vec3(-1.0, 0.0, 0.0))];
     }
     return face_reference;
 }
@@ -62,12 +63,10 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
                                  vec3(0.0), vec3(0.0), voxel, cell, 0.0);
         return !crossed_plane && !attached_faces(cell_class(voxel.x));
     }
-    uvec2 sprite_region = directoryPair(spriteSlot(face_reference & (spriteCount - 1u)));
+    uvec2 sprite_region = directory_pair(sprite_address(face_reference & (sprite_slot_count - 1u)));
     vec2 atlas_size = textureSize(blockAtlas, 0);
-    vec2 sprite_center = unpackUnorm2x16(sprite_region.x);
-    vec2 half_sprite = 0.5 * unpackUnorm2x16(sprite_region.y);
-    vec2 sprite_min = round((sprite_center - half_sprite) * atlas_size);
-    vec2 sprite_max = round((sprite_center + half_sprite) * atlas_size);
+    vec2 sprite_min, sprite_max;
+    sprite_texel_bounds(sprite_region, atlas_size, sprite_min, sprite_max);
     if (any(lessThanEqual(sprite_max, sprite_min))) return false;
 
     vec3 tint, texture_tangent, texture_bitangent;
@@ -104,7 +103,7 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
                                   || cellId(voxel.x) == MAT_LEAVES || emissive))
         return false;
     vec3 color = mix(cellColor(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
-    float mask_coverage = emissive ? spriteMaskFill(sprite_region) : 0.0;
+    float mask_coverage = emissive ? sprite_mask_coverage(sprite_region) : 0.0;
     surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent,
                              voxel, cell, mask_coverage);
     return true;

@@ -6,6 +6,7 @@ layout(local_size_x = 64) in;
 const ivec3 workGroups = ivec3(64, 1, 1);
 
 void main() {
-    for (uint slot = gl_GlobalInvocationID.x; slot < maskCount; slot += gl_WorkGroupSize.x * gl_NumWorkGroups.x)
-        spriteMasks[slot] = uvec4(0u);
+    uint stride = gl_WorkGroupSize.x * gl_NumWorkGroups.x;
+    for (uint slot = gl_GlobalInvocationID.x; slot < emission_mask_capacity; slot += stride)
+        emission_masks[slot] = uvec4(0u);
 }

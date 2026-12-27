@@ -1,6 +1,7 @@
 #ifndef KV_DISTANT_LAMPS
 #define KV_DISTANT_LAMPS
 #include "/lib/light/lamp_geometry.glsl"
+#include "/lib/world/regional_lamps.glsl"
 
 float regional_coverage(vec3 eye_offset) {
     return (1.0 - smoothstep(192.0, 224.0, max(abs(eye_offset.x), abs(eye_offset.z))))
@@ -82,8 +83,8 @@ uvec2 section_support(vec3 to_section_origin, float radius) {
 
 void gather_section_lights(int page, vec3 to_section_origin, ivec3 owner_in_section, vec3 normal,
                            float search_radius, float block_light, inout RegionalLighting lighting) {
-    uvec2 vanilla_mask = block_light > 0.0 ? vanillaBricks[page] : uvec2(0);
-    uvec2 material_glow_mask = extraBricks[page];
+    uvec2 vanilla_mask = block_light > 0.0 ? vanilla_lamp_bricks[page] : uvec2(0);
+    uvec2 material_glow_mask = glow_lamp_bricks[page];
     if ((vanilla_mask.x | vanilla_mask.y | material_glow_mask.x | material_glow_mask.y) == 0u) return;
     uvec2 remaining_bricks = (vanilla_mask & section_support(to_section_origin, search_radius))
                            | (material_glow_mask & section_support(to_section_origin, NEAR_LAMP_RADIUS));
@@ -104,7 +105,7 @@ void gather_section_lights(int page, vec3 to_section_origin, ivec3 owner_in_sect
         if (!has_vanilla && beyond_material_glow) continue;
 
         int directory_index = page * 64 + brick_index;
-        LampBrick lamps = loadLampBrick(directory_index);
+        LampBrick lamps = read_lamp_brick(directory_index);
         uvec2 cells = lamps.cells;
         // Count the owner for crowding and the lightmap before removing it
         // from the traversal. It must never illuminate its own surface.
@@ -148,7 +149,7 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     // The receiver is camera-relative and the owner is a near-grid cell.
     // Subtract the directory origin in integer space to retain sub-block
     // precision even at large world coordinates.
-    ivec3 directory_origin = sectionOrigin() * 16;
+    ivec3 directory_origin = regional_section_origin() * 16;
     // Only now is a negative index outside all searchable sections.
     ivec3 regional_owner = owner.present ? owner.cell + cellOrigin() - directory_origin : ivec3(-1);
     vec3 receiver = eye_offset + cameraPositionFract + vec3(cameraPositionInt - directory_origin);
@@ -157,7 +158,7 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     // Reserve a block of margin before testing exact emitter positions.
     float search_radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
     ivec3 first_section = max(ivec3(0), ivec3(floor((receiver - search_radius) / 16.0)));
-    ivec3 last_section = min(sections - 1, ivec3(floor((receiver + search_radius) / 16.0)));
+    ivec3 last_section = min(regional_extent - 1, ivec3(floor((receiver + search_radius) / 16.0)));
     if (any(greaterThan(first_section, last_section))) return fallback;
 
     RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), 0.0);
@@ -167,7 +168,7 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     while (section.y <= last_section.y) {
         ivec3 section_origin = section * 16;
         vec3 to_section_origin = vec3(section_origin) - receiver;
-        gather_section_lights(sectionIndex(section), to_section_origin, regional_owner - section_origin,
+        gather_section_lights(regional_section_index(section), to_section_origin, regional_owner - section_origin,
                               surface_normal, search_radius, block_light, lighting);
         if (++section.x > last_section.x) {
             section.x = first_section.x;

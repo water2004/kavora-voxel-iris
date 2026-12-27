@@ -1,17 +1,20 @@
-#include "/lib/world/directory.glsl"
+#include "/lib/world/regional_lamps.glsl"
+#include "/lib/world/face_material.glsl"
 
-float requestMask(vec2 sprite_center, vec2 uv) {
-    uvec2 rect = uvec2(packUnorm2x16(sprite_center), packUnorm2x16(2.0 * abs(sprite_center - uv)));
+// Terrain and shadow vertices may request the same sprite concurrently.
+// The next frame inspects newly claimed rectangles. Until then a filament
+// keeps its authored emission without area compensation.
+float request_emission_mask(uvec2 rect) {
     if (any(equal(rect, uvec2(0u)))) return 0.0;
-    uint first = maskSlot(rect);
-    for (uint slot_index = 0u; slot_index < 8u; slot_index++) {
-        uint slot = (first + slot_index) & (maskCount - 1u);
-        uvec4 entry = spriteMasks[slot];
+    uint first = sprite_bucket(rect, emission_mask_capacity);
+    for (uint slot_index = 0u; slot_index < mask_probe_limit; slot_index++) {
+        uint slot = (first + slot_index) & (emission_mask_capacity - 1u);
+        uvec4 entry = emission_masks[slot];
         if (entry.xy == rect) return uintBitsToFloat(entry.w);
         if (entry.x != 0u && entry.x != rect.x) continue;
-        uint previous_x = atomicCompSwap(spriteMasks[slot].x, 0u, rect.x);
+        uint previous_x = atomicCompSwap(emission_masks[slot].x, 0u, rect.x);
         if (previous_x != 0u && previous_x != rect.x) continue;
-        uint previous_y = atomicCompSwap(spriteMasks[slot].y, 0u, rect.y);
+        uint previous_y = atomicCompSwap(emission_masks[slot].y, 0u, rect.y);
         if (previous_y == 0u || previous_y == rect.y) return 0.0;
     }
     return 0.0;
@@ -19,45 +22,47 @@ float requestMask(vec2 sprite_center, vec2 uv) {
 
 // Sample inside the face, at a level no coarser than its shorter side.
 // Only unmapped emitters need atlas colour in the regional directory.
-vec3 lampPaint(sampler2D atlas, vec2 sprite_center, vec2 uv, vec3 tint) {
-    vec2 span = 2.0 * abs(sprite_center - uv) * textureSize(atlas, 0);
-    float lod = clamp(floor(log2(max(1.0, min(span.x, span.y)))) - 1.0, 0.0, float(textureQueryLevels(atlas) - 1));
-    vec2 uv_radius = 0.5 * abs(sprite_center - uv);
-    vec4 sum = vec4(0.0);
+vec3 sample_lamp_color(sampler2D atlas, vec2 sprite_center, vec2 vertex_uv, vec3 tint) {
+    vec2 sprite_texels = 2.0 * abs(sprite_center - vertex_uv) * textureSize(atlas, 0);
+    float short_side = max(1.0, min(sprite_texels.x, sprite_texels.y));
+    float lod = clamp(floor(log2(short_side)) - 1.0, 0.0, float(textureQueryLevels(atlas) - 1));
+    vec2 uv_radius = 0.5 * abs(sprite_center - vertex_uv);
+    vec4 weighted_color = vec4(0.0);
     for (int sample_index = 0; sample_index < 4; sample_index++) {
         vec4 sample_color = textureLod(
             atlas, sprite_center + uv_radius * (2.0 * vec2(sample_index & 1, sample_index >> 1) - 1.0), lod);
-        sum += vec4(sample_color.rgb, 1.0) * sample_color.a;
+        weighted_color += vec4(sample_color.rgb, 1.0) * sample_color.a;
     }
-    return sum.rgb / max(sum.a, 1e-5) * tint;
+    return weighted_color.rgb / max(weighted_color.a, 1e-5) * tint;
 }
 
-void recordLamp(ivec3 block, int block_class, uint model, uint level, vec3 sprite_color) {
+void record_regional_lamp(ivec3 block, int block_class, uint model, uint level, vec3 sprite_color) {
     int material_id = block_material(block_class);
     if (!indexed_lamp(material_id, float(level))) return;
-    ivec3 section_offset = (block >> 4) - sectionOrigin();
-    if (!resident(section_offset, sections)) return;
-    int page = sectionIndex(section_offset);
+    ivec3 section_offset = (block >> 4) - regional_section_origin();
+    if (!resident(section_offset, regional_extent)) return;
+    int page = regional_section_index(section_offset);
     int brick_offset = brick_bit_index((block >> 2) & 3);
     if (defaultMask(material_id) > 0.0)
-        atomicOr(extraBricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
+        atomicOr(glow_lamp_bricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
     else
-        atomicOr(vanillaBricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
+        atomicOr(vanilla_lamp_bricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
     int brick_index = page * 64 + brick_offset;
-    uint slot = regionalSlot(brick_index);
+    uint slot = regional_brick_address(brick_index);
     int index = brick_bit_index(block & 3);
     if (index < 32)
         atomicOr(directory[slot + 1u], 1u << index);
     else
         atomicOr(directory[slot + 2u], 1u << (index - 32));
-    uint hash = lampHash(lampTag(brick_index, index));
+    uint hash = lamp_lookup_key(brick_index, index);
+    uint lamp_slot = lamp_slot_index(hash);
     uint lamp_code = encode_lamp(block_class, level, sprite_color);
     atomicMax(directory[slot], lamp_code);
-    uint tag = hash >> 18u;
-    uint previous = atomicMax(directory[tagSlot(hash)], (lamp_code << 8u) | tag);
+    uint tag = hash >> lamp_slot_bits;
+    uint previous = atomicMax(directory[lamp_slot], (lamp_code << 8u) | tag);
     // Mark collisions regardless of which emitter won the color comparison.
     if (previous != 0u && (previous & 255u) != tag) model = shared_model_slot;
-    atomicOr(directory[lampModelBase + tagSlot(hash)], model);
+    atomicOr(directory[lamp_model_base + lamp_slot], model);
 }
 
 struct CapturedLamp {
@@ -76,10 +81,11 @@ CapturedLamp capture_lamp(int block_class, uint model, float vanilla_level, vec3
     CapturedLamp lamp = CapturedLamp(level, 0.0, vec3(0.0), false);
     if (level <= 0.5) return lamp;
 
-    lamp.mask_coverage = requestMask(sprite_center, vertex_uv);
+    uvec2 rect = sprite_rectangle(sprite_center, 2.0 * abs(sprite_center - vertex_uv));
+    lamp.mask_coverage = request_emission_mask(rect);
     lamp.uses_sprite_color = useSpriteColour(material_id);
-    if (lamp.uses_sprite_color) lamp.sprite_color = lampPaint(atlas, sprite_center, vertex_uv, tint);
+    if (lamp.uses_sprite_color) lamp.sprite_color = sample_lamp_color(atlas, sprite_center, vertex_uv, tint);
     ivec3 block = cameraPositionInt + ivec3(floor(block_center + cameraPositionFract));
-    recordLamp(block, block_class, model, uint(round(level)), lamp.sprite_color);
+    record_regional_lamp(block, block_class, model, uint(round(level)), lamp.sprite_color);
     return lamp;
 }

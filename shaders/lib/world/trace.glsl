@@ -16,7 +16,7 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, out Optic
     while (entry_distance < reach && worldContains(cell)) {
         // The brick pass sets one bit per potential surface, including
         // cutouts. Skip the full 4x4x4 brick only if both words are empty.
-        uvec2 surfaces = optical_surfaces[brickIndex(cell)];
+        uvec2 surfaces = optical_surfaces[local_brick_index(cell)];
         if ((surfaces.x | surfaces.y) == 0u) {
             ivec3 brick_offset = cell & 3;
             ivec3 cells_to_edge = abs(3 * max(step_direction, ivec3(0)) - brick_offset);

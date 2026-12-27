@@ -30,7 +30,7 @@ void main() {
 
     ivec3 cell = 4 * ivec3(gl_WorkGroupID) + brick_offset_from_bit(int(lane));
     uint slot = uint(world_slot_index(cell));
-    uint index = previousBase + 2u * slot;
+    uint index = previous_cell_base + 2u * slot;
     uvec2 voxel = worldLoad(cell);
     uint kind = worldKind(voxel);
     uint cell_address = cell_geometry_address(cell);
@@ -53,7 +53,7 @@ void main() {
             atomicOr(extended_mask[lane >> 5u], bit);
     }
 
-    uvec2 previous = directoryPair(index);
+    uvec2 previous = directory_pair(index);
     uint cell_flags = 0u;
     if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
@@ -65,8 +65,8 @@ void main() {
     barrier();
 
     if (lane == 0u) {
-        int brick = brickIndex(cell);
-        pointSources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
+        int brick = local_brick_index(cell);
+        local_sources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
         extended_sources[brick] = uvec2(extended_mask[0], extended_mask[1]);
         optical_surfaces[brick] = uvec2(occupancy[0], occupancy[1]);
         brick_flags[brick] = flags;

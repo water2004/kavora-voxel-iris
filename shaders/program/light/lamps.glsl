@@ -99,7 +99,7 @@ void write_projected_sources(ivec3 tile_origin, int tile) {
         ivec3 brick = source_brick_origin(tile_origin, brick_index);
         vec3 gap = max(abs(vec3(brick - tile_origin) - 2.0) - 6.0, vec3(0.0));
         if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS) continue;
-        uvec2 extended = extended_sources[brickIndex(brick)];
+        uvec2 extended = extended_sources[local_brick_index(brick)];
         if ((extended.x | extended.y) == 0u) continue;
         if (page != (brick_index >> 5)) {
             if (page >= 0) lamp_tiles[tile].projected_bricks[page] = brick_bits;
@@ -186,7 +186,7 @@ void main() {
     uint changes = 0u;
     for (int brick_index = int(lane); brick_index < candidate_bricks; brick_index += int(tile_lanes)) {
         ivec3 brick_position = source_brick_origin(tile_origin, brick_index);
-        if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
+        if (worldContains(brick_position)) changes |= brick_flags[local_brick_index(brick_position)];
     }
     // Biome blending changes absorption continuously without moving the
     // lamp or the blockers. The last geometry update identified exactly
