@@ -1,6 +1,13 @@
 #ifndef KV_CLOUD_STATE
 #define KV_CLOUD_STATE
 #include "/lib/core/view.glsl"
+
+// The four near cascades scroll in whole workgroups of material columns.
+// Keep the window dimensions in sync with the Iris images and dispatches.
+const int cloud_level_count = 4;
+const int cloud_window_width = 256;
+const int cloud_scroll_step = 8;
+
 // CloudClipmap's submitted-frame state. The block is written by a single
 // invocation before the independent workgroups for the four tori run.
 #ifdef UPDATE_CLIPMAP
@@ -8,8 +15,10 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) buffer CloudState {
 #else
 layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
 #endif
-    ivec4 cloudWindow[4];
-    vec4 cloudResidual[4];
+    // XY is the unwrapped center in material cells. ZW is the scroll delta.
+    ivec4 cloudWindow[cloud_level_count];
+    // XY is the remaining camera offset in blocks. Z and W are pitch and inverse pitch.
+    vec4 cloudResidual[cloud_level_count];
     vec4 cloudPhase;
     vec4 icePhaseUV;
     vec4 weatherDrift;

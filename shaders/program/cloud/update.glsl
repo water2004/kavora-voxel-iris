@@ -19,12 +19,13 @@ void main() {
     ivec2 origin = cameraPositionInt.xz - ivec2(floor(drift));
     vec2 residual = cameraPositionFract.xz - fract(drift);
     bool jump = reset;
-    for (int level_index = 0; level_index < 4; level_index++) {
-        int period = pitch[level_index] * 8;
+    for (int level_index = 0; level_index < cloud_level_count; level_index++) {
+        int period = pitch[level_index] * cloud_scroll_step;
         ivec2 remainder = ((origin % period) + period) % period;
-        ivec2 center =
-            ((origin - remainder) / period + ivec2(floor((vec2(remainder) + residual) / float(period) + 0.5))) * 8;
-        ivec2 delta = reset ? ivec2(256) : clamp(center - cloudWindow[level_index].xy, -256, 256);
+        ivec2 nearest_step = ivec2(floor((vec2(remainder) + residual) / float(period) + 0.5));
+        ivec2 center = ((origin - remainder) / period + nearest_step) * cloud_scroll_step;
+        ivec2 delta = reset ? ivec2(cloud_window_width)
+                            : clamp(center - cloudWindow[level_index].xy, -cloud_window_width, cloud_window_width);
         jump = jump || any(greaterThanEqual(abs(delta), ivec2(32)));
         cloudWindow[level_index] = ivec4(center, delta);
         cloudResidual[level_index] = vec4(vec2(origin - center * pitch[level_index]) + residual, pitch[level_index],

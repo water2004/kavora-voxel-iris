@@ -17,22 +17,25 @@ layout(std430, binding = KV_BIND_OCCUPANCY) writeonly buffer Occupancy {
 shared uint occupied[8];
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
-    int level = id.z >> 4;
-    int first = (id.z & 15) * 8;
+    int level = id.z / cloud_tasks_per_column;
+    int first = (id.z % cloud_tasks_per_column) * cloud_slices_per_task;
     if (!cloudRefresh(level) && !cloudNew(id.xy, level)) return;
     int lane = int(gl_LocalInvocationIndex);
     if (lane < 8) occupied[lane] = 0u;
-    ivec2 cell = (cloudWindow[level].xy + id.xy - 128) & 255;
-    vec4 air = loadHalf4(columns[flatten(ivec3(cell, level), ivec2(256))]);
+    ivec2 column = cloud_column(level, id.xy);
+    vec4 air = loadHalf4(columns[climate_column_index(level, column)]);
     float front = deckFraction();
     float water = layerWater(front, air.w);
-    bool bank =
-        front > 0.0001 && cloudHeight(float(first + 8)) > air.z && cloudHeight(float(first)) < air.z + air.w;
-    int quadrant = ((cell.x >> 2) & 1) + 2 * ((cell.y >> 2) & 1);
+    bool bank = front > 0.0001 && cloudHeight(float(first + cloud_slices_per_task)) > air.z
+                && cloudHeight(float(first)) < air.z + air.w;
+    // A group covers 2x2 bricks across and two bricks vertically.
+    // Scrolling by a whole group keeps their low bits aligned at the seam.
+    ivec2 brick_xz = wrapped_cloud_column(column) / cloud_brick_edge;
+    int quadrant = (brick_xz.x & 1) + 2 * (brick_xz.y & 1);
     barrier();
     uint mask = 0u;
-    for (int slice_index = 0; slice_index < 8; slice_index++) {
-        ivec3 texel = ivec3(cell, level * 128 + first + slice_index);
+    for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
+        ivec3 texel = cloud_material_texel(level, column, first + slice_index);
         vec4 mass = texelFetch(structureTex, texel, 0);
         // Moist air activates each convective shaft from the bottom.
         // Threshold and material channels were both premultiplied by P.
@@ -40,13 +43,14 @@ void main() {
         vec4 field = vec4(mass.rgb, texelFetch(insideTex, texel, 0).r) * growth;
         if (bank) addDeck(field, air, float(first + slice_index) + 0.5, front, water);
         imageStore(materialOut, texel, field);
-        if (field.r >= 0.5 / 255.0) mask |= 1u << (slice_index >> 2);
+        if (field.r >= 0.5 / 255.0) mask |= 1u << (slice_index / cloud_brick_edge);
     }
     if ((mask & 1u) != 0u) atomicOr(occupied[quadrant], 1u);
     if ((mask & 2u) != 0u) atomicOr(occupied[quadrant + 4], 1u);
     barrier();
     if (lane < 8) {
-        ivec2 tile = (cell >> 3) * 2 + ivec2(lane & 1, (lane >> 1) & 1);
-        bricks[flatten(ivec3(tile, level * 32 + first / 4 + lane / 4), ivec2(64))] = occupied[lane];
+        ivec2 tile = (brick_xz & ~1) + ivec2(lane & 1, (lane >> 1) & 1);
+        int layer = first / cloud_brick_edge + lane / 4;
+        bricks[cloud_brick_index(cloud_brick_texel(level, tile, layer))] = occupied[lane];
     }
 }

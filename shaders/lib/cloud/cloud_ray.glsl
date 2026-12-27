@@ -6,11 +6,9 @@
 uniform sampler3D opticalTex;
 
 vec2 opticalDepth(int level, vec2 horizontal_position, float height_cell) {
-    vec3 grid_uv =
-        vec3(cloudGridXZ(level, horizontal_position), clamp(height_cell, 1.0, 127.0) + float(level * 128))
-        / vec3(256.0, 256.0, 512.0);
+    vec3 grid_uv = cloud_sample_uvw(level, horizontal_position, height_cell, float(cloud_optical_stride));
     vec2 depth = periodic3D(opticalTex, grid_uv).rg;
-    return vec2(48.0, 192.0) * depth * depth;
+    return cloud_depth_scale * depth * depth;
 }
 
 // Schneider, Nubis Cubed (2023), notes p. 125 and VoxelCloudSampler.cg.
@@ -28,7 +26,7 @@ vec2 detailDensity(vec4 cloud_material, vec3 sample_position, float sample_dista
     // per kilometre keep the wrapped XZ material phase continuous.
     vec3 position_km = point * 0.001;
     vec3 noise_uv = mat3(7.0, -3.0, 1.0, 3.0, 7.0, 2.0, -1.67, -1.42, 7.46) * position_km;
-    vec3 large = vec3(cloudGridXZ(0, sample_position.xz) * (1.0 / 256.0), position_km.z);
+    vec3 large = vec3(cloudGridXZ(0, sample_position.xz) * (1.0 / float(cloud_window_width)), position_km.z);
     vec3 phase = mat3(6.0, -5.0, 2.0, 5.0, 6.0, 5.0, -0.8, 0.8, 2.1) * large;
     vec3 folded_phase = abs(2.0 * fract(phase) - 1.0);
     noise_uv += 0.30 * (folded_phase * folded_phase * (3.0 - 2.0 * folded_phase) - 0.5);
@@ -58,7 +56,7 @@ vec2 detailDensity(vec4 cloud_material, vec3 sample_position, float sample_dista
 vec2 columnAt(vec3 sample_position, int level, float horizontal_distance, float height_cell) {
     vec2 depth = opticalDepth(level, sample_position.xz, height_cell);
     float blend = smoothstep(CLOUD_JOIN[level], CLOUD_END[level], horizontal_distance);
-    if (level < 3 && blend > 0.0)
+    if (level < cloud_level_count - 1 && blend > 0.0)
         depth = mix(depth, opticalDepth(level + 1, sample_position.xz, height_cell), blend);
     return depth;
 }
@@ -260,7 +258,7 @@ vec4 trace_detailed_clouds(vec3 ray_direction, float max_distance, vec2 jitter, 
         // Query the actual stratified sample. Positive clearance certifies
         // both a zero contribution here and an unoccupied interval ahead.
         float empty_distance = emptyStep(cascade, sample_position.xz, height_cell, inverse_speed, axis_sign);
-        if (cascade < 3 && empty_distance > 0.0) {
+        if (cascade < cloud_level_count - 1 && empty_distance > 0.0) {
             // Start testing the next torus slightly before the exact
             // join to cover float roundoff at kilometre distances.
             float join = CLOUD_JOIN[cascade] - 0.004;

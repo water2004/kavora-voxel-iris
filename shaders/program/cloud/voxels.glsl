@@ -40,14 +40,15 @@ vec4 random4(uint key) {
 }
 
 // One globally deterministic placement per power-of-two cell, with
-// independent seed streams for each family. The full horizontalScratch diagonal
+// independent seed streams for each family. The full horizontal diagonal
 // plus centre jitter fits inside the explicitly visited 3 by 3 patch.
-void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[8], inout float inside[8]) {
+void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[cloud_slices_per_task],
+          inout float inside[cloud_slices_per_task]) {
     int period = 1 << shift;
     ivec2 cell = column_cell >> shift;
     vec2 point = vec2(column_cell & (period - 1)) - 0.5 * float(period);
     float bottom = cloudHeight((float(first) + 0.5) * HEIGHT_SCALE);
-    float top = cloudHeight((float(first) + 7.5) * HEIGHT_SCALE);
+    float top = cloudHeight((float(first) + (float(cloud_slices_per_task) - 0.5)) * HEIGHT_SCALE);
     int family = shift - 9;
     if (family == 0 && bottom > 560.0 + KV_CUMULUS_ALTITUDE) return;
     if (family == 1 && bottom > 1500.0 + KV_CUMULUS_ALTITUDE) return;
@@ -85,11 +86,11 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[8
             if (shape_random.w < 0.5) uv.y = -uv.y;
             float threshold = mix(minMoist[family], maxMoist[family], placement_random.z);
             vec3 tile = vec3(asset & 3, (asset >> 2) & 3, asset >> 4);
-            // Account for the horizontalScratch sample footprint before resampling
+            // Account for the horizontal sample footprint before resampling
             // distant stamps. Keep trilinear taps inside this stamp at all mips.
             float lod = clamp(log2(0.76 * cloudResidual[level].z * max(96.0 / box.x, 64.0 / box.y)), 0.0, 3.0);
             vec3 safe = vec3(4.0 / 96.0, 4.0 / 64.0, 4.0 / 96.0);
-            for (int slice_index = 0; slice_index < 8; slice_index++) {
+            for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
                 float normalized_height =
                     (cloudHeight((float(first + slice_index) + 0.5) * HEIGHT_SCALE) - floorY) / box.z;
                 if (normalized_height <= 0.0 || normalized_height >= 1.0) continue;
@@ -117,19 +118,19 @@ void main() {
 #ifdef OUTER
     if (!farNew(id.xy)) return;
     int level = 3;
-    int first = id.z * 8;
+    int first = id.z * cloud_slices_per_task;
     ivec2 cell = farCell(id.xy);
     ivec2 block = farBlock(cell);
 #else
-    int level = id.z >> 4;
+    int level = id.z / cloud_tasks_per_column;
     if (!cloudNew(id.xy, level)) return; // group uniform by eight-cell alignment
-    int first = (id.z & 15) * 8;
-    ivec2 cell = cloudWindow[level].xy + id.xy - 128;
+    int first = (id.z % cloud_tasks_per_column) * cloud_slices_per_task;
+    ivec2 cell = cloud_column(level, id.xy);
     ivec2 block = cloudBlock(cell, level);
 #endif
-    vec4 field[8];
-    float inside[8];
-    for (int slice_index = 0; slice_index < 8; slice_index++) {
+    vec4 field[cloud_slices_per_task];
+    float inside[cloud_slices_per_task];
+    for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
         field[slice_index] = vec4(0.0);
         inside[slice_index] = 0.0;
     }
@@ -137,11 +138,11 @@ void main() {
     bank(block, 11, first, level, field, inside);
     bank(block, 12, first, level, field, inside);
     bank(block, 9, first, level, field, inside);
-    for (int slice_index = 0; slice_index < 8; slice_index++) {
+    for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
 #ifdef OUTER
         remoteData[flatten(ivec3(cell & 511, first + slice_index), ivec2(512))] = packUnorm4x8(field[slice_index]);
 #else
-        ivec3 texel = ivec3(cell & 255, level * 128 + first + slice_index);
+        ivec3 texel = cloud_material_texel(level, cell, first + slice_index);
         imageStore(insideOut, texel, vec4(inside[slice_index]));
         imageStore(structureOut, texel, field[slice_index]);
 #endif
