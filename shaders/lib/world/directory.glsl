@@ -6,7 +6,6 @@
 // Each 16 m section names 64 bricks. Vertex duplicates are idempotent.
 // The two masks count occupied cells, never vertices or fragments.
 const uint brick_edited = 1u;
-const uint brick_has_surface = 2u;
 const uint brick_light_changed = 4u;
 const int local_brick_count = cellCount / (4 * 4 * 4);
 const ivec3 sections = ivec3(32, 16, 32);
@@ -23,9 +22,9 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     vec4 wind_basis[2];
     uvec2 pointSources[local_brick_count];
     uvec2 extended_sources[local_brick_count];
-    // One bit per resident cell, including media and cutout geometry.
-    // Like the emitter index the order is x + 4*z + 16*y.
-    uvec2 occupied_cells[local_brick_count];
+    // Surfaces and panes encountered by optical rays, in x + 4*z + 16*y order.
+    // The separate geometry records still describe water for light transport.
+    uvec2 optical_surfaces[local_brick_count];
     uint brick_flags[local_brick_count];
     // A mixed brick appears in both sets. Each mask is published independently.
     uvec2 vanillaBricks[sectionCount];

@@ -44,7 +44,7 @@ void main() {
         directory[history] = signature;
     }
     directory[cell_address] = encode_geometry(voxel, kind, handle);
-    if (voxel.x != 0u)
+    if (kind != KV_WATER && voxel.x != 0u)
         atomicOr(occupancy[lane >> 5u], 1u << (lane & 31u));
     if (indexed_lamp(voxel.x)) {
         uint bit = 1u << (lane & 31u);
@@ -54,7 +54,7 @@ void main() {
     }
 
     uvec2 previous = directoryPair(index);
-    uint cell_flags = kind == KV_WATER || voxel.x == 0u ? 0u : brick_has_surface;
+    uint cell_flags = 0u;
     if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
         if (frameCounter <= 1 || shape_changed || changes_light(previous, voxel)) cell_flags |= brick_light_changed;
@@ -68,7 +68,7 @@ void main() {
         int brick = brickIndex(cell);
         pointSources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
         extended_sources[brick] = uvec2(extended_mask[0], extended_mask[1]);
-        occupied_cells[brick] = uvec2(occupancy[0], occupancy[1]);
+        optical_surfaces[brick] = uvec2(occupancy[0], occupancy[1]);
         brick_flags[brick] = flags;
     }
 }
