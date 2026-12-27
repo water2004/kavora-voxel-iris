@@ -1,3 +1,25 @@
+// Gather rest positions in Iris's 1/64 block units. Every vertex of a
+// terrain quad belongs to one block and one render layer. Prepare owns
+// assembly, so a vertex never waits for its neighbours to run.
+void record_corner(ivec3 cell, vec3 offset_to_center, vec2 uv) {
+    uint address = shape_cell(cell);
+    ivec3 position = ivec3(round(32.0 - offset_to_center));
+    if (any(greaterThan(uvec3(position), uvec3(64u)))) {
+        atomicExchange(directory[address], incomplete_model);
+        return;
+    }
+    uint index = atomicAdd(corner_count, 1u);
+    if (index >= corner_capacity) {
+        atomicExchange(directory[address], incomplete_model);
+        return;
+    }
+    uint slot = model_slot(index + 1u);
+    directory[slot] = (terrain_layer << 30u) | uint(gl_VertexID);
+    directory[slot + 1u] = atomicExchange(directory[address], index + 1u);
+    directory[slot + 2u] = uint(position.x | (position.y << 7) | (position.z << 14));
+    if (terrain_layer == cutout_layer) directory[slot + 3u] = packUnorm2x16(uv);
+}
+
 // The zero rectangle is the empty slot. Compare both words so cropped
 // quads with the same centre never borrow another face's UV extent.
 void recordFace(ivec3 cell, vec3 face_normal, vec3 tangent, float hand, vec2 mid, vec2 span, vec3 tint) {

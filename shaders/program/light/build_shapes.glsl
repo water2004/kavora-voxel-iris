@@ -48,32 +48,126 @@ bool paint_cutout(uint base, uint slot, uint face) {
     return opaque;
 }
 
+uint next_corner(uint link) {
+    return directory[model_slot(link) + 1u];
+}
+
+// Sodium stores four consecutive vertices per quad, but a section can start
+// at any index in its arena. Merge by layer and index within this block only.
+// Runs live in the capture list itself, so models need no fixed face limit.
+uint order_corners(uint head, bool detailed) {
+    uint count = 0u;
+    for (uint link = head; link != 0u; link = next_corner(link)) {
+        if (link == incomplete_model) return 0u;
+        detailed = detailed || (directory[model_slot(link)] >> 30u) == cutout_layer;
+        count++;
+    }
+    if (!detailed) return 0u;
+    for (uint width = 1u; width < count; width *= 2u) {
+        uint right = head, tail = 0u;
+        while (right != 0u) {
+            uint left = right;
+            uint left_count = 0u;
+            while (left_count < width && right != 0u) {
+                right = next_corner(right);
+                left_count++;
+            }
+            uint right_count = width;
+            while (left_count != 0u || (right_count != 0u && right != 0u)) {
+                bool take_left = right_count == 0u || right == 0u ||
+                    (left_count != 0u && directory[model_slot(left)] <= directory[model_slot(right)]);
+                uint corner = take_left ? left : right;
+                if (take_left) {
+                    left = next_corner(left);
+                    left_count--;
+                } else {
+                    right = next_corner(right);
+                    right_count--;
+                }
+                if (tail == 0u) head = corner;
+                else directory[model_slot(tail) + 1u] = corner;
+                tail = corner;
+            }
+        }
+        directory[model_slot(tail) + 1u] = 0u;
+    }
+    return head;
+}
+
+ivec3 corner_position(uint slot) {
+    return ivec3((directory[slot + 2u] >> uvec3(0, 7, 14)) & 127u);
+}
+
+// Convert one complete axis-aligned model face to the 16³ mask grid.
+// Store the rectangle in place for area light projection later this frame.
+bool assemble_face(inout uint link, uint base, inout uint panels, inout bool opaque) {
+    uint first = link;
+    uvec4 slots;
+    uint key = directory[model_slot(link)];
+    for (int corner = 0; corner < 4; ++corner) {
+        if (link == 0u) return false;
+        uint slot = model_slot(link);
+        if (directory[slot] != key + uint(corner)) return false;
+        slots[corner] = slot;
+        // The two triangles sharing a corner may invoke the vertex shader twice.
+        do {
+            link = next_corner(link);
+        } while (link != 0u && directory[model_slot(link)] == key + uint(corner));
+    }
+    ivec3 a = corner_position(slots.x), b = corner_position(slots.y);
+    ivec3 c = corner_position(slots.z), d = corner_position(slots.w);
+    ivec3 lower = min(min(a, b), min(c, d)), upper = max(max(a, b), max(c, d));
+    ivec3 normal = ivec3(cross(vec3(c - a), vec3(d - b)));
+    if (normal == ivec3(0)) return true;
+    int axis = normal.x != 0 ? 0 : normal.y != 0 ? 1 : 2;
+    int u = (axis + 1) % 3, v = (axis + 2) % 3;
+    ivec3 span = upper - lower;
+    if (span[axis] != 0 || abs(normal[axis]) != 2 * span[u] * span[v]) return false;
+
+    uint side = uint(axis * 2 + int(normal[axis] > 0));
+    ivec3 lo = lower >> 2, hi = (upper + 3) >> 2;
+    uint plane = uint(clamp(((lower[axis] + 2) >> 2) - int(side & 1u), 0, 15));
+    uint rect = uint(lo[u] | ((hi[u] - 1) << 4) | (lo[v] << 8) | ((hi[v] - 1) << 12))
+                | (plane << 16u) | (side << 20u);
+    if ((key >> 30u) == cutout_layer) {
+        // Opposite corners give both UV endpoints. The adjacent corner
+        // along the first face axis distinguishes swapped texture axes.
+        int start = a == lower ? 0 : b == lower ? 1 : c == lower ? 2 : 3;
+        int right = (start + ((side & 1u) != 0u ? 1 : 3)) & 3;
+        uint from = directory[slots[start] + 3u];
+        uint to = directory[slots[(start + 2) & 3] + 3u];
+        vec2 du = unpackUnorm2x16(directory[slots[right] + 3u]) - unpackUnorm2x16(from);
+        if (abs(du.y) > abs(du.x)) rect |= 1u << 25u;
+        directory[slots.x + 2u] = from;
+        directory[slots.x + 3u] = to;
+        opaque = paint_cutout(base, slots.x, rect) && opaque;
+    } else {
+        paint_face(base, rect);
+    }
+    directory[slots.x] = rect;
+    directory[slots.x + 1u] = panels;
+    panels = first;
+    return true;
+}
+
 // A zero handle keeps the cell's original bounds. Never publish a partial
 // mask when a model has unrepresentable faces or either pool is exhausted.
 uint build_shape(uint head, uvec2 voxel, uint kind, out uint signature) {
     signature = 0u;
-    uint record = head & face_index_mask;
-    if (kind != KV_PARTIAL || record == 0u || (head & unsupported_shape) != 0u) return 0u;
-    if (!has_detail(voxel) && (head & cutout_shape) == 0u) return 0u;
+    if (kind != KV_PARTIAL || head == 0u) return 0u;
+    uint record = order_corners(head, has_detail(voxel));
+    if (record == 0u) return 0u;
 
     uint handle = atomicAdd(mask_count, 1u) + 1u;
     uint base = mask_offset(handle);
     if (base + mask_stride > uint(directory.length())) return 0u;
     for (uint word = 0u; word < mask_words; word++) directory[base + word] = 0u;
-    // Outer faces of complete cubes use flags instead of consuming the face pool.
-    for (uint full_sides = (head >> 25u) & 63u; full_sides != 0u; full_sides &= full_sides - 1u) {
-        uint side = uint(findLSB(full_sides));
-        paint_face(base, (side << 20u) | ((side & 1u) * 0xf0000u) | 0xf0f0u);
-    }
     bool opaque = true;
-    while (record != 0u) {
-        uint slot = face_base + face_words * (record - 1u);
-        uint face = directory[slot];
-        if ((face & (1u << 24u)) != 0u) opaque = paint_cutout(base, slot, face) && opaque;
-        else paint_face(base, face);
-        record = directory[slot + 1u];
-    }
-    directory[base + mask_words] = opaque ? head : 0u;
+    uint panels = 0u;
+    while (record != 0u)
+        if (!assemble_face(record, base, panels, opaque)) return 0u;
+    if (panels == 0u) return 0u;
+    directory[base + mask_words] = opaque ? panels : 0u;
     // The allocator order can change each frame. Cache validity follows geometry.
     signature = 2166136261u;
     for (uint word = 0u; word < mask_words; word++)

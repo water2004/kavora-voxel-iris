@@ -2,19 +2,21 @@
 #define KV_SHAPE_POOL
 #include "/lib/world/directory.glsl"
 
-// Shadow capture links face rectangles by cell. Prepare consumes each list
-// and reuses its head for the geometry record read by all subsequent rays.
+// Each near cell owns a list of model corners until prepare. A complete
+// rectangle reuses its first corner's storage for the rest of the frame.
 const uint cell_slots = uint(cellCount);
 const uint shape_heads = regionalBase + 3u * cell_slots;
 const uint previous_shape = shape_heads + cell_slots;
 const uint face_base = previous_shape + cell_slots;
-const uint mask_base = face_base + 2u * cell_slots;
-const uint face_words = 4u;
-const uint max_faces = (mask_base - face_base) / face_words;
-// Heads pack a one-based face link, a cutout flag, six outer sides and an unsupported flag.
-const uint face_index_mask = 0x00ffffffu;
-const uint cutout_shape = 0x01000000u;
-const uint unsupported_shape = 0x80000000u;
+const uint corner_words = 4u;
+const uint corner_capacity = 2u * cell_slots;
+const uint mask_base = face_base + corner_words * corner_capacity;
+const uint incomplete_model = 0xffffffffu;
+const uint solid_layer = 0u, cutout_layer = 1u, translucent_layer = 2u;
+
+uint model_slot(uint link) {
+    return face_base + corner_words * (link - 1u);
+}
 const uint mask_words = 16u * 16u * 16u / 32u;
 // A model keeps its original face list alongside the occupancy mask.
 // Point queries walk the mask. Area queries can project its opaque faces.

@@ -89,24 +89,12 @@ bool project_model(inout uvec4 coverage, Aperture light, uint geometry, vec3 cel
     }
     vec4 bounds = lamp_bounds(light, cell_corner, cell_corner + 1.0);
     if (any(greaterThanEqual(bounds.xy, bounds.zw))) return true;
-    uint head = directory[mask_offset(handle) + mask_words];
-    if (head == 0u) return false;
-    // Full sides and explicit panels use the same projection. Visit the
-    // inline sides first so a sealed aperture needs no panel list reads.
-    uint sides = (head >> 25u) & 63u;
-    uint record = head & face_index_mask;
-    while ((sides | record) != 0u && any(notEqual(coverage, uvec4(0xffffffffu)))) {
-        uint panel;
-        if (sides != 0u) {
-            uint side = uint(findLSB(sides));
-            sides &= sides - 1u;
-            panel = (side << 20u) | ((side & 1u) * 0xf0000u) | 0xf0f0u;
-        } else {
-            uint slot = face_base + face_words * (record - 1u);
-            panel = directory[slot];
-            record = directory[slot + 1u];
-        }
-        project_panel(coverage, light, cell_corner, panel);
+    uint record = directory[mask_offset(handle) + mask_words];
+    if (record == 0u) return false;
+    while (record != 0u && any(notEqual(coverage, uvec4(0xffffffffu)))) {
+        uint slot = model_slot(record);
+        project_panel(coverage, light, cell_corner, directory[slot]);
+        record = directory[slot + 1u];
     }
     return true;
 }
