@@ -1,9 +1,32 @@
 #include "/lib/light/lamp_cache.glsl"
 #include "/lib/sky/climate.glsl"
+
+// One point per row and column in each of four interleaved 32-point sets.
+// Projected edges repeat these same 129 masks across every lamp and receiver.
+void build_prefix(int count) {
+    uvec4 length_per_set = (uint(count) + uvec4(3, 2, 1, 0)) >> 2u;
+    uvec4 columns = (uvec4(1u) << min(length_per_set, uvec4(31u))) - 1u;
+    columns |= uvec4(equal(length_per_set, uvec4(32u))) << 31u;
+    column_prefix[count] = columns;
+
+    // Row i maps to the column obtained by reversing its five index bits.
+    // Swap bit positions 0 and 4, then 1 and 3, in all 32 indices at once.
+    uvec4 rows = columns.ywxz;
+    uvec4 swap_pairs = (rows ^ (rows >> 15u)) & 0x0000aaaau;
+    rows ^= swap_pairs ^ (swap_pairs << 15u);
+    swap_pairs = (rows ^ (rows >> 6u)) & 0x00cc00ccu;
+    rows ^= swap_pairs ^ (swap_pairs << 6u);
+    rows.zw = (rows.zw << 16u) | (rows.zw >> 16u);
+    rows.yw = bitfieldReverse(rows.yw);
+    row_prefix[count] = rows;
+}
+
 // Mark neighbors of crowded tiles for a continuous transition from
 // per-pixel visibility to cached incident energy.
 void main() {
     ivec3 base = 8 * ivec3(gl_GlobalInvocationID.xzy);
+    int tile = receiverTile(base);
+    if (tile < column_prefix.length()) build_prefix(tile);
     // All receiver tiles have consumed the previous frame by this pass.
     if (base == ivec3(0)) {
         previous_lamp_climate = viewerClimate();
@@ -16,5 +39,5 @@ void main() {
         if (!worldContains(neighbor_cell)) continue;
         if (lights[TILE_WORDS * receiverTile(neighbor_cell)] > DETAIL_LIMIT / 2) mask |= 1u << neighbor_index;
     }
-    lights[TILE_WORDS * receiverTile(base) + 1] = mask;
+    lights[TILE_WORDS * tile + 1] = mask;
 }

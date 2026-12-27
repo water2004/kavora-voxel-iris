@@ -1,29 +1,15 @@
-// Rasterize the union of opaque blocker silhouettes on the light, in
-// light coordinates. Each word is a Latin hypercube with one point in
-// every row and column. Four subcell shifts give 128 different levels
-// even along a horizontal or vertical shadow edge. No RNG or frame phase.
-uvec4 prefix_mask(float edge, vec4 offsets) {
-    uvec4 count = uvec4(clamp(ceil(edge * 32.0 - offsets), 0.0, 32.0));
-    uvec4 bits = (uvec4(1u) << min(count, uvec4(31u))) - 1u;
-    return bits | (uvec4(equal(count, uvec4(32u))) << 31u);
+// The k-th sample lies at (k + 0.5) / 128. Edges are half-open:
+// a sample exactly on an edge belongs to the rectangle starting there.
+int prefix_length(float edge) {
+    return int(clamp(ceil(edge * 128.0 - 0.5), 0.0, 128.0));
 }
 
 uvec4 columns_before(float edge) {
-    return prefix_mask(edge, vec4(0.125, 0.375, 0.625, 0.875));
+    return column_prefix[prefix_length(edge)];
 }
 
-// Row i maps to the column obtained by reversing its five index bits.
-// Swap bit positions 0 and 4, then 1 and 3, in all 32 indices at once.
-// Mirroring and a half-width shift interleave the four point sets.
 uvec4 rows_before(float edge) {
-    uvec4 rows = prefix_mask(edge, vec4(0.375, 0.875, 0.125, 0.625));
-    uvec4 swap_pairs = (rows ^ (rows >> 15u)) & 0x0000aaaau;
-    rows ^= swap_pairs ^ (swap_pairs << 15u);
-    swap_pairs = (rows ^ (rows >> 6u)) & 0x00cc00ccu;
-    rows ^= swap_pairs ^ (swap_pairs << 6u);
-    rows.zw = (rows.zw << 16u) | (rows.zw >> 16u);
-    rows.yw = bitfieldReverse(rows.yw);
-    return rows;
+    return row_prefix[prefix_length(edge)];
 }
 
 struct Aperture {

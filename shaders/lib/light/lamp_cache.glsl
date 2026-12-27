@@ -26,6 +26,10 @@ layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
     // One eight-bit mask per XZ column, owned by its prepare invocation.
     // Set Y bits are receivers with at least one visible path through water.
     uint wet_columns[receiver_tile_count * 64];
+    // Aperture silhouettes have 128 distinct sample coordinates on each axis.
+    // Prefix 0 is empty and prefix 128 contains all four 32-bit point sets.
+    uvec4 column_prefix[129];
+    uvec4 row_prefix[129];
     uint projection_count;
     uvec2 lampData[];
 };
