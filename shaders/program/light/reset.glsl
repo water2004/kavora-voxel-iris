@@ -40,7 +40,11 @@ void main() {
     uint invocation_index = gl_GlobalInvocationID.x;
     if (invocation_index == 0u) wind_basis[frameCounter & 1] = current_wind_basis();
     if (detailed_block_shadows) {
-        if (invocation_index == 0u) corner_count = mask_count = 0u;
+        if (invocation_index == 0u) {
+            corner_count = 0u;
+            mask_count = 0u;
+            panel_count = 0u;
+        }
         directory[shape_heads + invocation_index] = 0u;
     }
     if (invocation_index < tagCount) {

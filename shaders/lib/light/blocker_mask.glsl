@@ -87,14 +87,21 @@ bool project_model(inout uvec4 coverage, Aperture light, uint geometry, vec3 cel
         rasterize_blocker(coverage, lamp_bounds(light, lower, upper));
         return true;
     }
-    vec4 bounds = lamp_bounds(light, cell_corner, cell_corner + 1.0);
+    uint metadata = mask_offset(handle) + mask_words;
+    uint count = directory[metadata + 1u];
+    uint box = directory[metadata + 2u];
+    vec3 lower = vec3((box >> uvec3(0, 5, 10)) & 31u) / 16.0;
+    vec3 upper = vec3((box >> uvec3(15, 20, 25)) & 31u) / 16.0;
+    // Cutouts fall back to a ray against the occupancy mask. Its painted
+    // layer has thickness even when the corresponding panel is planar.
+    vec4 bounds = count == 0u ? lamp_bounds(light, cell_corner, cell_corner + 1.0)
+                              : lamp_bounds(light, cell_corner + lower, cell_corner + upper);
     if (any(greaterThanEqual(bounds.xy, bounds.zw))) return true;
-    uint record = directory[mask_offset(handle) + mask_words];
-    if (record == 0u) return false;
-    while (record != 0u && any(notEqual(coverage, uvec4(0xffffffffu)))) {
-        uint slot = model_slot(record);
-        project_panel(coverage, light, cell_corner, directory[slot]);
-        record = directory[slot + 1u];
+    if (count == 0u) return false;
+    uint first = directory[metadata];
+    for (uint index = 0u; index < count; index++) {
+        if (coverage == uvec4(0xffffffffu)) break;
+        project_panel(coverage, light, cell_corner, directory[first + index]);
     }
     return true;
 }

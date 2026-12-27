@@ -2,15 +2,17 @@
 #define KV_SHAPE_POOL
 #include "/lib/world/directory.glsl"
 
-// Each near cell owns a list of model corners until prepare. A complete
-// rectangle reuses its first corner's storage for the rest of the frame.
+// Corner links exist only during capture and assembly. After prepare,
+// projection reads compact ranges of faces and never chases vertex links.
 const uint cell_slots = uint(cellCount);
 const uint shape_heads = regionalBase + 3u * cell_slots;
 const uint previous_shape = shape_heads + cell_slots;
 const uint face_base = previous_shape + cell_slots;
 const uint corner_words = 4u;
 const uint corner_capacity = 2u * cell_slots;
-const uint mask_base = face_base + corner_words * corner_capacity;
+const uint panel_base = face_base + corner_words * corner_capacity;
+// Four unique corners per face. Duplicated invocations only over-reserve.
+const uint mask_base = panel_base + corner_capacity / 4u;
 const uint incomplete_model = 0xffffffffu;
 const uint solid_layer = 0u, cutout_layer = 1u, translucent_layer = 2u;
 
@@ -18,9 +20,9 @@ uint model_slot(uint link) {
     return face_base + corner_words * (link - 1u);
 }
 const uint mask_words = 16u * 16u * 16u / 32u;
-// A model keeps its original face list alongside the occupancy mask.
-// Point queries walk the mask. Area queries can project its opaque faces.
-const uint mask_stride = mask_words + 1u;
+// Point rays use occupancy. Area lights use the first panel, count and
+// bounds in sixteenths of a block. A zero count denotes an alpha cutout.
+const uint mask_stride = mask_words + 3u;
 
 // Classify once after capture. All traversals use the same three-bit KV kind.
 // Partial blocks carry either three 9-bit axes or a mask handle. Water, glass

@@ -26,10 +26,8 @@ uniform sampler2D blockAtlas;
 
 // Only cutout geometry needs alpha. Store contiguous opaque runs using
 // the same rasterizer as solid faces, once per captured face, not per ray.
-bool paint_cutout(uint base, uint slot, uint face) {
+bool paint_cutout(uint base, uint face, vec2 uv_min, vec2 uv_max) {
     bool opaque = true;
-    vec2 uv_min = unpackUnorm2x16(directory[slot + 2u]);
-    vec2 uv_max = unpackUnorm2x16(directory[slot + 3u]);
     uvec4 rect = (uvec4(face) >> uvec4(0, 4, 8, 12)) & 15u;
     vec2 size = vec2(rect.yw - rect.xz + 1u);
     for (uint row = rect.z; row <= rect.w; row++) {
@@ -55,8 +53,8 @@ uint next_corner(uint link) {
 // Sodium stores four consecutive vertices per quad, but a section can start
 // at any index in its arena. Merge by layer and index within this block only.
 // Runs live in the capture list itself, so models need no fixed face limit.
-uint order_corners(uint head, bool detailed) {
-    uint count = 0u;
+uint order_corners(uint head, bool detailed, out uint count) {
+    count = 0u;
     for (uint link = head; link != 0u; link = next_corner(link)) {
         if (link == incomplete_model) return 0u;
         detailed = detailed || (directory[model_slot(link)] >> 30u) == cutout_layer;
@@ -98,10 +96,17 @@ ivec3 corner_position(uint slot) {
     return ivec3((directory[slot + 2u] >> uvec3(0, 7, 14)) & 127u);
 }
 
-// Convert one complete axis-aligned model face to the 16³ mask grid.
-// Store the rectangle in place for area light projection later this frame.
-bool assemble_face(inout uint link, uint base, inout uint panels, inout bool opaque) {
-    uint first = link;
+struct PanelRange {
+    uint first;
+    uint count;
+    ivec3 lower;
+    ivec3 upper;
+    bool opaque;
+};
+
+// Convert one complete axis-aligned face to the 16³ mask grid. Derive
+// bounds from those same quantized planes, including outward rounding.
+bool assemble_face(inout uint link, uint base, inout PanelRange panels) {
     uvec4 slots;
     uint key = directory[model_slot(link)];
     for (int corner = 0; corner < 4; ++corner) {
@@ -134,19 +139,18 @@ bool assemble_face(inout uint link, uint base, inout uint panels, inout bool opa
         // along the first face axis distinguishes swapped texture axes.
         int start = a == lower ? 0 : b == lower ? 1 : c == lower ? 2 : 3;
         int right = (start + ((side & 1u) != 0u ? 1 : 3)) & 3;
-        uint from = directory[slots[start] + 3u];
-        uint to = directory[slots[(start + 2) & 3] + 3u];
-        vec2 du = unpackUnorm2x16(directory[slots[right] + 3u]) - unpackUnorm2x16(from);
+        vec2 from = unpackUnorm2x16(directory[slots[start] + 3u]);
+        vec2 to = unpackUnorm2x16(directory[slots[(start + 2) & 3] + 3u]);
+        vec2 du = unpackUnorm2x16(directory[slots[right] + 3u]) - from;
         if (abs(du.y) > abs(du.x)) rect |= 1u << 25u;
-        directory[slots.x + 2u] = from;
-        directory[slots.x + 3u] = to;
-        opaque = paint_cutout(base, slots.x, rect) && opaque;
+        panels.opaque = paint_cutout(base, rect, from, to) && panels.opaque;
     } else {
         paint_face(base, rect);
     }
-    directory[slots.x] = rect;
-    directory[slots.x + 1u] = panels;
-    panels = first;
+    lo[axis] = hi[axis] = int(plane + (side & 1u));
+    panels.lower = min(panels.lower, lo);
+    panels.upper = max(panels.upper, hi);
+    directory[panels.first + panels.count++] = rect;
     return true;
 }
 
@@ -155,19 +159,24 @@ bool assemble_face(inout uint link, uint base, inout uint panels, inout bool opa
 uint build_shape(uint head, uvec2 voxel, uint kind, out uint signature) {
     signature = 0u;
     if (kind != KV_PARTIAL || head == 0u) return 0u;
-    uint record = order_corners(head, has_detail(voxel));
+    uint count;
+    uint record = order_corners(head, has_detail(voxel), count);
     if (record == 0u) return 0u;
 
     uint handle = atomicAdd(mask_count, 1u) + 1u;
     uint base = mask_offset(handle);
     if (base + mask_stride > uint(directory.length())) return 0u;
     for (uint word = 0u; word < mask_words; word++) directory[base + word] = 0u;
-    bool opaque = true;
-    uint panels = 0u;
+    uint first = panel_base + atomicAdd(panel_count, count / 4u);
+    PanelRange panels = PanelRange(first, 0u, ivec3(16), ivec3(0), true);
     while (record != 0u)
-        if (!assemble_face(record, base, panels, opaque)) return 0u;
-    if (panels == 0u) return 0u;
-    directory[base + mask_words] = opaque ? panels : 0u;
+        if (!assemble_face(record, base, panels)) return 0u;
+    if (panels.count == 0u) return 0u;
+    directory[base + mask_words] = panels.first;
+    directory[base + mask_words + 1u] = panels.opaque ? panels.count : 0u;
+    // Each coordinate includes both block boundaries [0, 16].
+    uvec3 bounds = (uvec3(panels.lower) | (uvec3(panels.upper) << 15u)) << uvec3(0, 5, 10);
+    directory[base + mask_words + 2u] = bounds.x | bounds.y | bounds.z;
     // The allocator order can change each frame. Cache validity follows geometry.
     signature = 2166136261u;
     for (uint word = 0u; word < mask_words; word++)
