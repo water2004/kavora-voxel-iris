@@ -44,8 +44,29 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, out Optic
         if (kind == KV_GLASS && cell_material(record) != MAT_ICE) {
             transmittance *= glass_transmission(record & geometry_payload, segment_end - entry_distance);
         } else if (kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_WATER) {
-            if (optical_cell_hit(ray, cell, record, kind, entry_normal, entry_distance, segment_end, surface_hit))
-                return true;
+            // Exit at the accepted face so the loop does not have to merge
+            // the full OpticalHit records of cutouts and solid geometry.
+            uvec2 voxel = load_voxel(cell);
+            int material_id = cell_material(voxel.x);
+            if (attached_faces(cell_class(voxel.x)) || material_id == MAT_FOLIAGE
+                || crystal(material_id) || coral(material_id)) {
+                if (cutout_hit(ray, cell, voxel, entry_distance, segment_end, surface_hit)) return true;
+            } else if (entry_distance > 0.0) {
+                // The starting cell has no solid entry face. Cutout planes
+                // ahead of the origin are still tested above.
+                float hit_distance = entry_distance;
+                vec3 face_normal = entry_normal;
+                bool intersects = true;
+                if (kind == KV_PARTIAL || kind == KV_THIN) {
+                    intersects = model_hit(shadow_handle(record), voxel.y, ray.grid_origin - vec3(cell),
+                                           ray.inverse_direction, entry_distance, segment_end,
+                                           face_normal, hit_distance);
+                    hit_distance = max(entry_distance, hit_distance);
+                }
+                if (intersects && sample_optical_face(ray, cell, voxel, safeUnit(face_normal), hit_distance,
+                                                      kind == KV_PARTIAL ? PARTIAL_FACE : BLOCK_FACE, surface_hit))
+                    return true;
+            }
         }
 
         // Advance all tied axes together. A cell touched only along an

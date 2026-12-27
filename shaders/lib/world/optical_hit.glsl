@@ -146,26 +146,3 @@ bool cutout_hit(OpticalRay ray, ivec3 cell, uvec2 voxel, float entry_distance,
     }
     return found;
 }
-
-// The starting cell has no entry face. Skip its solid proxy to avoid
-// a self-hit, but still test cutout planes ahead of the ray origin.
-bool optical_cell_hit(OpticalRay ray, ivec3 cell, uint record, uint kind, vec3 entry_normal,
-                      float entry_distance, float exit_distance, out OpticalHit surface_hit) {
-    uvec2 voxel = load_voxel(cell);
-    int material_id = cell_material(voxel.x);
-    if (attached_faces(cell_class(voxel.x)) || material_id == MAT_FOLIAGE
-        || crystal(material_id) || coral(material_id))
-        return cutout_hit(ray, cell, voxel, entry_distance, exit_distance, surface_hit);
-
-    if (entry_distance <= 0.0) return false;
-    float hit_distance = entry_distance;
-    vec3 face_normal = entry_normal;
-    if (kind == KV_PARTIAL || kind == KV_THIN) {
-        vec3 local_origin = ray.grid_origin - vec3(cell);
-        if (!model_hit(shadow_handle(record), voxel.y, local_origin, ray.inverse_direction,
-                       entry_distance, exit_distance, face_normal, hit_distance)) return false;
-        hit_distance = max(entry_distance, hit_distance);
-    }
-    int face_mapping = kind == KV_PARTIAL ? PARTIAL_FACE : BLOCK_FACE;
-    return sample_optical_face(ray, cell, voxel, safeUnit(face_normal), hit_distance, face_mapping, surface_hit);
-}

@@ -40,10 +40,10 @@ struct DepthStep {
 
 bool read_depth_step(ProjectedRay ray, float travel, out DepthStep step_depth) {
     vec4 clip = ray.clip_origin + travel * ray.clip_direction;
-    vec3 projected = clip.xyz * (0.5 / clip.w) + ray.viewport_bias;
-    if (clip.w <= 0.0 || any(greaterThanEqual(abs(projected.xy - 0.5), vec2(0.5)))) return false;
-    ivec2 pixel = ivec2(projected.xy * ray.render_size);
-    step_depth = DepthStep(projected, texelFetch(depthtex1, pixel, 0).r);
+    step_depth.projected = clip.xyz * (0.5 / clip.w) + ray.viewport_bias;
+    if (clip.w <= 0.0 || any(greaterThanEqual(abs(step_depth.projected.xy - 0.5), vec2(0.5)))) return false;
+    ivec2 pixel = ivec2(step_depth.projected.xy * ray.render_size);
+    step_depth.near_depth = texelFetch(depthtex1, pixel, 0).r;
     return true;
 }
 
@@ -60,40 +60,6 @@ bool behind_opaque_surface(vec3 ray_position, DepthStep step_depth) {
     }
 #endif
     return false;
-}
-
-// The first crossing owns the interval. If its depth jumps too far across
-// a silhouette, fall back to world geometry instead of accepting a later hit.
-bool first_screen_crossing(ProjectedRay ray, float reach, int step_count,
-                           out float interval_start, out float interval_end) {
-    float stride = max(0.078, length(ray.origin) * 1.9 / ray.render_size.y);
-    interval_start = 0.045;
-    interval_end = min(interval_start + stride, reach);
-    DepthStep current_depth;
-    if (!read_depth_step(ray, interval_end, current_depth)) return false;
-
-    for (int step_index = 1; ; step_index++) {
-        // Issue the next fetch before consuming the current depth. A valid
-        // crossing at the last visible step survives an off-screen lookahead.
-        float next_stride = stride * (1.0 + 5.6 / float(step_count));
-        float next_distance = min(interval_end + next_stride, reach);
-        DepthStep next_depth;
-        bool next_in_view = read_depth_step(ray, next_distance, next_depth);
-        if (behind_opaque_surface(ray.origin + ray.direction * interval_end, current_depth)) break;
-        if (!next_in_view || interval_end >= reach || step_index >= step_count) return false;
-        interval_start = interval_end;
-        interval_end = next_distance;
-        stride = next_stride;
-        current_depth = next_depth;
-    }
-
-    SceneHit candidate = opaque_hit(current_depth.projected.xy);
-    if (!candidate.found) return false;
-    vec3 ray_position = ray.origin + ray.direction * interval_end;
-    float depth_gap = length(ray_position) - length(candidate.position);
-    float max_gap = max(0.18, 0.028 * length(ray_position) + stride);
-    if (depth_gap >= max_gap) return false;
-    return true;
 }
 
 float refine_screen_crossing(ProjectedRay ray, float interval_start, float interval_end, int refinements) {
@@ -125,8 +91,38 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
     vec2 render_size = renderSize();
     ProjectedRay ray =
         ProjectedRay(ray_origin, ray_direction, clip_origin, clip_direction, viewport_bias, render_size);
-    float interval_start, interval_end;
-    if (!first_screen_crossing(ray, reach, budget.steps, interval_start, interval_end)) return 0.0;
+
+    // On a miss, return directly to the caller. Only a confirmed depth
+    // crossing supplies an interval for refinement.
+    float stride = max(0.078, length(ray.origin) * 1.9 / ray.render_size.y);
+    float interval_start = 0.045;
+    float interval_end = min(interval_start + stride, reach);
+    DepthStep current_depth;
+    if (!read_depth_step(ray, interval_end, current_depth)) return 0.0;
+
+    for (int step_index = 1; ; step_index++) {
+        // Issue the next fetch before consuming the current depth. A valid
+        // crossing at the last visible step survives an off-screen lookahead.
+        float next_stride = stride * (1.0 + 5.6 / float(budget.steps));
+        float next_distance = min(interval_end + next_stride, reach);
+        DepthStep next_depth;
+        bool next_in_view = read_depth_step(ray, next_distance, next_depth);
+        if (behind_opaque_surface(ray.origin + ray.direction * interval_end, current_depth)) break;
+        if (!next_in_view || interval_end >= reach || step_index >= budget.steps) return 0.0;
+        interval_start = interval_end;
+        interval_end = next_distance;
+        stride = next_stride;
+        current_depth = next_depth;
+    }
+
+    // Reject a large depth jump across a silhouette before refining.
+    SceneHit candidate = opaque_hit(current_depth.projected.xy);
+    if (!candidate.found) return 0.0;
+    vec3 ray_position = ray.origin + ray.direction * interval_end;
+    float depth_gap = length(ray_position) - length(candidate.position);
+    float max_gap = max(0.18, 0.028 * length(ray_position) + stride);
+    if (depth_gap >= max_gap) return 0.0;
+
     float crossing_distance = refine_screen_crossing(ray, interval_start, interval_end, budget.refinements);
 
     // Snapping to a pixel moves the reconstructed point off the ray.
