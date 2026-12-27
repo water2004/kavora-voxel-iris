@@ -1,5 +1,5 @@
-#include "/lib/water/caustic.glsl"
-#include "/lib/water/wave_strength.glsl"
+#include "/lib/core/cell.glsl"
+#include "/lib/water/caustic_projection.glsl"
 
 // Both the bed and suspended particles follow the same bent ray up to the
 // surface. Convert from voxel coordinates before adding the world origin.

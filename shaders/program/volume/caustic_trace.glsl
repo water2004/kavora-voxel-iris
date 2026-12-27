@@ -1,5 +1,4 @@
-#include "/lib/water/caustic.glsl"
-#include "/lib/water/wave_strength.glsl"
+#include "/lib/water/caustic_projection.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(32, 32, 1);
 
