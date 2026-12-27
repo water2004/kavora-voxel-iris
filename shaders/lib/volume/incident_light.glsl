@@ -1,9 +1,9 @@
-vec3 probeScatter(int probe_index, vec3 ray, float anisotropy) {
+vec3 scatter_probe_lobes(int probe_index, vec3 ray, float anisotropy) {
     int first_axis = 3 * probe_index;
     vec3 lobe_sum = vec3(0.0), directional_moment = vec3(0.0);
     for (int axis = 0; axis < 3; axis++) {
-        uvec2 pair = filteredLobe(first_axis + axis);
-        vec3 positive_lobe = energy(pair.x), negative_lobe = energy(pair.y);
+        uvec2 pair = filtered_lobe_pair(first_axis + axis);
+        vec3 positive_lobe = unpack_radiance(pair.x), negative_lobe = unpack_radiance(pair.y);
         lobe_sum += positive_lobe + negative_lobe;
         directional_moment += (positive_lobe - negative_lobe) * ray[axis];
     }
@@ -28,17 +28,17 @@ struct MediumLight {
     float medium_fraction;
 };
 
-vec3 probeLamp(uvec2 entry, vec3 ray, float anisotropy) {
-    if ((entry.y & 0xffffffu) == 0u) return vec3(0.0);
-    vec3 lamp_energy = energy(entry.y);
-    vec3 direction_moment = lampMoment(entry);
+vec3 scatter_lamp_field(uvec2 entry, vec3 ray, float anisotropy) {
+    if (!has_incident_light(entry)) return vec3(0.0);
+    vec3 lamp_energy = unpack_radiance(entry.y);
+    vec3 direction_moment = light_direction_moment(entry);
     float directionality = length(direction_moment);
     float cosine = clamp(dot(direction_moment, ray) / max(0.001, directionality), -1.0, 1.0);
     float width = inversesqrt(1.0 + luminance(lamp_energy));
     return lamp_energy * mix(1.0, 4.0 * henyey_greenstein(cosine, anisotropy * width), min(1.0, directionality));
 }
 
-MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool underwater) {
+MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotropy, bool underwater) {
     MediumLight lighting = MediumLight(vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0);
     vec3 grid_position = sample_position - 0.5;
     ivec3 base = ivec3(floor(grid_position));
@@ -63,23 +63,23 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
         lighting.medium_fraction += corner_weight;
         lighting.sky_access += corner_weight * sky_access;
         uvec2 stationary = stationary_lamp_field(cell);
-        lighting.lamps += corner_weight * energy(stationary.x);
-        ivec3 probe_cell = cell - gridBase();
-        float probe_coverage = inGrid(probe_cell) ? gridCoverage(probe_cell) : 0.0;
+        lighting.lamps += corner_weight * unpack_radiance(stationary.x);
+        ivec3 probe_cell = cell - probe_grid_origin();
+        float probe_coverage = in_probe_grid(probe_cell) ? probe_grid_weight(probe_cell) : 0.0;
         if (probe_coverage > 0.0) {
-            int probe_index = gridIndex(probe_cell);
-            uvec2 direct = directProbe(probe_index);
+            int probe_index = probe_grid_index(probe_cell);
+            uvec2 direct = direct_probe(probe_index);
             float weight = corner_weight * probe_coverage;
             lighting.probe_coverage += weight;
             lighting.beam_transmission += weight * unpackUnorm4x8(direct.x).rgb;
-            lighting.lamps += weight * probeLamp(direct, ray, anisotropy);
-            lighting.indirect += weight * probeScatter(probe_index, ray, anisotropy);
+            lighting.lamps += weight * scatter_lamp_field(direct, ray, anisotropy);
+            lighting.indirect += weight * scatter_probe_lobes(probe_index, ray, anisotropy);
         }
         if (probe_coverage < 1.0) {
             // Integrate the incoming field with the phase function, not the surface cosine.
             lighting.indirect +=
-                corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outerIrradiance(cell, 3.0 * anisotropy * ray);
-            lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * probeLamp(stationary, ray, anisotropy);
+                corner_weight * (1.0 - probe_coverage) * KV_LAMPS * outer_bounce_irradiance(cell, 3.0 * anisotropy * ray);
+            lighting.lamps += (corner_weight * (1.0 - probe_coverage)) * scatter_lamp_field(stationary, ray, anisotropy);
             sky_weight += corner_weight * (1.0 - probe_coverage) * (is_end ? 1.0 : sky_access);
         }
     }

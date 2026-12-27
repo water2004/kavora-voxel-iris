@@ -2,7 +2,7 @@
 // The outer diffuse cascade integrates stationary illumination only.
 // Four parallel beams per cube face cover the complete 2x2 footprint.
 // The input is always the direct field; never feed back last frame's bounce.
-vec3 gatherLamp(ivec3 cell, ivec3 cell_step) {
+vec3 gather_lamp_bounce(ivec3 cell, ivec3 cell_step) {
     vec3 transmittance = vec3(1.0);
     vec3 ray_direction = vec3(cell_step);
     for (int step_index = 0; step_index < 8; step_index++) {
@@ -26,7 +26,7 @@ vec3 gatherLamp(ivec3 cell, ivec3 cell_step) {
             if (!shapeHit(cell, voxel, 0.5 - ray_direction, inverse_direction, 0.5, 1.5, face_normal)) continue;
         }
         vec3 albedo = worldAlbedo(voxel);
-        vec3 light = cosineResponse(stationary_lamp_field(cell - cell_step), face_normal);
+        vec3 light = lamp_cosine_response(stationary_lamp_field(cell - cell_step), face_normal);
         return transmittance * min(vec3(0.83), albedo * albedo) * light;
     }
     return vec3(0.0);
@@ -37,15 +37,15 @@ void main() {
     ivec3 tile_origin = receiver_tile_edge * ivec3(gl_WorkGroupID.xzy);
     // A bounce ray spans at most one adjacent tile. Check the seven
     // possible dependencies once for the group, including source removal.
-    uint sample_index = gl_LocalInvocationIndex;
-    if (sample_index == 0u) {
+    uint lane = gl_LocalInvocationIndex;
+    if (lane == 0u) {
         dirty = 0u;
         lit = 0u;
     }
     barrier();
-    if (sample_index < 7u) {
+    if (lane < 7u) {
         ivec3 cell = tile_origin;
-        if (sample_index != 0u) cell[(sample_index - 1u) >> 1u] += (sample_index & 1u) == 1u ? -receiver_tile_edge : receiver_tile_edge;
+        if (lane != 0u) cell += face_step(int(lane) - 1) * receiver_tile_edge;
         if (worldContains(cell)) {
             int tile_index = receiver_tile_index(cell);
             if (tile_changes[tile_index] != 0u) atomicOr(dirty, 1u);
@@ -66,8 +66,7 @@ void main() {
     if (open_corners != 0u && lit != 0u) {
         for (int face = 0; face < 6; face++) {
             int axis = face >> 1;
-            ivec3 face_direction = ivec3(0);
-            face_direction[axis] = (face & 1) * 2 - 1;
+            ivec3 face_direction = face_step(face);
             vec3 radiance = vec3(0.0);
             for (int face_corner = 0; face_corner < 4; face_corner++) {
                 ivec3 corner_offset = ivec3(0);
@@ -78,13 +77,11 @@ void main() {
                 // Do not drop the wall's reflected light or sample its far side.
                 if (!corner_is_open(open_corners, corner_offset)) corner_offset -= face_direction;
                 if (corner_is_open(open_corners, corner_offset))
-                    radiance += gatherLamp(base + corner_offset, face_direction);
+                    radiance += gather_lamp_bounce(base + corner_offset, face_direction);
             }
             total += radiance;
             first_moment += vec3(face_direction) * luminance(radiance);
         }
     }
-    uvec2 result = packDirect(vec3(0.0), total / 24.0, first_moment / 24.0);
-    result.x |= open_corners;
-    lamp_data[bounce_index(base)] = result;
+    lamp_data[bounce_index(base)] = pack_incident_light(open_corners, total / 24.0, first_moment / 24.0);
 }

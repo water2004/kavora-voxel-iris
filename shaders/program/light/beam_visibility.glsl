@@ -52,9 +52,7 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     if (dot(origin, origin) > 25.0 && receiver_kind == KV_AIR) {
         int face_index = 0;
         for (; face_index < 6; face_index++) {
-            ivec3 cell_step = ivec3(0);
-            cell_step[face_index >> 1] = (face_index & 1) * 2 - 1;
-            if (kind_at(cell + cell_step) != KV_AIR) break;
+            if (kind_at(cell + face_step(face_index)) != KV_AIR) break;
         }
         if (face_index == 6) return masks;
     }

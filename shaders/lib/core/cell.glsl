@@ -16,6 +16,14 @@ const int cellCount = extent.x * extent.y * extent.z;
 // of a face. This bias is in blocks along the geometric normal.
 const float lamp_receiver_bias = 0.026;
 
+// Faces are paired as -X, +X, -Y, +Y, -Z, +Z. Flipping the low bit
+// selects the adjoining face on the other side of a shared boundary.
+ivec3 face_step(int face) {
+    ivec3 offset = ivec3(0);
+    offset[face >> 1] = (face & 1) * 2 - 1;
+    return offset;
+}
+
 // World integer block coordinate of voxel cell (0, 0, 0).
 ivec3 cell_origin_at(ivec3 camera_block) {
     return ((camera_block + 4) & ~7) - extent / 2;

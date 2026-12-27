@@ -3,21 +3,24 @@
 // Both caches store the same six cosine integrals. Read the residual
 // direct light and indirect light together with one set of normal weights.
 vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool use_full_lamp_field, out vec3 direct) {
-    ivec3 probe = cell - gridBase();
-    float coverage = inGrid(probe) ? gridCoverage(probe) : 0.0;
+    ivec3 probe = cell - probe_grid_origin();
+    float coverage = in_probe_grid(probe) ? probe_grid_weight(probe) : 0.0;
     vec3 outer = vec3(0.0);
     if (coverage < 1.0)
-        outer = ambientSky(normal, sky_access) + KV_LAMPS * outerIrradiance(cell, 2.0 * normal);
+        outer = ambientSky(normal, sky_access) + KV_LAMPS * outer_bounce_irradiance(cell, 2.0 * normal);
 
     int surface_base_index = surface_lamp_index(world_slot_index(cell));
     vec3 indirect = vec3(0.0);
-    direct = use_full_lamp_field ? lampIrradiance(cell, normal) : vec3(0.0);
+    direct = use_full_lamp_field ? full_lamp_irradiance(cell, normal) : vec3(0.0);
     for (int axis = 0; axis < 3; ++axis) {
         if (abs(normal[axis]) < 0.001) continue;
         int side = int(normal[axis] < 0.0);
         float weight = normal[axis] * normal[axis];
         if (!use_full_lamp_field) direct += weight * lamp_lobe(lamp_data[surface_base_index + axis][side]);
-        if (coverage > 0.0) indirect += weight * energy(filteredLobe(3 * gridIndex(probe) + axis)[side]);
+        if (coverage > 0.0) {
+            uvec2 pair = filtered_lobe_pair(3 * probe_grid_index(probe) + axis);
+            indirect += weight * unpack_radiance(pair[side]);
+        }
     }
     return mix(outer, indirect, coverage);
 }
@@ -30,7 +33,7 @@ vec3 interpolated_lamp_flux(vec3 camera_relative_position) {
     for (int corner = 0; corner < 8; corner++) {
         ivec3 cell_offset = ivec3(corner & 1, (corner >> 1) & 1, corner >> 2);
         vec3 axis_weight = mix(1.0 - fraction, fraction, vec3(cell_offset));
-        interpolated_light += axis_weight.x * axis_weight.y * axis_weight.z * lampEstimate(base_cell + cell_offset);
+        interpolated_light += axis_weight.x * axis_weight.y * axis_weight.z * mean_lamp_radiance(base_cell + cell_offset);
     }
     vec3 border = min(grid_position, vec3(extent) - grid_position);
     float grid_weight = smoothstep(0.0, 8.0, min(border.x, min(border.y, border.z)));

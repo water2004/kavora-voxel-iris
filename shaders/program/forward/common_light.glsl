@@ -11,7 +11,7 @@ vec3 compute_forward_light(vec3 pos_relative_to_camera, vec2 block_and_sky_light
     float inside_volume_trust = smoothstep(0.0, 6.0, min(dist_to_edge.x, min(dist_to_edge.y, dist_to_edge.z)));
 
     float vanilla_block_light = 0.48 * block_and_sky_light.x * block_and_sky_light.x * block_and_sky_light.x;
-    vec3 local_lamp_light = mix(vec3(vanilla_block_light), lampEstimate(voxel_cell), inside_volume_trust);
+    vec3 local_lamp_light = mix(vec3(vanilla_block_light), mean_lamp_radiance(voxel_cell), inside_volume_trust);
     vec3 total_light = ambientSky(world_normal, block_and_sky_light.y) + KV_LAMPS * local_lamp_light + vec3(0.0035);
 
     if (sun_facing_cosine > 0.0) {

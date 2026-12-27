@@ -116,7 +116,7 @@ vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_le
                      : beamGain(sample_position, light, refracted_direction, path.distance,
                                 slice_length * (ray.xz - ray.y * refracted_direction.xz / refracted_direction.y));
     vec3 sun = atmosphericBeam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
-    MediumLight lightField = mediumLight(sample_position, ray, anisotropy, true);
+    MediumLight lightField = medium_incident_light(sample_position, ray, anisotropy, true);
     return KV_SHAFTS * sun + lightField.indirect + KV_LAMPS * lightField.lamps;
 }
 
@@ -184,7 +184,7 @@ void main() {
         return;
     }
     float anisotropy = is_nether ? 0.18 : 0.45;
-    MediumLight field = mediumLight(sample_position, ray, anisotropy, false);
+    MediumLight field = medium_incident_light(sample_position, ray, anisotropy, false);
     if (field.medium_fraction <= 0.0) {
         imageStore(colorimg7, output_pixel, vec4(0.0));
         return;

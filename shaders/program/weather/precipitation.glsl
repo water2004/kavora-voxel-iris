@@ -102,7 +102,7 @@ void ripple(vec2 point, float age, float energy) {
 
 vec3 dropLight(ivec3 cell, bool snow) {
     vec3 sky = skyIrradiance() + 0.23 * atmosphericBeam();
-    vec3 lamps = lampEstimate(cell);
+    vec3 lamps = mean_lamp_radiance(cell);
     return sky * (snow ? 1.4 : 2.7) + lamps * (snow ? 0.88 : 0.65);
 }
 

@@ -157,9 +157,8 @@ uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_
             }
         }
     }
-    uvec2 incident = packDirect(vec3(0.0), 0.25 * incident_sum, 0.25 * first_moment);
-    incident.x |= packEnergy(0.25 * cell_emission);
-    return incident;
+    uint emission = pack_radiance(0.25 * cell_emission);
+    return pack_incident_light(emission, 0.25 * incident_sum, 0.25 * first_moment);
 }
 
 // The cache wraps in world coordinates. Scrolling changes the available

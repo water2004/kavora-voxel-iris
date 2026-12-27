@@ -24,10 +24,10 @@ uvec2 beam_payload(BeamMasks masks, int axis) {
 
 BeamMasks read_beam_masks(int probe_index, bool dense) {
     int first_lobe = 3 * probe_index;
-    uvec2 paths = filteredLobe(first_lobe) >> beam_payload_shift;
+    uvec2 paths = filtered_lobe_pair(first_lobe) >> beam_payload_shift;
     if (dense || sparse_lamp_capacity > beams_per_axis) {
-        paths |= ((filteredLobe(first_lobe + 1) >> beam_payload_shift) << beams_per_axis)
-                 | ((filteredLobe(first_lobe + 2) >> beam_payload_shift) << (2 * beams_per_axis));
+        paths |= ((filtered_lobe_pair(first_lobe + 1) >> beam_payload_shift) << beams_per_axis)
+                 | ((filtered_lobe_pair(first_lobe + 2) >> beam_payload_shift) << (2 * beams_per_axis));
     }
     return BeamMasks(paths.x, paths.y);
 }
@@ -41,13 +41,13 @@ const int cluster_masks = 7; // all directions and six axial half-spaces
 const int cluster_pairs = cluster_masks + cluster_capacity / 4;
 
 int cluster_base(int probe_index) {
-    return directBase + probeCount + cluster_pairs * probe_index;
+    return direct_probe_base + probe_count + cluster_pairs * probe_index;
 }
 
 // The first mask is also the validity marker. Clear it before any early
 // return, including solid receivers and overflow of the source list.
 void invalidate_cluster(int address) {
-    probeData[address] = uvec2(0u);
+    probe_data[address] = uvec2(0u);
 }
 
 int half_space_mask(int axis, bool negative) {
@@ -74,7 +74,7 @@ void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 
     uint offset = cluster_offset(receiver, lamp);
     if ((ordinal & 1) == 0) slots[component] = offset;
     else slots[component] |= offset << 16u;
-    if ((ordinal & 3) == 3) probeData[cluster_record(address, ordinal)] = slots;
+    if ((ordinal & 3) == 3) probe_data[cluster_record(address, ordinal)] = slots;
 
     uvec2 bit = uvec2(ordinal < 32, ordinal >= 32) << (ordinal & 31);
     directions[0] |= bit;
@@ -87,12 +87,12 @@ void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 
 // Call only after the entire list fits. The final partial record has no
 // mask bits for its unused slots, so they never become source coordinates.
 void publish_cluster(int address, int count, uvec2 slots, uvec2 directions[cluster_masks]) {
-    if ((count & 3) != 0) probeData[cluster_record(address, count - 1)] = slots;
-    for (int side = 0; side < cluster_masks; ++side) probeData[address + side] = directions[side];
+    if ((count & 3) != 0) probe_data[cluster_record(address, count - 1)] = slots;
+    for (int side = 0; side < cluster_masks; ++side) probe_data[address + side] = directions[side];
 }
 
 ivec3 cluster_source(int address, ivec3 receiver, int ordinal) {
-    uint pair = probeData[cluster_record(address, ordinal)][(ordinal >> 1) & 1];
+    uint pair = probe_data[cluster_record(address, ordinal)][(ordinal >> 1) & 1];
     uint offset = pair >> ((ordinal & 1) * 16);
     return near_list_origin(receiver) + ivec3((uvec3(offset) >> uvec3(0, 4, 8)) & 15u);
 }
@@ -105,7 +105,7 @@ uvec2 cluster_mask(int address, vec3 normal, uvec2 all_lamps) {
     if (axes.z > axes[axis]) axis = 2;
     axes[axis] = 0.0;
     if (dot(axes, axes) >= minimum_lamp_cosine * minimum_lamp_cosine) return all_lamps;
-    return probeData[address + half_space_mask(axis, normal[axis] < 0.0)];
+    return probe_data[address + half_space_mask(axis, normal[axis] < 0.0)];
 }
 
 // A valid cluster with no lamps facing the surface is different from
@@ -118,15 +118,15 @@ struct LampCandidates {
 
 LampCandidates select_lamps(LampCursor cursor, vec3 normal) {
     LampCandidates selection = LampCandidates(BeamMasks(0u, 0u), -1, uvec2(0));
-    ivec3 probe_cell = cursor.receiver - gridBase();
-    if (!inGrid(probe_cell)) return selection;
-    int index = gridIndex(probe_cell);
+    ivec3 probe_cell = cursor.receiver - probe_grid_origin();
+    if (!in_probe_grid(probe_cell)) return selection;
+    int index = probe_grid_index(probe_cell);
     bool dense = cursor.source_count > sparse_lamp_capacity;
     selection.visibility = read_beam_masks(index, dense);
     if (!dense) return selection;
 
     int address = cluster_base(index);
-    uvec2 all_sources = probeData[address];
+    uvec2 all_sources = probe_data[address];
     if ((all_sources.x | all_sources.y) == 0u) return selection;
     selection.cluster = address;
     selection.remaining = cluster_mask(address, normal, all_sources);

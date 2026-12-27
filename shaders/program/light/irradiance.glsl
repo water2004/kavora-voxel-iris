@@ -2,16 +2,16 @@
 #include "/lib/light/lattice.glsl"
 #include "/lib/light/history.glsl"
 #include "/lib/water/medium.glsl"
-bool refreshProbe(ivec3 cell) {
-    ivec3 previous_probe = cell - ivec3(floor(eyePoint() - camera_displacement())) + gridSize / 2;
+bool probe_needs_refresh(ivec3 cell) {
+    ivec3 previous_probe = cell - ivec3(floor(eyePoint() - camera_displacement())) + probe_extent / 2;
     int mask = KV_GI_INTERVAL - 1;
     int phase = (cell.y + ((cell.z + cellOrigin().z) >> 4)) & mask;
-    return frameCounter <= 1 || !inGrid(previous_probe) || windowMoved() || phase == (frameCounter & mask)
+    return frameCounter <= 1 || !in_probe_grid(previous_probe) || windowMoved() || phase == (frameCounter & mask)
            || brick_was_edited(cell) || lamp_field_updated(cell)
            || held_light_change(vec3(cell) + 0.5 - eyePoint()) >= 1.0;
 }
 
-float probeSky(ivec3 cell, uvec2 origin_voxel) {
+float probe_sky_access(ivec3 cell, uvec2 origin_voxel) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
     if (origin_voxel.x != 0u) return skyAccess(origin_voxel);
@@ -48,30 +48,31 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
     vec3 ambient =
         illumination.sky * mix(sky_access, sky_access * sky_access, 0.45) * (0.65 + 0.35 * face_normal.y);
     vec3 previous_eye = eyePoint() - camera_displacement();
-    ivec3 previous_probe = adjacent - ivec3(floor(previous_eye)) + gridSize / 2;
-    if (KV_GI_FEEDBACK > 0.0 && inGrid(previous_probe)) {
+    ivec3 previous_probe = adjacent - ivec3(floor(previous_eye)) + probe_extent / 2;
+    if (KV_GI_FEEDBACK > 0.0 && in_probe_grid(previous_probe)) {
         // Edits already replace the direct term below. Discarding the previous
         // bounce for an entire workgroup would stamp its bounds onto the room.
         bool reset = frameCounter <= 1
                      || held_light_change(vec3(adjacent) + 0.5 - eyePoint()) >= 1.0;
-        float feedback = KV_GI_FEEDBACK * probeCoverage(vec3(adjacent) + 0.5 - previous_eye);
+        float feedback = KV_GI_FEEDBACK * probe_window_weight(vec3(adjacent) + 0.5 - previous_eye);
         if (reset) {
             // The outer field integrates the current stationary lamps. It
             // preserves their bounce when a handheld source disappears,
             // without importing the old source or dropping all room light.
-            ambient += feedback * KV_LAMPS * outerIrradiance(adjacent, 2.0 * face_normal);
+            ambient += feedback * KV_LAMPS * outer_bounce_irradiance(adjacent, 2.0 * face_normal);
         } else {
-            vec3 previous = energy(filteredLobe(3 * gridIndex(previous_probe) + face)[side]);
+            vec3 previous = unpack_radiance(filtered_lobe_pair(3 * probe_grid_index(previous_probe) + face)[side]);
             ambient = mix(ambient, previous, feedback);
         }
     }
-    vec3 flux = ambient + KV_LAMPS * lampIrradiance(adjacent, face_normal);
+    vec3 flux = ambient + KV_LAMPS * full_lamp_irradiance(adjacent, face_normal);
     float cosine = max(0.0, dot(face_normal, submerged ? refractedSun(illumination.light_direction)
                                                        : illumination.light_direction));
     if (cosine > 0.0) {
-        ivec3 probe_cell = adjacent - gridBase();
-        vec3 sun_transmission = inGrid(probe_cell) ? unpackUnorm4x8(directProbe(gridIndex(probe_cell)).x).rgb
-                                                   : vec3(smoothstep(0.68, 1.0, sky_access));
+        ivec3 probe_cell = adjacent - probe_grid_origin();
+        vec3 sun_transmission = in_probe_grid(probe_cell)
+                                    ? sun_transmission_at(probe_grid_index(probe_cell))
+                                    : vec3(smoothstep(0.68, 1.0, sky_access));
         flux += illumination.direct * cosine * sun_transmission;
     }
     vec3 albedo = worldAlbedo(voxel);
@@ -147,13 +148,13 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
 
 void main() {
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
-    ivec3 cell = gridBase() + probe_cell;
-    int draft_lobe = draftBase + 3 * draftIndex(cell);
-    if (!refreshProbe(cell)) return;
+    ivec3 cell = probe_grid_origin() + probe_cell;
+    int draft_lobe = draft_lobe_base + 3 * draft_probe_index(cell);
+    if (!probe_needs_refresh(cell)) return;
     uvec2 origin_voxel = worldLoad(cell);
     uint origin_kind = worldKind(origin_voxel);
     if (origin_kind == KV_UNKNOWN || origin_kind == KV_SOLID) {
-        probeData[draft_lobe] = probeData[draft_lobe + 1] = probeData[draft_lobe + 2] = uvec2(0);
+        probe_data[draft_lobe] = probe_data[draft_lobe + 1] = probe_data[draft_lobe + 2] = uvec2(0);
         return;
     }
     vec3 sky = skyIrradiance();
@@ -167,7 +168,7 @@ void main() {
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
     ivec3 world_cell = cell + cellOrigin().xyz;
     int layer = (world_cell.x + 3 * world_cell.y + 5 * world_cell.z) & 7;
-    ProbeOrigin origin = ProbeOrigin(cell, origin_voxel, origin_kind, probeSky(cell, origin_voxel));
+    ProbeOrigin origin = ProbeOrigin(cell, origin_voxel, origin_kind, probe_sky_access(cell, origin_voxel));
     ProbeIllumination illumination = ProbeIllumination(sky, direct, light_direction);
     for (int direction_index = 0; direction_index < probePairs(); direction_index++) {
         vec3 probe_direction = probeDirection(layer, direction_index);
@@ -181,6 +182,6 @@ void main() {
     for (int axis = 0; axis < 3; axis++) {
         vec3 positive = irradiance.positive[axis] / axis_weights[axis];
         vec3 negative = irradiance.negative[axis] / axis_weights[axis];
-        probeData[draft_lobe + axis] = uvec2(packEnergy(positive), packEnergy(negative));
+        probe_data[draft_lobe + axis] = uvec2(pack_radiance(positive), pack_radiance(negative));
     }
 }

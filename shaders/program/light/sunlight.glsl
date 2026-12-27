@@ -26,16 +26,16 @@ void main() {
         }
     }
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
-    ivec3 cell = gridBase() + probe_cell;
+    ivec3 cell = probe_grid_origin() + probe_cell;
     vec3 center = vec3(cell) + 0.5;
     uvec2 voxel = worldLoad(cell);
     uint kind = worldKind(voxel);
-    vec3 transmission = probe_sunlight(center, voxel, kind);
+    uint transmission = packUnorm4x8(vec4(probe_sunlight(center, voxel, kind), 0.0));
     uvec2 entry = stationary_lamp_field(cell);
     if (kind != KV_UNKNOWN && kind != KV_SOLID && has_moving_lights()) {
         // Probes store mean incident energy and its directional first moment.
         // Preserve the stationary field and add each hand once, before packing.
-        vec3 stationary = energy(entry.y);
+        vec3 stationary = unpack_radiance(entry.y);
         vec3 held_energy = vec3(0.0);
         vec3 held_moment = vec3(0.0);
         for (int hand = 0; hand < 2; hand++) {
@@ -45,11 +45,11 @@ void main() {
             held_energy += incoming * 0.25;
             held_moment += light.direction * (luminance(incoming) * 0.25);
         }
-        entry = packDirect(transmission, stationary + held_energy,
-                           held_moment + lampMoment(entry) * luminance(stationary));
+        vec3 stationary_moment = light_direction_moment(entry) * luminance(stationary);
+        entry = pack_incident_light(transmission, stationary + held_energy, held_moment + stationary_moment);
     } else {
         // The high byte carries the existing lamp moment.
-        entry.x = (entry.x & 0xff000000u) | packUnorm4x8(vec4(transmission, 0.0));
+        entry.x = (entry.x & ~radiance_mask) | transmission;
     }
-    probeData[directBase + gridIndex(probe_cell)] = entry;
+    probe_data[direct_probe_base + probe_grid_index(probe_cell)] = entry;
 }
