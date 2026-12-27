@@ -9,10 +9,12 @@ void main() {
     vec4 camera_space_pos = init_surface_vertex(vaPosition + chunkOffset);
     texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
 
-    material_id = block_material(terrain_block_class());
+    surface_class = terrain_block_class();
+    int material_id = block_material(surface_class);
     vec3 block_center_relative = terrain_block_center(pos_relative_to_camera);
-    CapturedLamp lamp = capture_lamp(material_id, at_midBlock.w, block_center_relative, gtexture, mc_midTexCoord,
-                                     texture_uv, vertex_color.rgb);
+    uint model = model_vertex(surface_class, at_midBlock.xyz, face_normal);
+    CapturedLamp lamp = capture_lamp(surface_class, model, at_midBlock.w, block_center_relative, gtexture,
+                                     mc_midTexCoord, texture_uv, vertex_color.rgb);
     glow_strength = lamp.level / 15.0;
     glowing_area_ratio_of_texture = lamp.mask_coverage;
 

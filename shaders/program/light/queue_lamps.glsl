@@ -16,10 +16,10 @@ shared uint job_pixel[tile_area];
 shared uint job_count;
 shared uint first_job;
 
-float matched_weight(vec4 plane, vec3 position, vec3 normal) {
-    if (plane.w == 0.0) return 0.0;
+float matched_weight(vec4 plane, vec4 hit, vec3 normal) {
+    if (plane.w != hit.w) return 0.0;
     vec3 face = octDecode(plane.yz);
-    float separation = abs(dot(face, position) - plane.x);
+    float separation = abs(dot(face, hit.xyz) - plane.x);
     return float(dot(face, normal) > 0.999 && separation < 0.01);
 }
 
@@ -46,7 +46,7 @@ void classify_pixel(ivec2 tile_base, ivec2 offset) {
                  * vec4(1.0 - fraction.yy, fraction.yy);
     vec3 normal = octDecode(face);
     for (int corner = 0; corner < 4; ++corner)
-        weights[corner] *= matched_weight(sample_plane[corners[corner]], hit.xyz, normal);
+        weights[corner] *= matched_weight(sample_plane[corners[corner]], hit, normal);
     if (dot(weights, vec4(1.0)) > 0.0) {
         // The unnormalised weights are exact multiples of 1/16.
         imageStore(colorimg18, pixel, weights);

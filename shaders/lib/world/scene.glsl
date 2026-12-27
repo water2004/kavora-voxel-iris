@@ -12,11 +12,12 @@ uint worldKind(uvec2 voxel) {
     if (voxel.x == 0u) return voxel.y == 0xffffffffu ? KV_UNKNOWN : KV_AIR;
     int id = cellId(voxel.x);
     if (isWater(id)) return KV_WATER;
+    // Explicit cutouts take precedence over the base material's volume.
+    // Attached faces carry a side mask in place of the three model axes.
+    if (thin_cover(cell_class(voxel.x))) return KV_THIN;
     if (id == MAT_LEAVES) return KV_LEAVES;
     if (isGlassBlock(id)) return KV_GLASS;
-    // A full-width 1/16 layer can collapse to a single height in the
-    // 1/8 bounds. Resolve its class before inferring a solid from the axes.
-    if (thin_cover(cell_class(voxel.x)) || id == MAT_FOLIAGE || coral(id)) return KV_THIN;
+    if (id == MAT_FOLIAGE || coral(id)) return KV_THIN;
     uvec3 axes = modelAxes(voxel);
     ivec3 span = findMSB(axes) - findLSB(axes);
     if (all(greaterThan(axes, uvec3(0u)))) {

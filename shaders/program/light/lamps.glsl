@@ -37,6 +37,16 @@ void collect(ivec3 base, uint lane) {
     barrier();
 }
 
+bool reaches_tile(BlockLamp lamp, ivec3 cell_offset) {
+    float reach = lamp_reach(lamp.level);
+    while (lamp.parts != 0u) {
+        LampGeometry shape = take_lamp_part(lamp);
+        vec3 gap = max(abs(vec3(cell_offset) + shape.center - 4.0) - 4.0, vec3(0.0));
+        if (dot(gap, gap) < reach * reach) return true;
+    }
+    return false;
+}
+
 // Sparse tiles index each emitter for the visibility masks. On overflow,
 // retain the complete 4^3 brick neighbourhood around this 8^3 receiver.
 // The one-brick apron covers the support of nearLampWeight.
@@ -54,9 +64,8 @@ void detailList(ivec3 base, int tile) {
         uvec2 mask = worldPointMask(brick);
         while ((mask.x | mask.y) != 0u && light_count <= DETAIL_LIMIT) {
             ivec3 cell = worldTakePoint(mask, brick);
-            float level = cellGlow(texelFetch(voxelScene, cell, 0).r);
-            vec3 distance_to_tile = max(abs(lampCenter(cell - base, kind_at(cell)) - 4.0) - 4.0, vec3(0.0));
-            if (lampIntensity(level, dot(distance_to_tile, distance_to_tile)) <= 0.0) continue;
+            // Count the block once if any emitting face reaches the tile.
+            if (!reaches_tile(block_lamp(worldLoad(cell)), cell - base)) continue;
             if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(world_slot_index(cell));
             light_count++;
         }
@@ -100,7 +109,7 @@ uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
     if (receiver_kind == KV_UNKNOWN || receiver_kind == KV_SOLID) return uvec2(0);
     vec3 receiver_position = vec3(cell) + 0.5;
     vec3 total = vec3(0.0), first_moment = vec3(0.0);
-    uint cell_emission = 0u;
+    vec3 cell_emission = vec3(0.0);
     for (int brick_index = 0; brick_index < int(count); brick_index++) {
         ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
         vec3 near = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
@@ -108,32 +117,34 @@ uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field) {
         uvec2 mask = worldPointMask(brick);
         while ((mask.x | mask.y) != 0u) {
             ivec3 target = worldTakePoint(mask, brick);
-            uint emitter = texelFetch(voxelScene, target, 0).r;
-            uint kind = kind_at(target);
-            vec3 delta = lampCenter(target, kind) - receiver_position;
-            float distance_squared = dot(delta, delta);
-            float level = cellGlow(emitter);
-            float strength = lampIntensity(level, distance_squared, kind == KV_SOLID);
-            if (strength <= 0.0) continue;
-            vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
-            vec3 tint = emitter_tint(emitter);
-            vec3 incoming = tint * strength;
-            if (target == cell) {
-                cell_emission = packEnergy(0.25 * incoming);
-                continue;
-            }
-            incoming *= lampSegment(receiver_position, delta, target);
-            total += incoming;
-            first_moment += light_direction * luminance(incoming);
+            BlockLamp lamp = block_lamp(worldLoad(target));
+            // The cached and per-pixel fractions use the same probe lattice.
+            // Every part shares this partition, even on opposite walls.
             vec3 offset = vec3(target - cell);
-            DiffuseSupport support = diffuse_support(level, kind, tint);
+            DiffuseSupport support = diffuse_support(lamp.level, lamp.shape.radius, lamp.tint);
             float cached_share = 1.0 - detail_fraction(support, vec4(dot(offset, offset))).x;
-            cached_share *= 1.0 - extended_share(level, kind == KV_SOLID, tint);
-            add_direction(surface_field, incoming * cached_share, light_direction);
+            cached_share *= 1.0 - extended_share(lamp.level, lamp.shape.radius, lamp.tint);
+            while (lamp.parts != 0u) {
+                LampGeometry shape = take_lamp_part(lamp);
+                vec3 delta = vec3(target) + shape.center - receiver_position;
+                float distance_squared = dot(delta, delta);
+                float strength = lampIntensity(lamp.level, distance_squared, shape.radius);
+                if (strength <= 0.0) continue;
+                vec3 incoming = lamp.tint * strength;
+                if (target == cell) {
+                    cell_emission += incoming;
+                    continue;
+                }
+                vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
+                incoming *= lampSegment(receiver_position, delta, target);
+                total += incoming;
+                first_moment += light_direction * luminance(incoming);
+                add_direction(surface_field, incoming * cached_share, light_direction);
+            }
         }
     }
     uvec2 incident = packDirect(vec3(0.0), 0.25 * total, 0.25 * first_moment);
-    incident.x |= cell_emission;
+    incident.x |= packEnergy(0.25 * cell_emission);
     return incident;
 }
 

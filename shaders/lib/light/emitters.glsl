@@ -35,32 +35,36 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
     if (inGrid(probe_cell)) visibility = read_beam_masks(gridIndex(probe_cell), dense);
     ivec3 cell;
     uint lamp_bit;
-    while (nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) {
-        if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
-        uint emitter = texelFetch(voxelScene, cell, 0).r;
-        uint kind = kind_at(cell);
-        vec3 to_light = lampCenter(cell, kind) - receiver_position;
+    BlockLamp lamp;
+    lamp.parts = 0u;
+    // Drain each source before advancing the cell cursor. Visibility bits
+    // index blocks, so additional faces never shift the next lamp's bit.
+    for (;;) {
+        if (lamp.parts == 0u) {
+            if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
+            if ((visibility.opaque & lamp_bit) != 0u || cell == owner) continue;
+            lamp = block_lamp(worldLoad(cell));
+        }
+        LampGeometry shape = take_lamp_part(lamp);
+        vec3 to_light = vec3(cell) + shape.center - receiver_position;
         float distance_squared = dot(to_light, to_light);
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
         if (light_cosine <= 0.001) continue;
-        float level = cellGlow(emitter);
-        float intensity = lampIntensity(level, distance_squared, kind == KV_SOLID);
+        float intensity = lampIntensity(lamp.level, distance_squared, shape.radius);
         if (intensity <= 0.0) continue;
-        vec3 tint = emitter_tint(emitter);
         float projection = 1.0;
         if (isolated < 1.0) {
-            DiffuseSupport support = diffuse_support(level, kind, tint);
+            DiffuseSupport support = diffuse_support(lamp.level, shape.radius, lamp.tint);
             projection = mix(receiver_fraction(footprint, cell, support), 1.0, isolated);
         }
         float gloss_weight = mix(nearLampWeight(distance_squared), 1.0, isolated);
         if (projection <= 0.0 && (specular_lobe.alpha2 <= 0.0 || gloss_weight <= 0.0)) continue;
-        vec3 source = tint * intensity;
+        vec3 source = lamp.tint * intensity;
         vec3 highlight = vec3(0.0);
         if (gloss_weight > 0.0 && specular_lobe.alpha2 > 0.0) {
-            float emitter_radius = emitterRadius(kind);
-            float angular_radius_squared =
-                emitter_radius * emitter_radius / (distance_squared + emitter_radius * emitter_radius);
+            float radius_squared = shape.radius * shape.radius;
+            float angular_radius_squared = radius_squared / (distance_squared + radius_squared);
             highlight = max(0.0, dot(specular_lobe.normal, light_direction))
                         * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
@@ -71,7 +75,7 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (cell != receiver && (visibility.clear_path & lamp_bit) == 0u) {
             vec3 unoccluded = (light_cosine * projection * diffuse + highlight) * source;
             float samples = aperture_budget(unoccluded, background, field_radiance);
-            source *= lamp_visibility(receiver_position, to_light, cell, kind, samples);
+            source *= lamp_visibility(receiver_position, to_light, cell, shape, samples);
         }
         if (projection > 0.0) sum += source * (light_cosine * projection);
         specular += source * highlight;

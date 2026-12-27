@@ -7,15 +7,9 @@ float lampGain(float normalized_level) {
     return 0.035 + 0.965 * smoothstep(7.0 / 15.0, 10.0 / 15.0, normalized_level);
 }
 
-// Vertical center offset for raised emitters (e.g. type 7 = torches).
-float emitterRise(uint emitter_type) {
-    return emitter_type == KV_THIN ? 0.15 : 0.0;
-}
-
-// Returns the 3D light emission center inside a voxel cell.
-vec3 lampCenter(ivec3 voxel_cell, uint emitter_type) {
-    return vec3(voxel_cell) + vec3(0.5, 0.5 + emitterRise(emitter_type), 0.5);
-}
+// Effective half-widths of a compact filament and a whole block face.
+const float filament_radius = 0.083;
+const float panel_radius = 0.46;
 
 // Smooth handoff radius between per-lamp direct shading (near) and the coarse voxel light field (far).
 const float NEAR_LAMP_RADIUS = 4.0;
@@ -25,31 +19,29 @@ float nearLampWeight(float dist_squared) {
 }
 
 // Physical inverse-square falloff with smooth zero cutoff at LAMP_RADIUS.
-// full_block = true uses a larger spread term so full glowing blocks (glowstone, sea lantern) don't blow out adjacent faces.
+// Scale near-field spread with luminous area, independently of occlusion.
 const float LAMP_RADIUS = 14.0;
 float lamp_reach(float normalized_level) {
     return min(LAMP_RADIUS, 4.0 + normalized_level * 15.0);
 }
 
-float lampIntensity(float normalized_level, float dist_squared, bool full_block) {
+float lampIntensity(float normalized_level, float dist_squared, float radius) {
     float reach_radius = lamp_reach(normalized_level);
     float edge_fade = max(0.0, 1.0 - dist_squared / (reach_radius * reach_radius));
-    float area_spread = full_block ? 1.82 : 0.38;
+    const float small_area = filament_radius * filament_radius;
+    const float area_range = panel_radius * panel_radius - small_area;
+    float area_spread = mix(0.38, 1.82, (radius * radius - small_area) / area_range);
     return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lampGain(normalized_level)
            * edge_fade * edge_fade / (dist_squared + area_spread);
-}
-
-float lampIntensity(float normalized_level, float dist_squared) {
-    return lampIntensity(normalized_level, dist_squared, false);
 }
 
 // Compare peak irradiance at the edge of the near query with a full
 // lamp two such radii away. Only the dim tail can be combined into
 // the diffuse field. A bright source keeps its entire projected shadow.
-float extended_share(float level, bool full_block, vec3 tint) {
+float extended_share(float level, float radius, vec3 tint) {
     const float edge_squared = NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS;
-    float reference = lampIntensity(1.0, 4.0 * edge_squared, true);
-    float incident = max(tint.r, max(tint.g, tint.b)) * lampIntensity(level, edge_squared, full_block);
+    float reference = lampIntensity(1.0, 4.0 * edge_squared, panel_radius);
+    float incident = peak(tint) * lampIntensity(level, edge_squared, radius);
     return smoothstep(reference, 2.0 * reference, incident);
 }
 

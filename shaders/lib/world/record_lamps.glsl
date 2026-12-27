@@ -32,7 +32,8 @@ vec3 lampPaint(sampler2D atlas, vec2 sprite_center, vec2 uv, vec3 tint) {
     return sum.rgb / max(sum.a, 1e-5) * tint;
 }
 
-void recordLamp(ivec3 block, int material_id, uint level, vec3 sprite_color) {
+void recordLamp(ivec3 block, int block_class, uint model, uint level, vec3 sprite_color) {
+    int material_id = block_material(block_class);
     if (!indexed_lamp(material_id, float(level))) return;
     ivec3 section_offset = (block >> 4) - sectionOrigin();
     if (!resident(section_offset, sections)) return;
@@ -50,9 +51,13 @@ void recordLamp(ivec3 block, int material_id, uint level, vec3 sprite_color) {
     else
         atomicOr(directory[slot + 2u], 1u << (index - 32));
     uint hash = lampHash(lampTag(brick_index, index));
-    uint lamp_code = encode_lamp(material_id, level, sprite_color);
+    uint lamp_code = encode_lamp(block_class, level, sprite_color);
     atomicMax(directory[slot], lamp_code);
-    atomicMax(directory[tagSlot(hash)], (lamp_code << 8u) | (hash >> 18u));
+    uint tag = hash >> 18u;
+    uint previous = atomicMax(directory[tagSlot(hash)], (lamp_code << 8u) | tag);
+    // Mark collisions regardless of which emitter won the color comparison.
+    if (previous != 0u && (previous & 255u) != tag) model = shared_model_slot;
+    atomicOr(directory[lampModelBase + tagSlot(hash)], model);
 }
 
 struct CapturedLamp {
@@ -64,8 +69,9 @@ struct CapturedLamp {
 
 // Visible terrain can extend beyond the shadow frustum. Both streams
 // publish the same block key and share the same sprite sampling policy.
-CapturedLamp capture_lamp(int material_id, float vanilla_level, vec3 block_center, sampler2D atlas,
+CapturedLamp capture_lamp(int block_class, uint model, float vanilla_level, vec3 block_center, sampler2D atlas,
                           vec2 sprite_center, vec2 vertex_uv, vec3 tint) {
+    int material_id = block_material(block_class);
     float level = opticalLevel(material_id, vanilla_level);
     CapturedLamp lamp = CapturedLamp(level, 0.0, vec3(0.0), false);
     if (level <= 0.5) return lamp;
@@ -74,6 +80,6 @@ CapturedLamp capture_lamp(int material_id, float vanilla_level, vec3 block_cente
     lamp.uses_sprite_color = useSpriteColour(material_id);
     if (lamp.uses_sprite_color) lamp.sprite_color = lampPaint(atlas, sprite_center, vertex_uv, tint);
     ivec3 block = cameraPositionInt + ivec3(floor(block_center + cameraPositionFract));
-    recordLamp(block, material_id, uint(round(level)), lamp.sprite_color);
+    recordLamp(block, block_class, model, uint(round(level)), lamp.sprite_color);
     return lamp;
 }

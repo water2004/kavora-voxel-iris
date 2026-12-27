@@ -49,8 +49,8 @@ float coherent_specular_area(int material_id, SurfaceMaterial material, float fa
     return mix(1.0, projected_area, grain);
 }
 
-Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_camera, bool direct_view,
-                      WaterColumn water, vec4 traced_irradiance) {
+Shading shade_surface(Surface surface, MaterialSample source, ivec3 emitter_cell, vec3 direction_to_camera,
+                      bool direct_view, WaterColumn water, vec4 traced_irradiance) {
     SurfaceMaterial material = evaluate_material(surface, source);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visibleNormal(face_normal, surface.shading_normal, direction_to_camera);
@@ -68,9 +68,6 @@ Shading shade_surface(Surface surface, MaterialSample source, vec3 direction_to_
     if (direct_view && !matte)
         mirror_energy = sharpFraction(integrated_lobe, base_reflectance, length(surface.position), roughness);
     vec3 broad_specular_fraction = 1.0 - min(vec3(1.0), mirror_energy / max(energy, vec3(1e-5)));
-    ivec3 emitter_cell = source.emission_level > 0.0 && source.id != MAT_ENTITY
-                             ? ivec3(floor(cellSpace(surface.position) - face_normal * 0.025))
-                             : ivec3(-1);
     LocalLighting local =
         local_lighting(surface, emitter_cell, highlight, material.albedo, broad_specular_fraction);
     SunLighting sun = sunlight(surface, source.id, material.scattering, water, highlight, secondary_hit);

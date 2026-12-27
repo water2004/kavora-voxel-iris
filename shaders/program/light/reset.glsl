@@ -43,7 +43,10 @@ void main() {
         if (invocation_index == 0u) rectangle_count = mask_count = 0u;
         directory[shape_heads + invocation_index] = 0u;
     }
-    if (invocation_index < tagCount) directory[invocation_index] = 0u;
+    if (invocation_index < tagCount) {
+        directory[invocation_index] = 0u;
+        directory[lampModelBase + invocation_index] = 0u;
+    }
     if (invocation_index < uint(vanillaBricks.length()))
         vanillaBricks[invocation_index] = extraBricks[invocation_index] = uvec2(0u);
     if (invocation_index < spriteCount) {

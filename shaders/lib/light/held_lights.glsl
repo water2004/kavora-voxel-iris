@@ -32,7 +32,7 @@ vec3 held_offset(int hand) {
     return 0.5 * forward + side * (hand == 0 ? 0.34 : -0.34) - vec3(0.0, 0.37, 0.0);
 }
 
-const float HELD_LIGHT_RADIUS = 0.083;
+const float HELD_LIGHT_RADIUS = filament_radius;
 struct HeldLight {
     vec3 to_light;
     vec3 direction;
@@ -47,7 +47,7 @@ bool held_light_at(int hand, vec3 receiver, out HeldLight light) {
     if (source.w <= 0.0) return false;
     light.to_light = eyePoint() + held_offset(hand) - receiver;
     light.distance_squared = dot(light.to_light, light.to_light);
-    float intensity = lampIntensity(source.w, light.distance_squared);
+    float intensity = lampIntensity(source.w, light.distance_squared, HELD_LIGHT_RADIUS);
     if (intensity <= 0.0) return false;
 
     light.radiance = source.rgb * intensity;

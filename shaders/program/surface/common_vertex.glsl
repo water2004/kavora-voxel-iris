@@ -18,7 +18,7 @@ out vec4 texture_right_dir_and_flip;
 
 // Flat outputs passed to the fragment shader (constant across the whole face, no interpolation).
 flat out vec2 block_texture_center_uv, block_texture_half_size_uv;
-flat out int material_id;
+flat out int surface_class;
 flat out float glow_strength;
 flat out float glowing_area_ratio_of_texture;
 
@@ -33,7 +33,7 @@ vec4 init_surface_vertex(vec3 local_pos) {
     mat3 normal_to_world_axes = mat3(gbufferModelViewInverse) * normalMatrix;
     face_normal = safeUnit(normal_to_world_axes * vaNormal);
     texture_right_dir_and_flip = vec4(0.0);
-    material_id = MAT_DEFAULT;
+    surface_class = MAT_DEFAULT;
     block_texture_center_uv = vec2(0.0);
     block_texture_half_size_uv = vec2(0.0);
     glow_strength = 0.0;

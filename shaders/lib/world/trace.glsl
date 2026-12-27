@@ -40,7 +40,7 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     if (face_reference == 0u) {
         surface_hit =
             OpticalHit(point, face_normal, cellColor(voxel.x), vec2(0.0), -1.0, vec3(0.0), vec3(0.0), voxel, cell, 0.0);
-        return !crossed_plane;
+        return !crossed_plane && !attached_faces(cell_class(voxel.x));
     }
     uvec2 sprite_region = directoryPair(spriteSlot(face_reference & (spriteCount - 1u)));
     vec2 atlas_size = textureSize(blockAtlas, 0);
@@ -70,7 +70,8 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     vec2 atlas_uv =
         clamp(mix(sprite_min, sprite_max, sprite_uv), sprite_min + margin, sprite_max - margin) / atlas_size;
     vec4 albedo_sample = textureLod(blockAtlas, atlas_uv, mip);
-    if (albedo_sample.a < 0.5 && (crossed_plane || cellId(voxel.x) == MAT_LEAVES || worldEmission(voxel) > 0.0))
+    if (albedo_sample.a < 0.5 && (crossed_plane || attached_faces(cell_class(voxel.x))
+                                  || cellId(voxel.x) == MAT_LEAVES || worldEmission(voxel) > 0.0))
         return false;
     vec3 color = mix(cellColor(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
     surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent, voxel, cell,
@@ -78,21 +79,33 @@ bool sampleHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, vec
     return true;
 }
 
-// Test both cutout sheets, retaining the closest opaque texel. Entering
-// a cell does not imply hitting a leaf or a blade of grass.
-bool crossHit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, float entry_distance,
-              float exit_distance, out OpticalHit surface_hit) {
+// A cutout occupies either the two crossing planes through the center or
+// the captured boundary faces. Only opaque texels can shorten the ray.
+bool cutout_hit(ivec3 cell, uvec2 voxel, vec3 ray_origin, vec3 ray_direction, float entry_distance,
+                float exit_distance, out OpticalHit surface_hit) {
     bool found = false;
-    vec3 center_offset = vec3(cell) + 0.5 - cellSpace(ray_origin);
-    for (int plane_index = 0; plane_index < 2; plane_index++) {
-        vec3 face_normal = vec3(0.70710678, 0.0, plane_index == 0 ? 0.70710678 : -0.70710678);
+    bool attached = attached_faces(cell_class(voxel.x));
+    vec3 local_origin = cellSpace(ray_origin) - vec3(cell);
+    uint planes = attached ? (voxel.y & attachment_mask) : 3u;
+    while (planes != 0u) {
+        int plane_index = findLSB(planes);
+        planes &= planes - 1u;
+        vec3 center = vec3(0.5);
+        vec3 face_normal = vec3(0.0);
+        if (attached) {
+            int axis = plane_index >> 1;
+            face_normal[axis] = 1.0;
+            center[axis] = attachment_plane(plane_index);
+        } else {
+            face_normal = vec3(0.70710678, 0.0, plane_index == 0 ? 0.70710678 : -0.70710678);
+        }
         float cosine = dot(face_normal, ray_direction);
         if (abs(cosine) < 1e-5) continue;
-        float hit_distance = dot(center_offset, face_normal) / cosine;
+        float hit_distance = dot(center - local_origin, face_normal) / cosine;
         if (hit_distance <= 0.0 || hit_distance < entry_distance || hit_distance >= exit_distance) continue;
         OpticalHit candidate;
         if (sampleHit(cell, voxel, ray_origin, ray_direction, -sign(cosine) * face_normal, hit_distance,
-                      CROSSED_SPRITE, candidate)) {
+                      attached ? BLOCK_FACE : CROSSED_SPRITE, candidate)) {
             found = true;
             surface_hit = candidate;
             exit_distance = hit_distance;
@@ -145,9 +158,10 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
         } else if (kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_WATER) {
             uvec2 voxel = worldLoad(cell);
             int material_id = cellId(voxel.x);
-            if (material_id == MAT_FOLIAGE || crystal(material_id) || coral(material_id)) {
-                if (crossHit(cell, voxel, ray_origin, ray_direction, entry_distance, min(exit_distance, reach),
-                             surface_hit))
+            if (attached_faces(cell_class(voxel.x)) || material_id == MAT_FOLIAGE
+                || crystal(material_id) || coral(material_id)) {
+                if (cutout_hit(cell, voxel, ray_origin, ray_direction, entry_distance, min(exit_distance, reach),
+                               surface_hit))
                     return true;
             } else if (entry_distance > 0.0) {
                 float hit_distance = entry_distance;

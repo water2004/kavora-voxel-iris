@@ -24,7 +24,8 @@ vec4 read_receiver(ivec2 pixel, out vec2 encoded_normal) {
     vec3 receiver = cellSpace(hit.position) + normal * 0.026;
     int tile = lightTile(receiver);
     if (lights[tile + extended_list] == 0u || isolated_share(tile, receiver) == 1.0) return vec4(0.0);
-    int material = unpackSurfaceId(surface);
-    bool emissive = unpack_surface_lighting(surface, material).emission > 0.0 && material != MAT_ENTITY;
-    return vec4(hit.position, emissive ? 2.0 : 1.0);
+    // Reserve zero for missing receivers. Keep the emitter class so that
+    // a sheet cannot borrow the projection made for its supporting wall.
+    SurfaceLighting lighting = unpack_surface_lighting(surface);
+    return vec4(hit.position, float(1 + lighting.emitter_class));
 }

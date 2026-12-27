@@ -1,12 +1,9 @@
 #ifndef KV_FIELD
 #define KV_FIELD
-#include "/lib/world/scene.glsl"
+#include "/lib/light/lamp_geometry.glsl"
 #include "/lib/light/probe_grid.glsl"
 #include "/lib/light/lamp_cache.glsl"
 #include "/lib/light/held_lights.glsl"
-float emitterRadius(uint type) {
-    return type == KV_SOLID ? 0.46 : type == KV_THIN ? 0.083 : 0.16;
-}
 
 // Reserve the entire interpolation footprint of a lamp's own cell
 // for direct visibility. A powerful lamp can cast detailed shadows
@@ -16,11 +13,11 @@ struct DiffuseSupport {
     float inverse_width;
 };
 
-DiffuseSupport diffuse_support(float level, uint kind, vec3 tint) {
+DiffuseSupport diffuse_support(float level, float radius, vec3 tint) {
     const float outer_radius = NEAR_LAMP_RADIUS - 1.0;
     const float inner_radius = 0.5 * NEAR_LAMP_RADIUS;
-    float reference = lampIntensity(1.0, inner_radius * inner_radius, true);
-    float power = peak(tint) * lampIntensity(level, inner_radius * inner_radius, kind == KV_SOLID);
+    float reference = lampIntensity(1.0, inner_radius * inner_radius, panel_radius);
+    float power = peak(tint) * lampIntensity(level, inner_radius * inner_radius, radius);
     float importance = saturate(power / reference);
     const float cell_diagonal_squared = 3.0;
     float inner = mix(cell_diagonal_squared, inner_radius * inner_radius, importance);

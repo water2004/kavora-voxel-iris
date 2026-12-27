@@ -63,16 +63,26 @@ const int MAT_HORN_FAN = 61;
 const int MAT_TUBE_FAN = 62;
 const int MAT_VERDANT_FROGLIGHT = 63;
 
-// The shadow capture keeps this flag alongside the base material. Surface
-// shading (including Voxy and secondary hits) only sees the base material.
+// Occlusion and model layout are separate from the six-bit surface finish.
 const int THIN_COVER = 64;
+const int ATTACHED_FACES = 128;
 
 int block_material(int block_class) {
-    return block_class & ~THIN_COVER;
+    return block_class & 63;
 }
 
 bool thin_cover(int block_class) {
-    return (block_class & THIN_COVER) != 0;
+    return (block_class & (THIN_COVER | ATTACHED_FACES)) != 0;
+}
+
+bool attached_faces(int block_class) {
+    return (block_class & ATTACHED_FACES) != 0;
+}
+
+// Both terrain light lists describe discrete emitters. Lava contributes
+// through surface hits, and emissive entities have no terrain cell.
+bool indexed_lamp(int material_id, float level) {
+    return level > 0.0 && material_id != MAT_LAVA && material_id != MAT_ENTITY;
 }
 
 bool isFoliage(int id) {

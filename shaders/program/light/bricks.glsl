@@ -1,4 +1,4 @@
-#include "/lib/world/scene.glsl"
+#include "/lib/light/lamp_geometry.glsl"
 #include "/program/light/build_shapes.glsl"
 
 shared uint emitter_mask[2];
@@ -11,7 +11,7 @@ shared uint flags;
 bool changes_light(uvec2 previous, uvec2 voxel) {
     if ((previous.x >> 18u) != (voxel.x >> 18u)) return true;
     if (voxel.x == 0u) return worldKind(previous) != worldKind(voxel);
-    if (modelAxes(previous) != modelAxes(voxel)) return true;
+    if (((previous.y ^ voxel.y) & model_bits) != 0u) return true;
     int material = cellId(voxel.x);
     return previous.x != voxel.x
            && (material == MAT_TINTED_GLASS || material == MAT_COLORED_WATER
@@ -49,7 +49,8 @@ void main() {
     if (indexed_lamp(voxel.x)) {
         uint bit = 1u << (lane & 31u);
         atomicOr(emitter_mask[lane >> 5u], bit);
-        if (extended_share(cellGlow(voxel.x), kind == KV_SOLID, emitter_tint(voxel.x)) > 0.0)
+        BlockLamp lamp = block_lamp(voxel);
+        if (extended_share(lamp.level, lamp.shape.radius, lamp.tint) > 0.0)
             atomicOr(extended_mask[lane >> 5u], bit);
     }
 

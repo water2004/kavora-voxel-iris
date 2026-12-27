@@ -19,7 +19,8 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
         MaterialSample(cellId(hit.cell.x), hit.base, specular_map, cellGlow(hit.cell.x), hit.maskFill);
     // The outgoing term has no next specular bounce. Sample the same
     // directional incident light for diffuse, reflected and refracted rays.
-    return shade_surface(surface, source, -ray_direction, false, water, vec4(0.0));
+    ivec3 owner = indexed_lamp(hit.cell.x) ? hit.cell_position : ivec3(-1);
+    return shade_surface(surface, source, owner, -ray_direction, false, water, vec4(0.0));
 }
 
 vec3 hitRadiance(OpticalHit hit, vec3 ray_direction, WaterColumn water) {

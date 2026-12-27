@@ -5,6 +5,7 @@ layout(location = 0) out vec4 transparent_color_out;
 layout(location = 1) out vec4 transparent_surface_out;
 
 void write_transparent_surface(vec4 tint, vec4 overlay) {
+    int material_id = block_material(surface_class);
     vec3 flat_face_normal = compute_flat_face_normal();
     vec2 uv_step_x, uv_step_y;
     compute_uv_steps(uv_step_x, uv_step_y);

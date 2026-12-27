@@ -40,8 +40,10 @@ void main() {
         shadow_view_pos.xyz += transpose(mat3(shadowModelViewInverse)) * vec3(wind_xz.x, 0.0, wind_xz.y);
     }
 
-    CapturedLamp lamp = capture_lamp(terrain_material_id, at_midBlock.w, block_center_relative, gtexture, mc_midTexCoord,
-                                     terrain_uv, terrain_color.rgb);
+    vec3 face_normal = mat3(shadowModelViewInverse) * normalMatrix * vaNormal;
+    uint model = model_vertex(block_class, at_midBlock.xyz, face_normal);
+    CapturedLamp lamp = capture_lamp(block_class, model, at_midBlock.w, block_center_relative, gtexture,
+                                     mc_midTexCoord, terrain_uv, terrain_color.rgb);
 
     // Capture voxel occupancy, face orientation, and block albedo inside the active 3D voxel volume.
     ivec3 volume_size = imageSize(sceneOut);
@@ -53,17 +55,18 @@ void main() {
         if (detailed_block_shadows && !water && !thin_cover(block_class)
             && !isFoliage(terrain_material_id) && !isGlassBlock(terrain_material_id))
             capture_cell = flatten(voxel_cell.xzy, extent.xz);
-        // Publish each face once from its low-UV corner; never let water overwrite a waterlogged plant cutout.
-        if (!water && all(lessThan(terrain_uv, mc_midTexCoord))) {
-            mat3 normal_to_world_axes = mat3(shadowModelViewInverse) * normalMatrix;
+        // Each wall owns the face looking into this cell. Ignore the
+        // duplicate back of a sheet so it cannot replace the opposite wall.
+        bool front = !attached_faces(block_class) || dot(face_normal, at_midBlock.xyz) > 0.0;
+        if (!water && front && all(lessThan(terrain_uv, mc_midTexCoord))) {
             vec4 tangent = world_texture_tangent(shadowModelViewInverse);
-            recordFace(voxel_cell, normal_to_world_axes * vaNormal, tangent.xyz, tangent.w,
+            recordFace(voxel_cell, face_normal, tangent.xyz, tangent.w,
                        mc_midTexCoord, 2.0 * (mc_midTexCoord - terrain_uv), terrain_color.rgb);
         }
         vec3 block_color = lamp.uses_sprite_color
                                ? lamp.sprite_color
                                : textureLod(gtexture, mc_midTexCoord, 2.0).rgb * terrain_color.rgb;
-        imageAtomicOr(shapeOut, voxel_cell, encode_shape_vertex(at_midBlock.xyz, float(vaUV2.y)));
+        imageAtomicOr(shapeOut, voxel_cell, model | sky_sample(float(vaUV2.y)));
         imageAtomicMax(sceneOut, voxel_cell, encodeCell(block_class, lamp.level, block_color));
     }
 

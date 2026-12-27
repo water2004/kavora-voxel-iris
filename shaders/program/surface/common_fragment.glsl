@@ -7,7 +7,7 @@ in vec4 vertex_color;
 in vec3 face_normal, pos_relative_to_camera;
 in vec4 texture_right_dir_and_flip;
 flat in vec2 block_texture_center_uv, block_texture_half_size_uv;
-flat in int material_id;
+flat in int surface_class;
 flat in float glow_strength;
 flat in float glowing_area_ratio_of_texture;
 

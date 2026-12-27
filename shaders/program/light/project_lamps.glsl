@@ -13,11 +13,14 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
     uint bricks = 0u;
     ivec3 brick = ivec3(0);
     uvec2 sources = uvec2(0u);
+    ivec3 target;
+    BlockLamp lamp;
+    lamp.parts = 0u;
 
     // Drain each brick before fetching the next one. Keep the visibility
     // query outside the page and brick scans when the driver inlines it.
     for (;;) {
-        while ((sources.x | sources.y) == 0u) {
+        while (lamp.parts == 0u && (sources.x | sources.y) == 0u) {
             if (bricks == 0u) {
                 if (pages == 0u) return sum;
                 page = findLSB(pages);
@@ -36,22 +39,23 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
             sources = extended_sources[brickIndex(brick)];
         }
 
-        ivec3 target = worldTakePoint(sources, brick);
-        if (target == owner || target == cell) continue;
-        uint kind = kind_at(target);
-        vec3 delta = lampCenter(target, kind) - receiver;
+        if (lamp.parts == 0u) {
+            target = worldTakePoint(sources, brick);
+            if (target == owner || target == cell) continue;
+            lamp = block_lamp(worldLoad(target));
+        }
+        LampGeometry shape = take_lamp_part(lamp);
+        vec3 delta = vec3(target) + shape.center - receiver;
         float distance_squared = dot(delta, delta);
         float facing = dot(normal, delta);
         if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
-        uint emitter = texelFetch(voxelScene, target, 0).r;
-        float level = cellGlow(emitter);
-        vec3 tint = emitter_tint(emitter);
-        float share = extended_share(level, kind == KV_SOLID, tint);
-        float traced = receiver_fraction(footprint, target, diffuse_support(level, kind, tint));
-        float strength = (1.0 - traced) * share * lampIntensity(level, distance_squared, kind == KV_SOLID);
+        float share = extended_share(lamp.level, shape.radius, lamp.tint);
+        DiffuseSupport support = diffuse_support(lamp.level, shape.radius, lamp.tint);
+        float traced = receiver_fraction(footprint, target, support);
+        float strength = (1.0 - traced) * share * lampIntensity(lamp.level, distance_squared, shape.radius);
         if (strength <= 0.0) continue;
-        vec3 visible = lamp_visibility(receiver, delta, target, kind, float(LAMP_SAMPLES));
-        sum += visible * tint * (strength * facing * inversesqrt(distance_squared));
+        vec3 visible = lamp_visibility(receiver, delta, target, shape, float(LAMP_SAMPLES));
+        sum += visible * lamp.tint * (strength * facing * inversesqrt(distance_squared));
     }
 }
 
@@ -76,7 +80,7 @@ vec3 evaluate_receiver(vec4 hit, vec2 encoded_normal) {
         footprint.lower /= support;
         footprint.upper /= support;
     }
-    ivec3 owner = hit.w > 1.0 ? ivec3(floor(position - normal * 0.025)) : ivec3(-1);
+    ivec3 owner = emitter_owner(position, normal, int(hit.w) - 1);
     return project_sources(receiver, owner, normal, footprint);
 }
 

@@ -46,8 +46,8 @@ void main() {
     vec3 detailed_normal = octDecode(normal_and_light.xy);
     vec3 dir_to_camera = normalize(-opaque.position);
 
-    int material_id = unpackSurfaceId(extra_surface_data);
-    SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data, material_id);
+    SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data);
+    int material_id = lighting.material;
     float sky_light = is_end ? 1.0 : normal_and_light.w;
 
     // Use the actual entry material when looking through a water surface.
@@ -79,12 +79,13 @@ void main() {
                               block_and_corner.y, lighting.parallax_visibility, sky_light, block_and_corner.x);
     MaterialSample source =
         MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
-    Shading shaded = shade_surface(surface, source, dir_to_camera, !is_under_water, water, irradiance);
+    ivec3 owner = emitter_owner(cellSpace(opaque.position), flat_face_normal, lighting.emitter_class);
+    Shading shaded = shade_surface(surface, source, owner, dir_to_camera, !is_under_water, water, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.
     float range = material_id == MAT_HAND ? 0.0 : length(opaque.position);
-    if (source.emission_level > 0.0 && material_id != MAT_LAVA && material_id != MAT_ENTITY) range = -range;
+    if (lighting.emitter_class != MAT_NONE) range = -range;
     lit_scene_out = vec4(shaded.outgoing, range);
     camera_light_out = vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness);
     sharp_reflection_out = vec4(sqrt(shaded.sharp), shaded.film);

@@ -49,7 +49,7 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
     vec4 surface = texelFetch(colortex3, ivec2(hit.uv * renderSize()), 0);
     vec3 face = octDecode(surface.xy);
-    ivec3 owner = ivec3(floor(cellSpace(hit.position) - face * 0.026));
+    ivec3 owner = surface_cell(cellSpace(hit.position), face, unpack_surface_class(surface));
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
     if (isFoliage(unpackSurfaceId(surface))) previous_position.xz += wind_displacement(surface);

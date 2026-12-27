@@ -14,21 +14,14 @@ struct RegionalLighting {
     float strongest_level;
 };
 
-void add_regional_lamp(RegionalLamp lamp, vec3 to_light, vec3 normal, float block_light, float crowding,
+void add_regional_lamp(RegionalLamp source, vec3 to_cell, vec3 normal, float block_light, float crowding,
                        inout RegionalLighting lighting) {
-    int material_id = lamp.material;
+    int material_id = block_material(source.block_class);
     // Vanilla propagates the maximum, not the sum. Even a light below a
     // floor can explain its lightmap without illuminating the upper face.
     bool extra = defaultMask(material_id) > 0.0;
-    float predicted = nativeLevel(material_id, lamp.level) - dot(abs(to_light), vec3(1.0));
+    float predicted = nativeLevel(material_id, source.level) - dot(abs(to_cell), vec3(1.0));
     if (!extra) lighting.strongest_level = max(lighting.strongest_level, predicted);
-    if (coral(material_id) || material_id == MAT_WARM_LIGHT || material_id == MAT_SOUL_LIGHT
-        || material_id == MAT_END_ROD)
-        to_light.y += emitterRise(KV_THIN);
-
-    float distance_squared = dot(to_light, to_light);
-    float facing = dot(normal, to_light);
-    if (facing <= 0.0 || (extra && distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS)) return;
 
     // An unexpectedly low level suggests a detour around a blocker.
     // A stronger, unrelated source gives no evidence of a clear path.
@@ -39,14 +32,22 @@ void add_regional_lamp(RegionalLamp lamp, vec3 to_light, vec3 normal, float bloc
         visibility *= share * share;
     }
     if (visibility <= 0.0) return;
-    float cosine = facing * inversesqrt(max(0.0001, distance_squared));
-    vec3 color = useSpriteColour(material_id) ? spriteTint(lamp.tint) : lampFlux(material_id);
-    float intensity = lampIntensity(lamp.level / 15.0, distance_squared, panelLight(material_id));
-    vec3 contribution = color * (cosine * crowding * intensity) * visibility;
-    if (extra)
-        lighting.extra += contribution * nearLampWeight(distance_squared);
-    else
-        lighting.vanilla += contribution;
+    vec3 color = useSpriteColour(material_id) ? spriteTint(source.tint) : lampFlux(material_id);
+    BlockLamp lamp = block_lamp(source.block_class, source.model, source.level / 15.0, color);
+    while (lamp.parts != 0u) {
+        LampGeometry shape = take_lamp_part(lamp);
+        vec3 to_light = to_cell + (shape.center - 0.5);
+        float distance_squared = dot(to_light, to_light);
+        float facing = dot(normal, to_light);
+        if (facing <= 0.0 || (extra && distance_squared >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS)) continue;
+        float cosine = facing * inversesqrt(max(0.0001, distance_squared));
+        float intensity = lampIntensity(lamp.level, distance_squared, shape.radius);
+        vec3 contribution = lamp.tint * (cosine * crowding * intensity) * visibility;
+        if (extra)
+            lighting.extra += contribution * nearLampWeight(distance_squared);
+        else
+            lighting.vanilla += contribution;
+    }
 }
 
 void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 owner, vec3 normal,

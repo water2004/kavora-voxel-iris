@@ -102,6 +102,9 @@ bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
     vec2 center = transverse(light.center, axis);
     vec2 half_size = transverse(radius, axis);
     vec2 depths = span[axis] + vec2(-radius[axis], radius[axis]);
+    // A receiver in the plane of a sheet or inside its projected depth
+    // interval needs finite segments instead of a perspective divide.
+    if (depths.x <= 0.0 || span[light.axis] < 1e-5) return false;
     vec2 lower_slope = min((center - half_size) / depths.x, (center - half_size) / depths.y);
     vec2 upper_slope = max((center + half_size) / depths.x, (center + half_size) / depths.y);
     int direction = int(sign(light.center[axis]));

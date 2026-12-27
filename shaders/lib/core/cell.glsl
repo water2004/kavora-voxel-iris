@@ -64,12 +64,38 @@ bool windowMoved() {
     return cell_origin_at(previousCameraPositionInt) != cellOrigin();
 }
 
-// Each axis uses nine bits for the eight subdivisions plus the far edge.
-// Atomic OR merges all captured vertices and keeps every observed sky level.
-uint encode_shape_vertex(vec3 offset_to_center, float sky_light_uv) {
+const uint model_bits = (1u << 27u) - 1u;
+const uint attachment_mask = 63u;
+
+// Facing a sheet from either side must identify the same attachment.
+// Each axis has a low and high face. OR merges repeated vertices and
+// preserves distinct sheets even when their combined bounds fill a cell.
+uint attachment_face(vec3 offset_to_center, vec3 normal) {
+    vec3 alignment = abs(normal);
+    int axis = alignment.x >= max(alignment.y, alignment.z) ? 0 : alignment.y >= alignment.z ? 1 : 2;
+    return 1u << (2 * axis + int(offset_to_center[axis] < 0.0));
+}
+
+// Keep both sides inside their owner even when the original model rounds
+// to the cell boundary at Iris's 1/64 block coordinate precision.
+float attachment_plane(int side) {
+    const float inset = 1.0 / 64.0;
+    return (side & 1) == 0 ? inset : 1.0 - inset;
+}
+
+// A waterlogged model and its fluid share a cell. Only the model contributes
+// geometry. Both may contribute to the five sky bits above it.
+uint model_vertex(int block_class, vec3 offset_to_center, vec3 normal) {
+    if (isWater(block_material(block_class))) return 0u;
+    if (attached_faces(block_class)) return attachment_face(offset_to_center, normal);
+    // Nine positions per axis, including both ends of the block.
     ivec3 vertex = ivec3(clamp(round(4.0 - offset_to_center * 0.125), 0.0, 8.0));
+    return (1u << vertex.x) | (1u << (9 + vertex.y)) | (1u << (18 + vertex.z));
+}
+
+uint sky_sample(float sky_light_uv) {
     uint sky_level = uint(clamp(round((sky_light_uv + 8.0) / 64.0), 0.0, 4.0));
-    return (1u << vertex.x) | (1u << (9 + vertex.y)) | (1u << (18 + vertex.z)) | (1u << (27u + sky_level));
+    return 1u << (27u + sky_level);
 }
 
 uvec3 unpack_model_axes(uint bounds) {

@@ -17,20 +17,35 @@ vec2 unpack_block_and_corner(float encoded) {
 
 // Packing and unpacking for colortex3 (RGBA16):
 //   xy: oct-encoded geometric face normal
-//   z:  (materialId << 8) | relief depth
+//   z:  (surface class including shape flags << 8) | relief depth
 //   w:  (maskFill4 << 12) | (sun visibility << 4) | emissionLevel4
 // Foliage has no relief mapping. Its two relief bytes store signed XZ
 // displacement instead. A stationary vertex is exactly zero on both axes.
-vec2 pack_surface_meta(int material_id, float depth, float visibility, float emission,
+vec2 pack_surface_meta(int surface_class, float depth, float visibility, float emission,
                        float mask_coverage, vec2 wind_motion) {
     vec2 detail = round(clamp(vec2(depth, visibility), 0.0, 1.0) * 255.0);
-    if (isFoliage(material_id)) detail = 128.0 + round(clamp(wind_motion, -1.0, 1.0) * 127.0);
+    if (isFoliage(block_material(surface_class))) detail = 128.0 + round(clamp(wind_motion, -1.0, 1.0) * 127.0);
     float source = round(emission * 15.0) + 4096.0 * ceil(15.0 * clamp(mask_coverage, 0.0, 1.0));
-    return vec2(float(material_id) * 256.0 + detail.x, source + 16.0 * detail.y) / 65535.0;
+    return vec2(float(surface_class) * 256.0 + detail.x, source + 16.0 * detail.y) / 65535.0;
+}
+
+int unpack_surface_class(vec4 face_meta) {
+    return int(round(face_meta.z * 65535.0)) >> 8;
 }
 
 int unpackSurfaceId(vec4 face_meta) {
-    return int(round(face_meta.z * 65535.0)) >> 8;
+    return block_material(unpack_surface_class(face_meta));
+}
+
+// A sheet belongs to the cell in front of its supporting wall. Biasing
+// behind the visible face would select the wall and allow self-lighting.
+ivec3 surface_cell(vec3 grid_position, vec3 normal, int surface_class) {
+    float offset = attached_faces(surface_class) ? 0.025 : -0.025;
+    return ivec3(floor(grid_position + normal * offset));
+}
+
+ivec3 emitter_owner(vec3 grid_position, vec3 normal, int source_class) {
+    return source_class == MAT_NONE ? ivec3(-1) : surface_cell(grid_position, normal, source_class);
 }
 
 float unpackPomDist(vec4 face_meta) {
@@ -43,18 +58,24 @@ vec2 unpack_wind_motion(vec4 face_meta) {
     return (bytes - 128.0) / 127.0;
 }
 
-// Lighting consumes all three fields together. Decode the UNORM word once.
+// Keep the finish separate from the block that owns an indexed light.
+// An emissive entity has no entry in the terrain light list.
 struct SurfaceLighting {
+    int material;
+    int emitter_class;
     float emission;
     float parallax_visibility;
     float mask_coverage;
 };
 
-SurfaceLighting unpack_surface_lighting(vec4 face_meta, int material_id) {
+SurfaceLighting unpack_surface_lighting(vec4 face_meta) {
+    int surface_class = unpack_surface_class(face_meta);
+    int material_id = block_material(surface_class);
     uint packed_light = uint(round(face_meta.w * 65535.0));
+    float emission = float(packed_light & 15u) / 15.0;
+    int emitter = indexed_lamp(material_id, emission) ? surface_class : MAT_NONE;
     float visibility = isFoliage(material_id) ? 1.0 : float((packed_light >> 4u) & 255u) / 255.0;
-    return SurfaceLighting(float(packed_light & 15u) / 15.0, visibility,
-                           float(packed_light >> 12u) / 15.0);
+    return SurfaceLighting(material_id, emitter, emission, visibility, float(packed_light >> 12u) / 15.0);
 }
 
 #endif

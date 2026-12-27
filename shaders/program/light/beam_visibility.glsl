@@ -6,9 +6,9 @@ const uint TRACE_BEAM = 0u;
 const uint CLEAR_BEAM = 1u;
 const uint BLOCKED_BEAM = 2u;
 
-uint classify_beam(ivec3 receiver, ivec3 target, uint emitter_kind) {
+uint classify_beam(ivec3 receiver, ivec3 target, LampGeometry shape) {
     if (receiver == target) return CLEAR_BEAM;
-    float source_inset = emitter_inset(emitter_kind);
+    float source_inset = emitter_inset(shape);
     LampShaft shaft = lamp_shaft(target - receiver, source_inset);
     bool open = true;
     for (int slab = 0; slab <= shaft.length_cells; slab++) {
@@ -65,7 +65,8 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind) {
         if (lamp_bit == 0u) break;
         vec3 delta = vec3(lamp - cell);
         if (dot(delta, delta) > 15.0 * 15.0) continue;
-        uint code = classify_beam(cell, lamp, kind_at(lamp));
+        BlockLamp source = block_lamp(worldLoad(lamp));
+        uint code = classify_beam(cell, lamp, source.shape);
         if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
         if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;
     }

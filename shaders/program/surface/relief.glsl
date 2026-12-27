@@ -93,7 +93,8 @@ ReliefSample relief_level(ivec4 sprite, int mip, vec2 position, vec2 slope, vec3
 
 ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y, bool enabled) {
     ReliefSurface surface = ReliefSurface(surface_uv, vec3(0.0), 1.0, 0.0);
-    if (!enabled || isFoliage(material_id) || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
+    if (!enabled || isFoliage(block_material(surface_class)) || dot(texture_to_world[0], texture_to_world[0]) < 0.5)
+        return surface;
     vec3 tangent_view = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * texture_to_world;
     if (tangent_view.z >= 0.0) return surface;
     vec2 atlas_size = vec2(textureSize(normals, 0));

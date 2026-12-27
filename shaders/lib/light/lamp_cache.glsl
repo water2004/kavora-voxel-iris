@@ -111,7 +111,9 @@ bool nextLamp(inout LampCursor cursor, int tile, int count, ivec3 receiver, out 
             cursor.points = worldPointMask(cursor.brick);
         }
         cell = worldTakePoint(cursor.points, cursor.brick);
-        vec3 gap = max(vec3(abs(cell - receiver)) - 0.5 - vec3(0.0, emitterRise(KV_THIN), 0.0), vec3(0.0));
+        // A source may sit against any wall. Bound both cells before
+        // looking up the model, keeping the mask order receiver-independent.
+        vec3 gap = max(vec3(abs(cell - receiver)) - 1.0, vec3(0.0));
         if (dot(gap, gap) < NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) break;
     }
     bit = beam_bit(cursor.index++);

@@ -37,21 +37,20 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uint directory[];
 };
 
-// Both light indices describe discrete emitters. Lava is an emitting surface,
-// integrated at ray hits, and has no point position in either index.
-bool indexed_lamp(int material_id, float level) {
-    return level > 0.0 && material_id != MAT_LAVA;
-}
-
 bool indexed_lamp(uint packed_cell) {
     return indexed_lamp(cellId(packed_cell), cellGlow(packed_cell));
 }
+
 // The fixed header describes bricks. Large tables live in a runtime-sized
 // tail: declaring millions of individual elements is expensive at GL link
 // time even for programs that only read the change mask. Units are uints.
 const uint tagCount = 1u << 18u;
 const uint spriteCount = 1u << 16u;
-const uint spriteBase = tagCount;
+// Each regional lamp slot owns a second word for its accumulated model.
+// A shared slot can still supply a color, never another block's geometry.
+const uint lampModelBase = tagCount;
+const uint shared_model_slot = 1u << 31u;
+const uint spriteBase = lampModelBase + tagCount;
 const uint faceBase = spriteBase + 2u * spriteCount;
 const uint previousBase = faceBase + 6u * uint(cellCount);
 const uint regionalBase = previousBase + 2u * uint(cellCount);
@@ -141,29 +140,28 @@ ivec3 worldOffset4(int offset_index) {
 }
 
 // An invertible permutation gives an 18-bit slot and an 8-bit tag.
-// Retain each source's full level and class. Collisions use the local brick.
+// Fold the high bits into the slot too. Otherwise lamps on successive
+// floors of a building always alias and lose their model information.
 uint lampHash(uint addr) {
-    return (addr * 2654435769u) & 0x3ffffffu;
+    uint mixed = (addr * 2654435769u) & 0x3ffffffu;
+    return mixed ^ (mixed >> 13u);
 }
 
 uint lampTag(int brick_index, int index) {
     return uint(brick_index * 64 + index);
 }
 
-uint encode_lamp(int id, uint level, vec3 paint) {
+uint encode_lamp(int block_class, uint level, vec3 paint) {
     // Four level bits, eight class bits, RGB444. The low byte of the
     // directory entry remains the collision tag.
     uvec3 packed_color = uvec3(round(clamp(paint, 0.0, 1.0) * 15.0));
-    return (level << 20u) | (uint(id & 255) << 12u) | (packed_color.r << 8u) | (packed_color.g << 4u)
+    return (level << 20u) | (uint(block_class & 255) << 12u) | (packed_color.r << 8u) | (packed_color.g << 4u)
            | packed_color.b;
 }
 
-int lamp_material(uint lamp_code) {
-    return int((lamp_code >> 12u) & 255u);
-}
-
 struct RegionalLamp {
-    int material;
+    int block_class;
+    uint model;
     float level;
     vec3 tint;
 };
@@ -171,9 +169,12 @@ struct RegionalLamp {
 RegionalLamp read_lamp(int brick_index, int cell_index, uint representative) {
     uint hash = lampHash(lampTag(brick_index, cell_index));
     uint entry = directory[tagSlot(hash)];
-    uint lamp_code = (entry & 255u) == (hash >> 18u) ? entry >> 8u : representative;
+    bool matches = (entry & 255u) == (hash >> 18u);
+    uint lamp_code = matches ? entry >> 8u : representative;
+    uint model = directory[lampModelBase + tagSlot(hash)];
+    if (!matches || (model & shared_model_slot) != 0u) model = 0u;
     vec3 tint = vec3((uvec3(lamp_code) >> uvec3(8, 4, 0)) & 15u) / 15.0;
-    return RegionalLamp(lamp_material(lamp_code), float(lamp_code >> 20u), tint);
+    return RegionalLamp(int((lamp_code >> 12u) & 255u), model, float(lamp_code >> 20u), tint);
 }
 
 int brickIndex(ivec3 cell) {

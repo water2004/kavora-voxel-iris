@@ -1,8 +1,8 @@
 // The prepass and surface queries must bound the same source.
-// The inset includes the vertical offset of compact emitters.
-float emitter_inset(uint kind) {
-    if (kind == KV_SOLID) return 0.0;
-    return 0.499 - emitterRadius(kind) - emitterRise(kind);
+// A proof covers every emitting surface in a cell, including opposite walls.
+float emitter_inset(LampGeometry shape) {
+    if (shape.axis != bulb_aperture) return 0.0;
+    return max(0.0, 0.5 - peak(abs(shape.center - 0.5)) - shape.radius);
 }
 
 struct LampShaft {
