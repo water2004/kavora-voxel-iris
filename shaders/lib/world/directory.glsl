@@ -33,7 +33,7 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
 };
 
 bool indexed_lamp(uint packed_cell) {
-    return indexed_lamp(cell_material(packed_cell), cell_light_level(packed_cell));
+    return indexed_lamp(cell_material(packed_cell), cell_light_fraction(packed_cell));
 }
 
 // The fixed header describes bricks. Large tables live in a runtime-sized
@@ -124,7 +124,8 @@ int world_slot_index(ivec3 cell) {
 // A persistent slot wraps in world space. Convert back to this frame's
 // camera-relative voxel window before fetching a source or its geometry.
 ivec3 cell_from_world_slot(int index) {
-    ivec3 slot = ivec3(index % voxel_extent.x, index / (voxel_extent.x * voxel_extent.z), (index / voxel_extent.x) % voxel_extent.z);
+    int row = index / voxel_extent.x;
+    ivec3 slot = ivec3(index % voxel_extent.x, row / voxel_extent.z, row % voxel_extent.z);
     return (slot - voxel_origin()) & (voxel_extent - 1);
 }
 #endif

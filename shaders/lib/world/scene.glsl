@@ -27,7 +27,7 @@ uint voxel_kind(uvec2 voxel) {
         int partial_axes = int(span.x < 8) + int(span.y < 8) + int(span.z < 8);
         if (any(equal(span, ivec3(0))) && partial_axes >= 2) return KV_THIN;
         if (all(greaterThan(span, ivec3(0))) && any(lessThan(span, ivec3(8))))
-            return cell_light_level(voxel.x) > 0.0 && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
+            return cell_light_fraction(voxel.x) > 0.0 && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
     }
     // A composite shape may reach every outer plane without filling the block.
     return detailed_block_shadows && has_detail(voxel) ? KV_PARTIAL : KV_SOLID;

@@ -48,7 +48,7 @@ float encoded_lamp_level(uint lamp_code) {
 struct RegionalLamp {
     int block_class;
     uint model;
-    float level;
+    float level;  // Block light units (0..15), before normalizing for shading.
     vec3 tint;
 };
 

@@ -66,7 +66,7 @@ void record_regional_lamp(ivec3 block, int block_class, uint model, uint level, 
 }
 
 struct CapturedLamp {
-    float level;
+    float level;  // Block light units (0..15), before normalizing for shading.
     float mask_coverage;
     vec3 sprite_color;
     bool uses_sprite_color;

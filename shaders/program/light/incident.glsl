@@ -17,7 +17,7 @@ vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
 // No extra emitter draw, inverse probability or second visibility test.
 float traced_emission(uvec2 cell, vec3 displacement) {
     if (!indexed_lamp(cell.x)) return 1.0;
-    float reach = lamp_reach(cell_light_level(cell.x));
+    float reach = lamp_reach(cell_light_fraction(cell.x));
     return smoothstep(0.25, 1.0, dot(displacement, displacement) / (reach * reach));
 }
 

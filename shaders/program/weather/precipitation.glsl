@@ -154,7 +154,7 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lan
         ivec3 ground = ivec3(column.x, hit.roof_height - 1, column.y);
         uvec2 block = load_voxel(ground);
         bool water = voxel_kind(block) == KV_WATER;
-        if (!water && (voxel_kind(block) != KV_SOLID || cell_light_level(block.x) > 0.0)) continue;
+        if (!water && (voxel_kind(block) != KV_SOLID || cell_light_fraction(block.x) > 0.0)) continue;
         float impact_time = (base.y - float(hit.roof_height) + (water ? 1.0 / 9.0 : 0.0)) / speed;
         float age = clock - impact_time;
         if (age < 0.0 || age >= 0.65) continue;

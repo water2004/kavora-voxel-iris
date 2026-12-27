@@ -11,11 +11,11 @@ struct DiffuseSupport {
     float inverse_width;
 };
 
-DiffuseSupport diffuse_support(float level, float radius, vec3 tint) {
+DiffuseSupport diffuse_support(float normalized_level, float radius, vec3 tint) {
     const float outer_radius = NEAR_LAMP_RADIUS - 1.0;
     const float inner_radius = 0.5 * NEAR_LAMP_RADIUS;
     float reference = lamp_intensity(1.0, inner_radius * inner_radius, panel_radius);
-    float power = peak(tint) * lamp_intensity(level, inner_radius * inner_radius, radius);
+    float power = peak(tint) * lamp_intensity(normalized_level, inner_radius * inner_radius, radius);
     float importance = saturate(power / reference);
     const float cell_diagonal_squared = 3.0;
     float inner = mix(cell_diagonal_squared, inner_radius * inner_radius, importance);
@@ -47,13 +47,13 @@ int lamp_record(ivec3 cell) {
 
 float prepare_lamp(ivec3 cell, uvec2 voxel) {
     BlockLamp lamp = block_lamp(voxel);
-    DiffuseSupport support = diffuse_support(lamp.level, lamp.shape.radius, lamp.tint);
-    float extended = extended_share(lamp.level, lamp.shape.radius, lamp.tint);
+    DiffuseSupport support = diffuse_support(lamp.normalized_level, lamp.shape.radius, lamp.tint);
+    float extended = extended_share(lamp.normalized_level, lamp.shape.radius, lamp.tint);
     int address = lamp_record(cell);
     lamp_data[address] = floatBitsToUint(lamp.shape.center.xy);
     lamp_data[address + 1] = floatBitsToUint(vec2(lamp.shape.center.z, lamp.shape.radius));
     lamp_data[address + 2] = floatBitsToUint(lamp.tint.xy);
-    lamp_data[address + 3] = floatBitsToUint(vec2(lamp.tint.z, lamp.level));
+    lamp_data[address + 3] = floatBitsToUint(vec2(lamp.tint.z, lamp.normalized_level));
     lamp_data[address + 4] = floatBitsToUint(vec2(support.outer_squared, support.inverse_width));
     uint aperture = (lamp.parts << 3u) | uint(lamp.shape.axis - cube_aperture);
     lamp_data[address + 5] = uvec2(floatBitsToUint(extended), aperture);

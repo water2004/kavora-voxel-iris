@@ -15,7 +15,7 @@ bool changes_light(uvec2 previous, uvec2 voxel) {
     int material = cell_material(voxel.x);
     return previous.x != voxel.x
            && (material == MAT_TINTED_GLASS || material == MAT_COLORED_WATER
-               || (cell_light_level(voxel.x) > 0.0 && uses_sprite_tint(material)));
+               || (cell_light_fraction(voxel.x) > 0.0 && uses_sprite_tint(material)));
 }
 
 void main() {

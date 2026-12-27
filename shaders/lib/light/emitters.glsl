@@ -52,7 +52,7 @@ vec3 shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_norm
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float light_cosine = dot(surface_normal, light_direction);
         if (light_cosine <= minimum_lamp_cosine) continue;
-        float intensity = lamp_intensity(lamp.level, distance_squared, shape.radius);
+        float intensity = lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
         if (intensity <= 0.0) continue;
         float diffuse_share = 1.0;
         if (isolated < 1.0) {

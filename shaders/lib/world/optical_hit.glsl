@@ -98,7 +98,7 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
     vec2 atlas_uv =
         clamp(mix(sprite_min, sprite_max, sprite_uv), sprite_min + margin, sprite_max - margin) / atlas_size;
     vec4 albedo_sample = textureLod(blockAtlas, atlas_uv, mip);
-    bool emissive = cell_light_level(voxel.x) > 0.0;
+    bool emissive = cell_light_fraction(voxel.x) > 0.0;
     if (albedo_sample.a < 0.5 && (crossed_plane || attached_faces(cell_class(voxel.x))
                                   || cell_material(voxel.x) == MAT_LEAVES || emissive))
         return false;

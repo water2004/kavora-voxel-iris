@@ -48,24 +48,24 @@ LampGeometry model_geometry(int material, uint model) {
 // visibility bit, but each evaluates its own position and aperture.
 struct BlockLamp {
     LampGeometry shape;
-    float level;
+    float normalized_level;  // Fraction of full block light, independent of the source tint.
     vec3 tint;
     uint parts;
 };
 
-BlockLamp block_lamp(int block_class, uint model, float level, vec3 tint) {
+BlockLamp block_lamp(int block_class, uint model, float normalized_level, vec3 tint) {
     if (attached_faces(block_class)) {
         uint faces = model & attachment_mask;
         if (faces != 0u)
-            return BlockLamp(sheet_geometry(faces), level, tint / float(bitCount(faces)), faces);
+            return BlockLamp(sheet_geometry(faces), normalized_level, tint / float(bitCount(faces)), faces);
         // A shared regional slot lost the orientation, not the panel size.
-        return BlockLamp(LampGeometry(vec3(0.5), panel_radius, bulb_aperture), level, tint, 1u);
+        return BlockLamp(LampGeometry(vec3(0.5), panel_radius, bulb_aperture), normalized_level, tint, 1u);
     }
-    return BlockLamp(model_geometry(block_material(block_class), model), level, tint, 1u);
+    return BlockLamp(model_geometry(block_material(block_class), model), normalized_level, tint, 1u);
 }
 
 BlockLamp block_lamp(uvec2 voxel) {
-    return block_lamp(cell_class(voxel.x), voxel.y, cell_light_level(voxel.x), emitter_tint(voxel.x));
+    return block_lamp(cell_class(voxel.x), voxel.y, cell_light_fraction(voxel.x), emitter_tint(voxel.x));
 }
 
 LampGeometry take_lamp_part(inout BlockLamp lamp) {

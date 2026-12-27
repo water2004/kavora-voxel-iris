@@ -141,7 +141,7 @@ int cell_material(uint packed_cell) {
     return block_material(cell_class(packed_cell));
 }
 
-float cell_light_level(uint packed_cell) {
+float cell_light_fraction(uint packed_cell) {
     return float(packed_cell >> 28u) / 15.0;
 }
 
@@ -157,7 +157,7 @@ vec3 cell_transmission(uint packed_cell) {
     if (material_id == MAT_FOLIAGE) return vec3(0.84, 0.91, 0.77);
     if (material_id == MAT_TINTED_GLASS) return mix(vec3(0.1), cell_color(packed_cell), 0.82);
     if (material_id == MAT_CLEAR_GLASS || material_id == MAT_ICE) return vec3(0.94);
-    if (material_id >= MAT_WARM_LIGHT || cell_light_level(packed_cell) > 0.0) return vec3(0.68);
+    if (material_id >= MAT_WARM_LIGHT || cell_light_fraction(packed_cell) > 0.0) return vec3(0.68);
     return vec3(0.0);
 }
 #endif

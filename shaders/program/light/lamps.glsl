@@ -46,7 +46,7 @@ void collect_source_bricks(ivec3 tile_origin, uint lane) {
 }
 
 bool reaches_tile(BlockLamp lamp, ivec3 cell_offset) {
-    float reach = lamp_reach(lamp.level);
+    float reach = lamp_reach(lamp.normalized_level);
     while (lamp.parts != 0u) {
         LampGeometry shape = take_lamp_part(lamp);
         vec3 gap = max(abs(vec3(cell_offset) + shape.center - 4.0) - 4.0, vec3(0.0));
@@ -140,7 +140,7 @@ uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_
                 LampGeometry shape = take_lamp_part(lamp);
                 vec3 delta = vec3(source_cell) + shape.center - receiver_position;
                 float distance_squared = dot(delta, delta);
-                float strength = lamp_intensity(lamp.level, distance_squared, shape.radius);
+                float strength = lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
                 if (strength <= 0.0) continue;
                 vec3 incoming = lamp.tint * strength;
                 if (source_cell == cell) {
