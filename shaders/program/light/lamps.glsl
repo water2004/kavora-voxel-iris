@@ -1,6 +1,12 @@
 #include "/lib/light/field.glsl"
-const int cells_per_lane = (candidate_bricks + 63) / 64;
-shared uint offsets[64];
+// Each workgroup owns one 8³ receiver tile. Its Z lanes split the height
+// of each XZ column, sharing the same sorted source list.
+const uint column_count = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
+const uint tile_lanes = column_count * gl_WorkGroupSize.z;
+const int slice_height = 8 / int(gl_WorkGroupSize.z);
+const int bricks_per_lane = (candidate_bricks + int(tile_lanes) - 1) / int(tile_lanes);
+shared uint offsets[tile_lanes];
+shared uint water_paths[column_count];
 shared uint occupied[candidate_bricks];
 shared uint count;
 shared uint dirty;
@@ -8,8 +14,8 @@ const uint update_water_paths = 8u;
 
 void collect(ivec3 base, uint lane) {
     uint bits = 0u;
-    for (int lane_offset = 0; lane_offset < cells_per_lane; lane_offset++) {
-        int brick_index = int(lane) * cells_per_lane + lane_offset;
+    for (int lane_offset = 0; lane_offset < bricks_per_lane; lane_offset++) {
+        int brick_index = int(lane) * bricks_per_lane + lane_offset;
         if (brick_index >= candidate_bricks) break;
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (!worldContains(brick_position)) continue;
@@ -22,7 +28,7 @@ void collect(ivec3 base, uint lane) {
     // order must agree on every replay, including after a window scroll.
     if (lane == 0u) {
         uint sum = 0u;
-        for (int brick_index = 0; brick_index < 64; brick_index++) {
+        for (uint brick_index = 0u; brick_index < tile_lanes; brick_index++) {
             uint write_offset = offsets[brick_index];
             offsets[brick_index] = sum;
             sum += write_offset;
@@ -32,7 +38,7 @@ void collect(ivec3 base, uint lane) {
     barrier();
     uint write_index = offsets[lane];
     while (bits != 0u) {
-        occupied[write_index++] = lane * cells_per_lane + findLSB(bits);
+        occupied[write_index++] = lane * bricks_per_lane + findLSB(bits);
         bits &= bits - 1u;
     }
     barrier();
@@ -165,19 +171,23 @@ void main() {
     ivec3 base = 8 * ivec3(gl_WorkGroupID.xzy);
     int tile = receiverTile(base);
     uint lane = gl_LocalInvocationIndex;
+    uint local_column = lane % column_count;
+    uint column = uint(tile) * column_count + local_column;
+    int first_y = int(gl_LocalInvocationID.z) * slice_height;
+    if (lane < column_count) water_paths[lane] = 0u;
     if (lane == 0u) dirty = frameCounter <= 1 || halo_changed(base) ? brick_light_changed : 0u;
     barrier();
     uint changes = 0u;
-    for (int brick_index = int(lane); brick_index < candidate_bricks; brick_index += 64) {
+    for (int brick_index = int(lane); brick_index < candidate_bricks; brick_index += int(tile_lanes)) {
         ivec3 brick_position = sourceBrick(base, brick_index);
         if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
     // Biome blending changes absorption continuously without moving the
     // lamp or the blockers. The last geometry update identified exactly
     // which receivers need their sums evaluated again.
-    uint column = uint(tile) * 64u + lane;
     bool absorption_changed = waterAttenuation(viewerClimate()) != waterAttenuation(previous_lamp_climate);
-    uint wet = absorption_changed ? wet_columns[column] : 0u;
+    uint slice_mask = ((1u << slice_height) - 1u) << first_y;
+    uint wet = absorption_changed ? wet_columns[column] & slice_mask : 0u;
     changes &= brick_light_changed | brick_edited;
     if (wet != 0u) changes |= update_water_paths;
     if (changes != 0u) atomicOr(dirty, changes);
@@ -194,7 +204,7 @@ void main() {
     }
     bool changed = false;
     uint next_wet = 0u;
-    for (int cell_y = 0; cell_y < 8; cell_y++) {
+    for (int cell_y = first_y; cell_y < first_y + slice_height; cell_y++) {
         if (!rebuild && (wet & (1u << cell_y)) == 0u) continue;
         ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
         int slot = world_slot_index(cell);
@@ -214,8 +224,9 @@ void main() {
                 uvec2(pack_lamp_lobe(positive), pack_lamp_lobe(negative));
         }
     }
-    if (rebuild) wet_columns[column] = next_wet;
+    if (rebuild && next_wet != 0u) atomicOr(water_paths[local_column], next_wet);
     if (changed) atomicOr(dirty, lamp_field_changed);
     barrier();
+    if (rebuild && lane < column_count) wet_columns[column] = water_paths[lane];
     if (lane == 0u) lampDirty[tile] = dirty & ~update_water_paths;
 }
