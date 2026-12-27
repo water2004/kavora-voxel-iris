@@ -29,12 +29,19 @@ struct OpticalHit {
 // current resource pack's atlas, including animated and non-square sprites.
 uniform sampler2D blockAtlas, blockNormals, blockSpecular;
 
-uint lookup_face_reference(ivec3 cell, vec3 face_normal, bool crossed_plane) {
+const int BLOCK_FACE = 0;
+const int PARTIAL_FACE = 1;
+const int CROSSED_SPRITE = 2;
+const int ATTACHED_SHEET = 3;
+
+uint lookup_face_reference(ivec3 cell, vec3 face_normal, int face_mapping) {
     uint face_reference = directory[face_address(cell, face_normal)];
+    // The opposite wall can carry an independent sheet.
+    if (face_mapping == ATTACHED_SHEET) return face_reference;
     if (face_reference == 0u) face_reference = directory[face_address(cell, -face_normal)];
     // Crossed sprites may have been recorded under either horizontal axis.
     // Keep the captured face first, then its reverse, before trying the others.
-    if (face_reference == 0u && crossed_plane) {
+    if (face_reference == 0u && face_mapping == CROSSED_SPRITE) {
         vec3 z_axis = vec3(0.0, 0.0, 1.0);
         face_reference = directory[face_address(cell, z_axis)];
         if (face_reference == 0u) face_reference = directory[face_address(cell, -z_axis)];
@@ -44,10 +51,6 @@ uint lookup_face_reference(ivec3 cell, vec3 face_normal, bool crossed_plane) {
     return face_reference;
 }
 
-const int BLOCK_FACE = 0;
-const int PARTIAL_FACE = 1;
-const int CROSSED_SPRITE = 2;
-
 // The shape test determines the face. A cutout only becomes a hit if
 // its atlas texel covers the ray, including when that ray starts in this cell.
 bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_normal, float hit_distance,
@@ -55,13 +58,13 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
     bool crossed_plane = face_mapping == CROSSED_SPRITE;
     vec3 point = ray.camera_relative_origin + ray.direction * hit_distance;
     vec3 local_position = camera_to_grid(point) - vec3(cell) - 0.5;
-    uint face_reference = lookup_face_reference(cell, face_normal, crossed_plane);
+    uint face_reference = lookup_face_reference(cell, face_normal, face_mapping);
     // A solid proxy can fall back to its cell color. Without a sprite
     // a crossed or attached sheet would become a solid rectangle.
     if (face_reference == 0u) {
         surface_hit = OpticalHit(point, face_normal, cell_color(voxel.x), vec2(0.0), -1.0,
                                  vec3(0.0), vec3(0.0), voxel, cell, 0.0);
-        return !crossed_plane && !attached_faces(cell_class(voxel.x));
+        return !crossed_plane && face_mapping != ATTACHED_SHEET;
     }
     uvec2 sprite_region = directory_pair(sprite_address(face_reference & (sprite_slot_count - 1u)));
     vec2 atlas_size = textureSize(blockAtlas, 0);
@@ -99,7 +102,7 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
         clamp(mix(sprite_min, sprite_max, sprite_uv), sprite_min + margin, sprite_max - margin) / atlas_size;
     vec4 albedo_sample = textureLod(blockAtlas, atlas_uv, mip);
     bool emissive = cell_light_fraction(voxel.x) > 0.0;
-    if (albedo_sample.a < 0.5 && (crossed_plane || attached_faces(cell_class(voxel.x))
+    if (albedo_sample.a < 0.5 && (crossed_plane || face_mapping == ATTACHED_SHEET
                                   || cell_material(voxel.x) == MAT_LEAVES || emissive))
         return false;
     vec3 color = mix(cell_color(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
@@ -119,7 +122,7 @@ bool cutout_hit(OpticalRay ray, ivec3 cell, uvec2 voxel, float entry_distance,
     // Attachments have one bit per block side. Ordinary cutouts have
     // two diagonal planes through the cell center.
     uint planes = attached ? (voxel.y & attachment_mask) : 3u;
-    int face_mapping = attached ? BLOCK_FACE : CROSSED_SPRITE;
+    int face_mapping = attached ? ATTACHED_SHEET : CROSSED_SPRITE;
     while (planes != 0u) {
         int plane_index = findLSB(planes);
         planes &= planes - 1u;
@@ -127,7 +130,7 @@ bool cutout_hit(OpticalRay ray, ivec3 cell, uvec2 voxel, float entry_distance,
         vec3 face_normal = vec3(0.0);
         if (attached) {
             int axis = plane_index >> 1;
-            face_normal[axis] = 1.0;
+            face_normal[axis] = (plane_index & 1) == 0 ? 1.0 : -1.0;
             center[axis] = attachment_plane(plane_index);
         } else {
             face_normal = vec3(0.70710678, 0.0, plane_index == 0 ? 0.70710678 : -0.70710678);
@@ -138,9 +141,13 @@ bool cutout_hit(OpticalRay ray, ivec3 cell, uvec2 voxel, float entry_distance,
         if (hit_distance <= 0.0 || hit_distance < entry_distance || hit_distance >= exit_distance) continue;
         OpticalHit candidate;
         vec3 facing_normal = -sign(cosine) * face_normal;
-        if (sample_optical_face(ray, cell, voxel, facing_normal, hit_distance, face_mapping, candidate)) {
+        // Capture stores the inward face. Its UV frame is the same from either
+        // side of a sheet. Only the shading normal turns toward the ray origin.
+        vec3 texture_normal = attached ? face_normal : facing_normal;
+        if (sample_optical_face(ray, cell, voxel, texture_normal, hit_distance, face_mapping, candidate)) {
             found = true;
             surface_hit = candidate;
+            surface_hit.face = facing_normal;
             exit_distance = hit_distance;
         }
     }
