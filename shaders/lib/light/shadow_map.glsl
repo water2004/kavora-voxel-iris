@@ -83,7 +83,7 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
     shadow_position.z -= (0.012 + 1.1 * blocks_per_texel) / blocks_per_depth;
     if (sample_count <= 1) return point_sun_shadow(shadow_position, blocks_per_depth, coverage);
 
-    float rotation_seed = hash12(shadow_position.xy / texel_uv + jitter(frameCounter) * 31.71);
+    float rotation_seed = hash12(shadow_position.xy / texel_uv + current_jitter_pixels() * 31.71);
     float rotation_angle = rotation_seed * 6.2831853;
     float search_texels = clamp(3.2 * shadow_outer_radius / projected.blocks_per_uv, 2.2, 6.0);
     float search_radius = min(available_uv_radius, texel_uv * search_texels);

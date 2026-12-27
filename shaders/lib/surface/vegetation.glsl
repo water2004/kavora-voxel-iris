@@ -14,8 +14,7 @@ vec4 current_wind_basis() {
 
 vec4 previous_wind_delta() {
     if (frameCounter <= 1) return vec4(0.0);
-    int current = frameCounter & 1;
-    return wind_basis[1 - current] - wind_basis[current];
+    return wind_basis[previous_frame_slot()] - wind_basis[current_frame_slot()];
 }
 
 // The largest possible change along each axis sets the scale of the two

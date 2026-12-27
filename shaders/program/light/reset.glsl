@@ -45,7 +45,7 @@ void inspect_emission_mask(uint index) {
 void main() {
     if (gl_WorkGroupID.x < emission_mask_capacity) inspect_emission_mask(gl_WorkGroupID.x);
     uint invocation_index = gl_GlobalInvocationID.x;
-    if (invocation_index == 0u) wind_basis[frameCounter & 1] = current_wind_basis();
+    if (invocation_index == 0u) wind_basis[current_frame_slot()] = current_wind_basis();
     if (detailed_block_shadows) {
         if (invocation_index == 0u) {
             corner_count = 0u;

@@ -4,7 +4,6 @@
 #include "/lib/core/projection.glsl"
 
 // Frame and camera uniforms provided by Iris every frame.
-uniform int frameCounter;
 #include "/lib/core/viewport.glsl"
 uniform float frameTimeCounter, frameTime;
 uniform vec3 cameraPosition, previousCameraPosition;
@@ -41,7 +40,7 @@ float render_pixel_span(float distance_to_eye) {
 // Reconstructs a 3D position relative to the camera (world axes, origin at eye)
 // from a logical screen UV in [0, 1] and a hardware depth buffer sample in [0, 1].
 vec3 playerPoint(vec2 screen_uv, float depth_buffer_val) {
-    vec3 ndc_pos = vec3(screen_uv - currentJitter(), depth_buffer_val) * 2.0 - 1.0;
+    vec3 ndc_pos = vec3(screen_uv - current_jitter_uv(), depth_buffer_val) * 2.0 - 1.0;
     vec3 camera_space_pos = projectPoint(gbufferProjectionInverse, ndc_pos);
     return (gbufferModelViewInverse * vec4(camera_space_pos, 1.0)).xyz;
 }
@@ -50,7 +49,7 @@ vec3 playerPoint(vec2 screen_uv, float depth_buffer_val) {
 // Unprojects both near (z = -1) and far (z = +1) points to cancel walking view-bob translation.
 vec3 worldRay(vec2 screen_uv) {
     mat4 clip_to_world = gbufferModelViewInverse * gbufferProjectionInverse;
-    vec2 ndc_xy = (screen_uv - currentJitter()) * 2.0 - 1.0;
+    vec2 ndc_xy = (screen_uv - current_jitter_uv()) * 2.0 - 1.0;
     vec4 near_pt = clip_to_world * vec4(ndc_xy, -1.0, 1.0);
     vec4 far_pt = clip_to_world * vec4(ndc_xy, 1.0, 1.0);
     return normalize(far_pt.xyz * near_pt.w - near_pt.xyz * far_pt.w);
@@ -79,6 +78,6 @@ vec3 keyDir() {
 // Projects a camera-relative world position to (screen_uv_x, screen_uv_y, linear_distance_w).
 vec3 toScreen(vec3 pos_relative_to_camera) {
     vec4 clip = gbufferProjection * gbufferModelView * vec4(pos_relative_to_camera, 1.0);
-    return vec3(0.5 + 0.5 * clip.xy / max(1e-6, clip.w) + currentJitter(), clip.w);
+    return vec3(0.5 + 0.5 * clip.xy / max(1e-6, clip.w) + current_jitter_uv(), clip.w);
 }
 #endif

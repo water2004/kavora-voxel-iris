@@ -6,7 +6,7 @@
 // can map them to its own texel grid.
 bool previous_projection(vec3 previous_position, out vec2 previous_uv) {
     if (!has_view_history()) return false;
-    vec2 previous_jitter_uv = light_viewport[1 - (frameCounter & 1)].xy;
+    vec2 previous_jitter_uv = raster_viewports[previous_frame_slot()].jitter_uv;
     vec4 clip = gbufferPreviousProjection * (gbufferPreviousModelView * vec4(previous_position, 1.0));
     if (clip.w <= 0.0) return false;
     previous_uv = clip.xy * (0.5 / clip.w) + 0.5 + previous_jitter_uv;

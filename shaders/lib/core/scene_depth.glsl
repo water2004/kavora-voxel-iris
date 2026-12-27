@@ -22,7 +22,7 @@ struct SceneHit {
 
 #ifdef VOXY
 vec3 distant_position(vec2 screen_uv, float depth) {
-    return projectPoint(vxViewProjInv, vec3(screen_uv - currentJitter(), depth) * 2.0 - 1.0);
+    return projectPoint(vxViewProjInv, vec3(screen_uv - current_jitter_uv(), depth) * 2.0 - 1.0);
 }
 #endif
 

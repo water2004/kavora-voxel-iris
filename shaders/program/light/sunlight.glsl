@@ -18,16 +18,22 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
     return transmission;
 }
 
-void main() {
-    if (gl_GlobalInvocationID == uvec3(0)) {
-        int frame_slot = frameCounter & 1;
-        light_viewport[frame_slot] = camera_ready() ? vec4(currentJitter(), renderSize()) : vec4(0.0);
-        for (int hand = 0; hand < 2; hand++) {
-            int slot = 2 * frame_slot + hand;
-            hand_sources[slot] = held_source(hand);
-            hand_offsets[slot] = vec4(held_offset(hand), 0.0);
-        }
+// This dispatch runs once per frame before any history consumer. Only
+// the first invocation publishes the viewport and both handheld lights.
+void record_frame_history() {
+    int frame_slot = current_frame_slot();
+    raster_viewports[frame_slot] = camera_ready()
+        ? RasterViewport(current_jitter_uv(), renderSize())
+        : RasterViewport(vec2(0.0), vec2(0.0));
+    for (int hand = 0; hand < 2; ++hand) {
+        int slot = hand_history_index(frame_slot, hand);
+        hand_sources[slot] = held_source(hand);
+        hand_offsets[slot] = vec4(held_offset(hand), 0.0);
     }
+}
+
+void main() {
+    if (gl_GlobalInvocationID == uvec3(0)) record_frame_history();
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = probe_grid_origin() + probe_cell;
     vec3 center = vec3(cell) + 0.5;

@@ -1,6 +1,16 @@
 #ifndef KV_VIEWPORT
 #define KV_VIEWPORT
+uniform int frameCounter;
 uniform float viewWidth, viewHeight;
+
+// The raster viewport, held lights and wind all use the same frame parity.
+int current_frame_slot() {
+    return frameCounter & 1;
+}
+
+int previous_frame_slot() {
+    return 1 - current_frame_slot();
+}
 
 // Iris keeps the shared depth buffer and G-buffer attachments at full display size.
 // When Super Resolution upscaling is active, the rendered scene occupies only the lower-left
@@ -39,29 +49,29 @@ vec2 pixelSize() {
 #ifdef KV_SR_JITTER
 uniform vec2 SRJitterOffset;
 #endif
-// Sub-pixel jitter offset (in pixels) cycled per frame for TAA or external Super Resolution.
-vec2 jitter(int frame_index) {
+// SR supplies only the current raster offset. Earlier offsets must come from frame history.
+vec2 current_jitter_pixels() {
 #ifdef KV_SR_JITTER
     return SRJitterOffset;
 #elif defined(KV_PACK_TAA)
     const vec2 halton_8[8] =
         vec2[8](vec2(0.5, 0.333333), vec2(0.25, 0.666667), vec2(0.75, 0.111111), vec2(0.125, 0.444444),
                 vec2(0.625, 0.777778), vec2(0.375, 0.222222), vec2(0.875, 0.555556), vec2(0.0625, 0.888889));
-    return halton_8[frame_index & 7] - vec2(0.4453125, 0.5);
+    return halton_8[frameCounter & 7] - vec2(0.4453125, 0.5);
 #else
     return vec2(0.0);
 #endif
 }
 
 // Current frame's sub-pixel jitter in logical UV units.
-vec2 currentJitter() {
-    return jitter(frameCounter) * pixelSize();
+vec2 current_jitter_uv() {
+    return current_jitter_pixels() * pixelSize();
 }
 
 // Applies sub-pixel jitter and optional upscaler viewport scaling to clip-space gl_Position.
 // Multiplying jitter by 2.0 * clip.w ensures that after hardware xyz/w divide it shifts by exactly 1 pixel fraction.
 vec4 sceneClip(vec4 clip_pos) {
-    clip_pos.xy += 2.0 * currentJitter() * clip_pos.w;
+    clip_pos.xy += 2.0 * current_jitter_uv() * clip_pos.w;
 #ifdef KV_UPSCALE
     clip_pos.xy = (clip_pos.xy + clip_pos.w) * sceneScale() - clip_pos.w;
 #endif

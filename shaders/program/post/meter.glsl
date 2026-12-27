@@ -1,4 +1,4 @@
-#include "/lib/light/probe_grid.glsl"
+#include "/lib/core/frame_history.glsl"
 #include "/lib/post/local_exposure.glsl"
 uniform sampler2D colortex10;
 layout(local_size_x = 8, local_size_y = 8) in;

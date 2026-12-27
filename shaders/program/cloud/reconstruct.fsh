@@ -1,5 +1,5 @@
 #include "/lib/cloud/screen.glsl"
-#include "/lib/light/probe_grid.glsl"
+#include "/lib/core/frame_history.glsl"
 in vec2 uv;
 // 14/15 hold the sparse rays from clouds.fsh. Read last frame's 9/13
 // while writing the reconstructed layer and its depth guide for this frame.
@@ -146,7 +146,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
 void main() {
     // Depth uses the jittered raster grid. worldRay removes the jitter,
     // so cloud history stays on fixed texel centers in both frames.
-    vec2 raster_uv = uv + currentJitter();
+    vec2 raster_uv = uv + current_jitter_uv();
     float scene_distance = cloudEndpoint(raster_uv);
     CloudNeighborhood fresh = gather_cloud_samples(scene_distance);
     previous_cloud_out = texelFetch(colortex9, ivec2(gl_FragCoord.xy), 0);

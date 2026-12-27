@@ -1,6 +1,6 @@
 #include "/lib/surface/vegetation.glsl"
 #include "/lib/temporal/surface_tag.glsl"
-#include "/lib/light/probe_grid.glsl"
+#include "/lib/core/frame_history.glsl"
 #include "/lib/water/water_motion.glsl"
 
 // World axes, each frame relative to its own camera. Clear sky has
@@ -72,7 +72,7 @@ Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, 
     // between two unjittered projections to that grid. Otherwise even a still
     // camera resamples history at a different subpixel offset every frame.
     vec2 previous_uv = previous_clip.xy / max(0.0001, previous_clip.w) * 0.5 + 0.5;
-    vec2 history_uv = previous_uv + currentJitter();
+    vec2 history_uv = previous_uv + current_jitter_uv();
 
     // Keep hand motion screen-relative for both TAA and the upscaler.
     // The hand still needs a valid previous view to reuse history.

@@ -1,7 +1,7 @@
 #include "/lib/cloud/screen.glsl"
 uniform sampler2D colortex9, colortex13;
 vec4 resolveCloud(vec2 uv, float scene_distance, out float cloud_distance) {
-    vec2 raster = uv - currentJitter();
+    vec2 raster = uv - current_jitter_uv();
     // Open sky has no raster silhouette. Its cloud history already lies
     // on display centres, so adding raster jitter here shakes the outline.
     if (scene_distance < CLOUD_SKY) uv = raster;

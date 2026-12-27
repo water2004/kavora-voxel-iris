@@ -121,7 +121,7 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
     hit = ScreenHit(vec2(0.0), vec3(0.0), 0.0);
     vec4 clip_origin = gbufferProjection * (gbufferModelView * vec4(ray_origin, 1.0));
     vec4 clip_direction = gbufferProjection * (gbufferModelView * vec4(ray_direction, 0.0));
-    vec3 viewport_bias = vec3(0.5 + currentJitter(), 0.5);
+    vec3 viewport_bias = vec3(0.5 + current_jitter_uv(), 0.5);
     vec2 render_size = renderSize();
     ProjectedRay ray =
         ProjectedRay(ray_origin, ray_direction, clip_origin, clip_direction, viewport_bias, render_size);

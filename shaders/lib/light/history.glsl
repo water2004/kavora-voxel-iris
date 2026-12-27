@@ -1,7 +1,7 @@
 #ifndef KV_LIGHT_HISTORY
 #define KV_LIGHT_HISTORY
 #include "/lib/light/lamp_cache.glsl"
-#include "/lib/light/probe_grid.glsl"
+#include "/lib/core/frame_history.glsl"
 
 // A camera can move while a light stays in the same hand. Measure the
 // displacement of the actual source in world space, including rotation.
@@ -10,8 +10,8 @@ float held_light_change(vec3 eye_offset) {
     if (frameCounter <= 1) return 1.0;
     float change = 0.0;
     for (int hand = 0; hand < 2; ++hand) {
-        int slot = 2 * (frameCounter & 1) + hand;
-        int previous_slot = slot ^ 2;
+        int slot = hand_history_index(current_frame_slot(), hand);
+        int previous_slot = hand_history_index(previous_frame_slot(), hand);
         vec4 source = hand_sources[slot];
         vec4 previous = hand_sources[previous_slot];
         float level = max(source.w, previous.w);

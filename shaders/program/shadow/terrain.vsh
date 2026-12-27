@@ -34,7 +34,7 @@ void main() {
     if (is_foliage(material_id)) {
         float sky_light = vertex_light_levels().y;
         vec4 vertex = wind_vertex(pos_relative_to_camera, material_id, at_midBlock.y, sky_light);
-        vec2 wind_xz = evaluate_wind(wind_basis[frameCounter & 1], vertex);
+        vec2 wind_xz = evaluate_wind(wind_basis[current_frame_slot()], vertex);
         shadow_view_pos.xyz += transpose(mat3(shadowModelViewInverse)) * vec3(wind_xz.x, 0.0, wind_xz.y);
     }
 

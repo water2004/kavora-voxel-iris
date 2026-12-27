@@ -13,7 +13,7 @@ layout(location = 0) out vec4 cloud_layer_out;
 layout(location = 1) out vec2 cloud_depths_out;
 
 void main() {
-    vec2 sample_uv = uv + cloudOffset() / vec2(textureSize(colortex14, 0)) + currentJitter();
+    vec2 sample_uv = uv + cloudOffset() / vec2(textureSize(colortex14, 0)) + current_jitter_uv();
     float max_ray_dist = cloudEndpoint(sample_uv);
     vec3 ray_dir = worldRay(sample_uv);
 
