@@ -1,3 +1,7 @@
+#include "/lib/light/lamp_geometry.glsl"
+#include "/lib/light/lamp_cache.glsl"
+#include "/lib/world/scene.glsl"
+
 // A common pixel phase would move every partly occluded lamp in lockstep.
 // Anchor each aperture pattern to its emitter, including across grid scrolls.
 vec2 aperture_phase(ivec3 cell) {

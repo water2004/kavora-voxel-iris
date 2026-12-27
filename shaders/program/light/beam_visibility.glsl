@@ -1,3 +1,4 @@
+#include "/lib/world/shape_pool.glsl"
 #include "/lib/light/lamp_cluster.glsl"
 #include "/lib/light/prepared_lamp.glsl"
 #include "/lib/light/shaft.glsl"

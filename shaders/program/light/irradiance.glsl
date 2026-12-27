@@ -1,3 +1,4 @@
+#include "/lib/world/scene.glsl"
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/lattice.glsl"
 #include "/lib/light/history.glsl"

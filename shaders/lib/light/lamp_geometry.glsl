@@ -1,6 +1,6 @@
 #ifndef KV_LAMP_GEOMETRY
 #define KV_LAMP_GEOMETRY
-#include "/lib/world/scene.glsl"
+#include "/lib/core/cell.glsl"
 
 // Center is relative to the cell corner. A sheet has a fixed projection
 // axis (0..2). A bulb faces the receiver and a cube exposes up to three sides.

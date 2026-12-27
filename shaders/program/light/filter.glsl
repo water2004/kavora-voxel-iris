@@ -1,3 +1,4 @@
+#include "/lib/world/scene.glsl"
 #include "/lib/light/field.glsl"
 #include "/program/light/beam_visibility.glsl"
 

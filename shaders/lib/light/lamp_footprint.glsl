@@ -1,5 +1,6 @@
 #ifndef KV_LAMP_FOOTPRINT
 #define KV_LAMP_FOOTPRINT
+#include "/lib/world/shape_pool.glsl"
 #include "/lib/light/prepared_lamp.glsl"
 
 // The camera and the projection pass must replace exactly the energy the

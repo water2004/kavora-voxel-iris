@@ -1,6 +1,5 @@
 #ifndef KV_FIELD
 #define KV_FIELD
-#include "/lib/world/scene.glsl"
 #include "/lib/light/lamp_cache.glsl"
 #include "/lib/light/probe_grid.glsl"
 #include "/lib/light/held_lights.glsl"

@@ -1,3 +1,4 @@
+#include "/lib/world/scene.glsl"
 #include "/lib/light/field.glsl"
 // The outer diffuse cascade integrates stationary illumination only.
 // Four parallel beams per cube face cover the complete 2x2 footprint.

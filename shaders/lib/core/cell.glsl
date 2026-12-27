@@ -149,6 +149,10 @@ vec3 cell_color(uint packed_cell) {
     return vec3((uvec3(packed_cell) >> uvec3(12, 6, 0)) & 63u) / 63.0;
 }
 
+vec3 emitter_tint(uint packed_cell) {
+    return emitter_tint(cell_material(packed_cell), cell_color(packed_cell));
+}
+
 // Fraction of light transmitted through a voxel cell during GI / shadow ray marching (1 = air, 0 = opaque solid).
 vec3 cell_transmission(uint packed_cell) {
     if (packed_cell == 0u) return vec3(1.0);

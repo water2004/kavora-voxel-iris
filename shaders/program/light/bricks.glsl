@@ -1,3 +1,4 @@
+#include "/lib/world/scene.glsl"
 #include "/lib/light/prepared_lamp.glsl"
 #include "/program/light/build_shapes.glsl"
 

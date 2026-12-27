@@ -1,3 +1,4 @@
+#include "/lib/core/scene_depth.glsl"
 #include "/lib/core/gbuffer.glsl"
 uniform sampler2D colortex3;
 

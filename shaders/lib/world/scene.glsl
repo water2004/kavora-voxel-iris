@@ -43,10 +43,6 @@ vec3 voxel_water_extinction(uint record) {
     return water_extinction(cell_material(record), cell_color(record));
 }
 
-vec3 emitter_tint(uint packed_cell) {
-    return emitter_tint(cell_material(packed_cell), cell_color(packed_cell));
-}
-
 float voxel_sky_access(uvec2 voxel) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
