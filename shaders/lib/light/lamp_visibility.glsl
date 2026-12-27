@@ -42,7 +42,7 @@ vec3 sampled_aperture(vec3 receiver, Aperture light, ivec3 cell, bool planar, fl
             vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
             ray += light.radius * (2.0 * lattice - 1.0);
         }
-        sum += weight * lampSegment(receiver, ray, cell);
+        sum += weight * lamp_segment_transmission(receiver, ray, cell);
     }
     return sum / samples;
 }

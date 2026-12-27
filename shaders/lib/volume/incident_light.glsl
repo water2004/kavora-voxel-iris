@@ -52,14 +52,14 @@ MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotro
     for (int corner = 0; corner < 8; corner++) {
         ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
         ivec3 cell = base + offset;
-        uvec2 voxel = worldLoad(cell);
-        uint type = worldKind(voxel);
+        uvec2 voxel = load_voxel(cell);
+        uint type = voxel_kind(voxel);
         if (type == KV_SOLID || (!underwater && type == KV_WATER)) continue;
         vec3 axis_weights = mix(1.0 - cell_fraction, cell_fraction, vec3(offset));
         float corner_weight = axis_weights.x * axis_weights.y * axis_weights.z;
         float voxel_coverage = type == KV_UNKNOWN ? 0.0 : local_coverage;
         float sky_access =
-            mix(distant_sky_access, type == KV_AIR ? distant_sky_access : skyAccess(voxel), voxel_coverage);
+            mix(distant_sky_access, type == KV_AIR ? distant_sky_access : voxel_sky_access(voxel), voxel_coverage);
         lighting.medium_fraction += corner_weight;
         lighting.sky_access += corner_weight * sky_access;
         uvec2 stationary = stationary_lamp_field(cell);

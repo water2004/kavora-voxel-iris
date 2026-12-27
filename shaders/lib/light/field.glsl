@@ -112,7 +112,7 @@ vec3 bounce_response(uvec2 entry, vec3 kernel) {
 // Face stencil rather than diagonal taps through corners. Each adjacent
 // octant must also be open at the exact position where the stencil crosses.
 vec3 outer_bounce_irradiance(ivec3 cell, vec3 kernel) {
-    if (!worldContains(cell)) return vec3(0.0);
+    if (!in_voxel_window(cell)) return vec3(0.0);
     ivec3 octant = cell & 1;
     uvec2 center = lamp_data[bounce_index(cell)];
     if (!corner_is_open(center.x, octant)) return vec3(0.0);
@@ -121,7 +121,7 @@ vec3 outer_bounce_irradiance(ivec3 cell, vec3 kernel) {
     for (int axis = 0; axis < 3; axis++) {
         ivec3 other = cell;
         other[axis] += 2 * octant[axis] - 1;
-        if (!worldContains(other)) continue;
+        if (!in_voxel_window(other)) continue;
         uvec2 adjacent = lamp_data[bounce_index(other)];
         if (!corner_is_open(adjacent.x, other & 1)) continue;
         weight += 1.0;

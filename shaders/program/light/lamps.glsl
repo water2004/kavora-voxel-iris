@@ -149,7 +149,7 @@ uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_
                 }
                 vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
                 bool through_water;
-                incoming *= lampSegment(receiver_position, delta, source_cell, through_water);
+                incoming *= lamp_segment_transmission(receiver_position, delta, source_cell, through_water);
                 water_dependent = water_dependent || through_water;
                 incident_sum += incoming;
                 first_moment += light_direction * luminance(incoming);
@@ -164,8 +164,8 @@ uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_
 // The cache wraps in world coordinates. Scrolling changes the available
 // source halo only at the entering and leaving sides of the window.
 bool halo_changed(ivec3 tile_origin) {
-    ivec3 previous_origin = tile_origin + cellOrigin() - cell_origin_at(previousCameraPositionInt);
-    ivec3 last_origin = extent - receiver_tile_edge;
+    ivec3 previous_origin = tile_origin + voxel_origin() - cell_origin_at(previousCameraPositionInt);
+    ivec3 last_origin = voxel_extent - receiver_tile_edge;
     const ivec3 margin = ivec3(4 * lamp_halo);
     return min(tile_origin, margin) != min(previous_origin, margin)
            || min(last_origin - tile_origin, margin) != min(last_origin - previous_origin, margin);
@@ -185,7 +185,7 @@ void main() {
     uint changes = 0u;
     for (int brick_index = int(lane); brick_index < candidate_bricks; brick_index += int(tile_lanes)) {
         ivec3 brick_position = source_brick_origin(tile_origin, brick_index);
-        if (worldContains(brick_position)) changes |= brick_flags[local_brick_index(brick_position)];
+        if (in_voxel_window(brick_position)) changes |= brick_flags[local_brick_index(brick_position)];
     }
     // Biome blending changes absorption continuously without moving the
     // lamp or the blockers. The last geometry update identified exactly

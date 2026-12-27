@@ -38,7 +38,7 @@ uvec2 direct_probe(int index) {
 }
 
 ivec3 probe_grid_origin() {
-    return ivec3(floor(eyePoint())) - probe_extent / 2;
+    return ivec3(floor(eye_in_grid())) - probe_extent / 2;
 }
 
 int probe_grid_index(ivec3 probe_cell) {
@@ -46,7 +46,7 @@ int probe_grid_index(ivec3 probe_cell) {
 }
 
 int draft_probe_index(ivec3 cell) {
-    ivec3 world_cell = cell + cellOrigin().xyz;
+    ivec3 world_cell = cell + voxel_origin().xyz;
     // Shift signed world heights into an unsigned interval before wrapping across Y = 0.
     int wrapped_height = int((uint(world_cell.y) ^ 0x80000000u) % uint(probe_extent.y));
     ivec2 wrapped_xz = world_cell.xz & (probe_extent.xz - 1);
@@ -66,6 +66,6 @@ float probe_window_weight(vec3 delta) {
 }
 
 float probe_grid_weight(ivec3 probe_cell) {
-    return probe_window_weight(vec3(probe_cell - probe_extent / 2) + 0.5 - fract(eyePoint()));
+    return probe_window_weight(vec3(probe_cell - probe_extent / 2) + 0.5 - fract(eye_in_grid()));
 }
 #endif

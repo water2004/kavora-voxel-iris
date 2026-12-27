@@ -12,10 +12,10 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
                             vec3 underwater_direction, WaterColumn water) {
     float flat_path = water.depth / underwater_direction.y;
     float water_path = flat_path;
-    vec3 voxel_position = cellSpace(camera_relative_position) + 0.025 * face_normal;
+    vec3 voxel_position = camera_to_grid(camera_relative_position) + 0.025 * face_normal;
     float detail_weight = 1.0 - smoothstep(37.0, 53.0, length(camera_relative_position.xz));
     vec3 transmission = vec3(0.0);
-    if (detail_weight > 0.0 && worldContains(ivec3(floor(voxel_position)))) {
+    if (detail_weight > 0.0 && in_voxel_window(ivec3(floor(voxel_position)))) {
         WaterExit path;
         transmission = waterSunlight(voxel_position, light_direction, underwater_direction, path);
         // A ray stopped by terrain is a valid shadow. Only a missing
@@ -57,7 +57,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, WaterCo
     vec3 face_normal = surface.face_normal;
     vec3 light_direction = keyDir();
     vec3 beam = keyLight();
-    bool leaves = isFoliage(material_id);
+    bool leaves = is_foliage(material_id);
     bool submerged = water.depth > 0.0;
     vec3 shadow_normal = leaves ? light_direction : face_normal;
     float cosine = dot(face_normal, light_direction);

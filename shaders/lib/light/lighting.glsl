@@ -47,7 +47,7 @@ float plant_exposure(vec3 point) {
 float coherent_specular_area(int material_id, SurfaceMaterial material, float facing) {
     if (material.has_specular_map) return 1.0;
     float projected_area = saturate(facing);
-    if (isFoliage(material_id)) return projected_area;
+    if (is_foliage(material_id)) return projected_area;
     // Dry, porous surfaces lose the grazing glint between grains. A wet
     // film connects those grains and restores a continuous reflecting surface.
     float grain = material.finish.porosity * material.finish.roughness * (1.0 - material.wet_film);
@@ -79,7 +79,7 @@ SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to
     vec4 integrated_lobe = sample_brdf_integral(dot(shading_normal, to_viewer), roughness);
     vec3 reflected = reflected_fraction(integrated_lobe, base_reflectance);
     vec3 mirror_energy = vec3(0.0);
-    bool matte = (isFoliage(source.id) || source.id == MAT_ENTITY) && !material.has_specular_map;
+    bool matte = (is_foliage(source.id) || source.id == MAT_ENTITY) && !material.has_specular_map;
     if (resolve_specular && !matte)
         mirror_energy = mirror_fraction(integrated_lobe, base_reflectance, reflected,
                                         length(surface.position), roughness);
@@ -102,10 +102,10 @@ Shading shade_surface(Surface surface, int material_id, SurfaceResponse response
     vec3 ambient = local.ambient * ((1.0 - covered) * corner + covered * (1.0 - KV_DIFFUSE_WEIGHT))
                  + KV_DIFFUSE_WEIGHT * traced_irradiance.rgb;
     ambient *= surface.material_ao;
-    if (isFoliage(material_id) && water.depth <= 0.0)
+    if (is_foliage(material_id) && water.depth <= 0.0)
         ambient += foliage_skylight(surface.face_normal, surface.sky_access) * surface.material_ao;
     if (material_id == MAT_FOLIAGE) {
-        float root_visibility = plant_exposure(cellSpace(surface.position));
+        float root_visibility = plant_exposure(camera_to_grid(surface.position));
         ambient *= root_visibility;
         sun.diffuse *= root_visibility;
         sun.specular *= root_visibility;

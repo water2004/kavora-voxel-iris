@@ -12,7 +12,7 @@ vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incid
 
     float dist_to_particle = max(0.0001, length(pos_relative_to_camera));
     // Trace from the wet side to the first air/water interface.
-    vec3 origin = eye_is_in_water ? eyePoint() : cellSpace(pos_relative_to_camera);
+    vec3 origin = eye_is_in_water ? eye_in_grid() : camera_to_grid(pos_relative_to_camera);
     vec3 direction = (eye_is_in_water ? 1.0 : -1.0) * pos_relative_to_camera / dist_to_particle;
     WaterExit path = trace_water_exit(origin, direction, dist_to_particle);
     float water_crossing = path.distance;

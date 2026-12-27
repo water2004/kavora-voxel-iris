@@ -26,7 +26,7 @@ vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool use_full_l
 }
 
 vec3 interpolated_lamp_flux(vec3 camera_relative_position) {
-    vec3 grid_position = cellSpace(camera_relative_position) - 0.5;
+    vec3 grid_position = camera_to_grid(camera_relative_position) - 0.5;
     ivec3 base_cell = ivec3(floor(grid_position));
     vec3 fraction = fract(grid_position);
     vec3 interpolated_light = vec3(0.0);
@@ -35,7 +35,7 @@ vec3 interpolated_lamp_flux(vec3 camera_relative_position) {
         vec3 axis_weight = mix(1.0 - fraction, fraction, vec3(cell_offset));
         interpolated_light += axis_weight.x * axis_weight.y * axis_weight.z * mean_lamp_radiance(base_cell + cell_offset);
     }
-    vec3 border = min(grid_position, vec3(extent) - grid_position);
+    vec3 border = min(grid_position, vec3(voxel_extent) - grid_position);
     float grid_weight = smoothstep(0.0, 8.0, min(border.x, min(border.y, border.z)));
     return interpolated_light * grid_weight;
 }
@@ -60,7 +60,7 @@ ProbeLighting sample_probes(Surface surface, bool use_full_lamp_field) {
         LampFootprint empty = LampFootprint(ivec3(0), vec4(0.0), vec4(0.0));
         return ProbeLighting(0.0, vec3(0.0), ambient, empty);
     }
-    vec3 grid = surface_probe_grid(cellSpace(surface.position), surface.face_normal);
+    vec3 grid = surface_probe_grid(camera_to_grid(surface.position), surface.face_normal);
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
     vec3 indirect = vec3(0.0), lamps = vec3(0.0);
     float valid_weight = 0.0;

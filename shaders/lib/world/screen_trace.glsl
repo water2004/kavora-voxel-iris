@@ -152,7 +152,7 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
     vec4 face = texelFetch(colortex3, ivec2(hit_uv * render_size), 0);
     int material_id = unpack_surface_id(face);
     if (material_id == MAT_HAND) return 0.0;
-    if (material_id != MAT_NONE && material_id != MAT_ENTITY && !isFoliage(material_id)
+    if (material_id != MAT_NONE && material_id != MAT_ENTITY && !is_foliage(material_id)
         && dot(octDecode(face.xy), ray_direction) >= 0.0)
         return 0.0;
     vec3 crossing = ray_origin + ray_direction * crossing_distance;

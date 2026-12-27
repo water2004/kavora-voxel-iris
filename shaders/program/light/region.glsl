@@ -18,7 +18,7 @@ vec3 regional_surface(ivec2 pixel) {
     vec3 normal = octDecode(face_meta.xy);
     SurfaceLighting surface = unpack_surface_lighting(face_meta);
     float block_light = unpack_block_and_corner(texelFetch(colortex1, pixel, 0).z).x;
-    LampOwner owner = emitter_owner(cellSpace(hit.position), normal, surface.emitter_class);
+    LampOwner owner = emitter_owner(camera_to_grid(hit.position), normal, surface.emitter_class);
     vec3 receiver = hit.position + normal * lamp_receiver_bias;
     return regional_lighting(receiver, owner, normal, block_light);
 }

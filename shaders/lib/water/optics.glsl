@@ -161,7 +161,7 @@ Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, ve
     float film_weight = response.a;
     if (film_weight > 0.001 && face_normal.y > 0.9) {
         vec2 slope =
-            rainPatch(eyePoint() + surface_position, 2.0 * length(surface_position) / renderSize().y, false)[2].xz;
+            rainPatch(eye_in_grid() + surface_position, 2.0 * length(surface_position) / renderSize().y, false)[2].xz;
         shading_normal = normalize(mix(shading_normal, face_normal, 0.7 * film_weight)
                                    - vec3(slope.x, 0.0, slope.y) * film_weight);
     }

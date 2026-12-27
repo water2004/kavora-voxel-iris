@@ -24,7 +24,7 @@ vec2 bilinearSlope(ivec2 base_texel, vec2 texel_fraction, out vec2 slope_gradien
 // mix two stacked surfaces that share a column but have different roofs.
 mat3 rainPatch(vec3 sample_position, float footprint, bool motion) {
     if (!is_overworld || rainStrength <= 0.0 || KV_RIPPLES <= 0.0 || footprint >= 0.12) return mat3(0.0);
-    vec2 horizontal_offset = sample_position.xz - floor(eyePoint().xz);
+    vec2 horizontal_offset = sample_position.xz - floor(eye_in_grid().xz);
     float horizontal_distance = length(horizontal_offset);
     if (horizontal_distance >= 7.8) return mat3(0.0);
     WeatherColumn column = precipitationAt(ivec2(floor(sample_position.xz)));

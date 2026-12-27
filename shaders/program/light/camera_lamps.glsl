@@ -26,7 +26,7 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
     for (int corner_index = 0; corner_index < 4; corner_index++) {
         vec3 sample_offset = delta + ((corner_index & 1) != 0 ? sample_tangent : -sample_tangent)
                            + (corner_index >= 2 ? sample_bitangent : -sample_bitangent);
-        transmittance += lampSegment(receiver_position, sample_offset, ivec3(-1));
+        transmittance += lamp_segment_transmission(receiver_position, sample_offset, ivec3(-1));
     }
     return transmittance * 0.25;
 }
@@ -40,7 +40,7 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
     if (probes.near_weight <= 0.0) return LocalLighting(probes.indirect, regional * KV_LAMPS, vec3(0.0));
 
     vec3 normal = surface.face_normal;
-    vec3 receiver = cellSpace(surface.position) + normal * lamp_receiver_bias;
+    vec3 receiver = camera_to_grid(surface.position) + normal * lamp_receiver_bias;
     Highlight highlight = response.highlight;
     vec3 albedo = response.material.albedo;
     vec3 broad_fraction = 1.0 - min(vec3(1.0), response.mirror / max(response.reflected, vec3(1e-5)));

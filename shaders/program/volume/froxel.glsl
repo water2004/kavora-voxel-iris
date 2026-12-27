@@ -86,7 +86,7 @@ float convergence(vec2 entry) {
 
 float beamGain(vec3 sample_position, vec3 light, vec3 refracted_direction, float water_distance, vec2 footprint) {
     if (water_distance <= 0.0) return 1.0;
-    vec2 entry_xz = cameraPosition.xz + ((sample_position - eyePoint()) + water_distance * refracted_direction).xz;
+    vec2 entry_xz = cameraPosition.xz + ((sample_position - eye_in_grid()) + water_distance * refracted_direction).xz;
     vec2 slope = textureLod(swellTex, fract(entry_xz / 64.0), 0.0).zw * KV_SWELL;
     // Integer periods in the 65536 m and 65536 s rebasing windows.
     const float cycles = 2427.0 / 65536.0;
@@ -103,7 +103,7 @@ float beamGain(vec3 sample_position, vec3 light, vec3 refracted_direction, float
 // its exact endpoint, so it does not need a low-resolution depth approximation.
 // Evaluate the directional source before integrating the three channels.
 vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_length) {
-    if (worldKind(voxel) == KV_SOLID) return vec3(0.0);
+    if (voxel_kind(voxel) == KV_SOLID) return vec3(0.0);
     vec3 light = keyDir();
     vec3 refracted_direction = refractedSun(light);
     float anisotropy = 0.4;
@@ -174,10 +174,10 @@ void main() {
     float slice_start = fogRange(float(slice_index)), slice_end = fogRange(float(slice_index + 1));
     float slice_length = slice_end - slice_start;
     vec3 eye_offset = ray * (0.5 * (slice_start + slice_end));
-    vec3 sample_position = eyePoint() + eye_offset;
+    vec3 sample_position = eye_in_grid() + eye_offset;
     vec3 world_position = cameraPosition.xyz + eye_offset;
     ivec3 cell = ivec3(floor(sample_position));
-    uvec2 voxel = worldLoad(cell);
+    uvec2 voxel = load_voxel(cell);
     if (isEyeInWater == 1) {
         vec3 incident = slice_start > 56.0 ? vec3(0.0) : submergedSource(sample_position, ray, voxel, slice_length);
         imageStore(colorimg7, output_pixel, vec4(incident, slice_length));

@@ -64,7 +64,7 @@ void main() {
         directory[slot] = directory[slot + 1u] = 0u;
     }
     for (uint face = 0u; face < 6u; face++)
-        directory[face_table_base + invocation_index + uint(cellCount) * face] = 0u;
+        directory[face_table_base + invocation_index + uint(voxel_count) * face] = 0u;
     uint slot = regional_brick_address(int(invocation_index));
     directory[slot] = directory[slot + 1u] = directory[slot + 2u] = 0u;
 }

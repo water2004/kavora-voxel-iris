@@ -10,8 +10,8 @@ void main() {
     int output_lobe = 3 * probe_index;
     int cluster = cluster_base(probe_index);
     invalidate_cluster(cluster);
-    uvec2 center_voxel = worldLoad(cell);
-    uint center_kind = worldKind(center_voxel);
+    uvec2 center_voxel = load_voxel(cell);
+    uint center_kind = voxel_kind(center_voxel);
     if (center_kind == KV_UNKNOWN || center_kind == KV_SOLID) {
         probe_data[output_lobe] = probe_data[output_lobe + 1] = probe_data[output_lobe + 2] = uvec2(0);
         return;
@@ -27,8 +27,8 @@ void main() {
     for (int neighbor_index = 0; KV_GI_FILTER > 0.0 && neighbor_index < 6; neighbor_index++) {
         ivec3 neighbor_offset = face_step(neighbor_index);
         if (!in_probe_grid(probe_cell + neighbor_offset)) continue;
-        uvec2 neighbor_voxel = worldLoad(cell + neighbor_offset);
-        uint neighbor_kind = worldKind(neighbor_voxel);
+        uvec2 neighbor_voxel = load_voxel(cell + neighbor_offset);
+        uint neighbor_kind = voxel_kind(neighbor_voxel);
         if (neighbor_kind == KV_UNKNOWN || neighbor_kind == KV_SOLID || neighbor_kind == KV_GLASS
             || center_kind == KV_GLASS)
             continue;

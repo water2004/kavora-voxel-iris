@@ -77,7 +77,7 @@ void main() {
     // Its motion belongs to the hand, even over an opaque hand pixel.
     bool has_transparent = front.found && transparent_layer.material != MAT_NONE
                            && (!opaque_hand || transparent_layer.material == MAT_HAND);
-    bool is_water = has_transparent && isWater(transparent_layer.material);
+    bool is_water = has_transparent && is_water_material(transparent_layer.material);
     bool is_glass_pane = has_transparent && !is_water;
 
     // Glass sees the clouds behind it. Water ends the cloud ray at its

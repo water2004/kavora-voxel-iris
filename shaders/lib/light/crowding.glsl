@@ -23,6 +23,6 @@ float crowding_weight(int tile, vec3 receiver_position) {
 
 float isolated_share(int tile, vec3 receiver) {
     if (lamp_tiles[tile].source_count > sparse_lamp_capacity) return 0.0;
-    float full_halo = voxel_support(receiver - eyePoint(), LAMP_RADIUS);
+    float full_halo = voxel_support(receiver - eye_in_grid(), LAMP_RADIUS);
     return full_halo * (1.0 - crowding_weight(tile, receiver));
 }

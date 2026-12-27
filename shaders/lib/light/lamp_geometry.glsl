@@ -27,7 +27,7 @@ LampGeometry model_geometry(int material, uint model) {
 
     ivec3 lower = findLSB(axes), upper = findMSB(axes);
     ivec3 span = upper - lower;
-    bool sprite = isFoliage(material) || coral(material) || crystal(material);
+    bool sprite = is_foliage(material) || coral(material) || crystal(material);
     // A buried cube may submit only its exposed side. Do not move its
     // source as neighbours hide or reveal faces.
     bool boundary_only = all(equal(axes & 254u, uvec3(0u)));
@@ -65,7 +65,7 @@ BlockLamp block_lamp(int block_class, uint model, float level, vec3 tint) {
 }
 
 BlockLamp block_lamp(uvec2 voxel) {
-    return block_lamp(cell_class(voxel.x), voxel.y, cellGlow(voxel.x), emitter_tint(voxel.x));
+    return block_lamp(cell_class(voxel.x), voxel.y, cell_light_level(voxel.x), emitter_tint(voxel.x));
 }
 
 LampGeometry take_lamp_part(inout BlockLamp lamp) {

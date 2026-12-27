@@ -4,8 +4,8 @@
 // A tile can be rebuilt without changing any light at its receivers.
 const uint lamp_field_changed = 16u;
 // One tile is one scroll step of the voxel window. A source brick is 4³.
-const int receiver_tile_edge = 8;
-const int receiver_tile_count = cellCount / (receiver_tile_edge * receiver_tile_edge * receiver_tile_edge);
+const int receiver_tile_edge = voxel_scroll_step;
+const int receiver_tile_count = voxel_count / (receiver_tile_edge * receiver_tile_edge * receiver_tile_edge);
 const int sparse_lamp_capacity = 8;
 // A bit per 4³ source brick, plus a summary of the occupied words.
 // The same index covers the near list and every extended shadow caster.
@@ -53,27 +53,27 @@ layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
 // The stationary field holds all directions for secondary hits and volumes.
 // Its low 24 bits in x hold the local emission for volumes only. The
 // primary surface field omits the part traced at the actual receiver.
-const int surface_lamp_base = cellCount;
-const int bounce_base = surface_lamp_base + 3 * cellCount;
-const int prepared_lamp_base = bounce_base + cellCount / 8;
+const int surface_lamp_base = voxel_count;
+const int bounce_base = surface_lamp_base + 3 * voxel_count;
+const int prepared_lamp_base = bounce_base + voxel_count / 8;
 
 int surface_lamp_index(int world_slot) {
     return surface_lamp_base + 3 * world_slot;
 }
 
 uvec2 stationary_lamp_field(ivec3 cell) {
-    if (!worldContains(cell)) return uvec2(0);
+    if (!in_voxel_window(cell)) return uvec2(0);
     return lamp_data[world_slot_index(cell)];
 }
 
 int receiver_tile_index(ivec3 cell) {
     ivec3 tile = wrapped_world_cell(cell) / receiver_tile_edge;
-    return flatten(tile.xzy, extent.xz / receiver_tile_edge);
+    return flatten(tile.xzy, voxel_extent.xz / receiver_tile_edge);
 }
 
 // The per-pixel path may offset a surface just outside the volume.
 int receiver_tile_index(vec3 receiver_position) {
-    return receiver_tile_index(clamp(ivec3(floor(receiver_position)), ivec3(0), extent - 1));
+    return receiver_tile_index(clamp(ivec3(floor(receiver_position)), ivec3(0), voxel_extent - 1));
 }
 
 // Use the same XZY order for the 27-bit neighborhood here and in prepare6.
@@ -100,7 +100,7 @@ bool corner_is_open(uint mask, ivec3 offset) {
 
 int bounce_index(ivec3 cell) {
     ivec3 bounce_cell = wrapped_world_cell(cell) >> 1;
-    return bounce_base + flatten(bounce_cell.xzy, extent.xz / 2);
+    return bounce_base + flatten(bounce_cell.xzy, voxel_extent.xz / 2);
 }
 
 // The sparse list and dense brick mask describe the same world lights.

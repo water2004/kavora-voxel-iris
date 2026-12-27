@@ -33,13 +33,13 @@ float held_light_change(vec3 eye_offset) {
 }
 
 bool lamp_field_updated(ivec3 cell) {
-    return worldContains(cell) && (tile_changes[receiver_tile_index(cell)] & lamp_field_changed) != 0u;
+    return in_voxel_window(cell) && (tile_changes[receiver_tile_index(cell)] & lamp_field_changed) != 0u;
 }
 
 // Tile flags schedule work. They do not measure the radiance change at
 // a pixel. Use the entire potentially affected area for validation, even
 // if no ray from a cell centre happened to cross the edited geometry.
 bool lamp_paths_edited(ivec3 receiver) {
-    return worldContains(receiver) && (tile_changes[receiver_tile_index(receiver)] & brick_light_changed) != 0u;
+    return in_voxel_window(receiver) && (tile_changes[receiver_tile_index(receiver)] & brick_light_changed) != 0u;
 }
 #endif

@@ -3,24 +3,24 @@
 #include "/lib/light/history.glsl"
 #include "/lib/water/medium.glsl"
 bool probe_needs_refresh(ivec3 cell) {
-    ivec3 previous_probe = cell - ivec3(floor(eyePoint() - camera_displacement())) + probe_extent / 2;
+    ivec3 previous_probe = cell - ivec3(floor(eye_in_grid() - camera_displacement())) + probe_extent / 2;
     int mask = KV_GI_INTERVAL - 1;
-    int phase = (cell.y + ((cell.z + cellOrigin().z) >> 4)) & mask;
-    return frameCounter <= 1 || !in_probe_grid(previous_probe) || windowMoved() || phase == (frameCounter & mask)
+    int phase = (cell.y + ((cell.z + voxel_origin().z) >> 4)) & mask;
+    return frameCounter <= 1 || !in_probe_grid(previous_probe) || voxel_window_moved() || phase == (frameCounter & mask)
            || brick_was_edited(cell) || lamp_field_updated(cell)
-           || held_light_change(vec3(cell) + 0.5 - eyePoint()) >= 1.0;
+           || held_light_change(vec3(cell) + 0.5 - eye_in_grid()) >= 1.0;
 }
 
 float probe_sky_access(ivec3 cell, uvec2 origin_voxel) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
-    if (origin_voxel.x != 0u) return skyAccess(origin_voxel);
+    if (origin_voxel.x != 0u) return voxel_sky_access(origin_voxel);
     float best = -1.0;
     const ivec3 dirs[6] =
         ivec3[6](ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 1, 0), ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1));
     for (int direction_index = 0; direction_index < 6; direction_index++) {
-        uvec2 neighbor_voxel = worldLoad(cell + dirs[direction_index]);
-        if (neighbor_voxel.x != 0u) best = max(best, skyAccess(neighbor_voxel));
+        uvec2 neighbor_voxel = load_voxel(cell + dirs[direction_index]);
+        if (neighbor_voxel.x != 0u) best = max(best, voxel_sky_access(neighbor_voxel));
     }
     return best >= 0.0 ? best : float(eyeBrightnessSmooth.y) / 240.0;
 }
@@ -40,20 +40,20 @@ struct ProbeIllumination {
 
 vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal, bool submerged,
                         ProbeIllumination illumination) {
-    float sky_access = skyAccess(voxel);
+    float sky_access = voxel_sky_access(voxel);
     // Only higher bounces cross a frame boundary. Reuse the previous
     // incident hemisphere at this exact world cell, never its camera image.
     int face = face_normal.x != 0.0 ? 0 : face_normal.y != 0.0 ? 1 : 2;
     int side = int(face_normal[face] < 0.0);
     vec3 ambient =
         illumination.sky * mix(sky_access, sky_access * sky_access, 0.45) * (0.65 + 0.35 * face_normal.y);
-    vec3 previous_eye = eyePoint() - camera_displacement();
+    vec3 previous_eye = eye_in_grid() - camera_displacement();
     ivec3 previous_probe = adjacent - ivec3(floor(previous_eye)) + probe_extent / 2;
     if (KV_GI_FEEDBACK > 0.0 && in_probe_grid(previous_probe)) {
         // Edits already replace the direct term below. Discarding the previous
         // bounce for an entire workgroup would stamp its bounds onto the room.
         bool reset = frameCounter <= 1
-                     || held_light_change(vec3(adjacent) + 0.5 - eyePoint()) >= 1.0;
+                     || held_light_change(vec3(adjacent) + 0.5 - eye_in_grid()) >= 1.0;
         float feedback = KV_GI_FEEDBACK * probe_window_weight(vec3(adjacent) + 0.5 - previous_eye);
         if (reset) {
             // The outer field integrates the current stationary lamps. It
@@ -75,9 +75,9 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
                                     : vec3(smoothstep(0.68, 1.0, sky_access));
         flux += illumination.direct * cosine * sun_transmission;
     }
-    vec3 albedo = worldAlbedo(voxel);
+    vec3 albedo = cell_color(voxel.x);
     vec3 outgoing =
-        min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * emitter_tint(voxel.x) * worldEmission(voxel) * 0.06;
+        min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * emitter_tint(voxel.x) * cell_light_level(voxel.x) * 0.06;
     if (kind == KV_LEAVES && !submerged) outgoing += albedo * albedo * foliage_skylight(face_normal, sky_access);
     return min(vec3(3.0), outgoing);
 }
@@ -104,15 +104,15 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         ivec3 cell_step = offset * axis;
         ray_cell += cell_step;
         boundary_distances += vec3(axis) * stride;
-        uvec2 voxel = worldLoad(ray_cell);
-        uint kind = worldKind(voxel);
+        uvec2 voxel = load_voxel(ray_cell);
+        uint kind = voxel_kind(voxel);
         if (kind == KV_UNKNOWN) break;
         bool submerged = last_kind == KV_WATER;
         last_kind = kind;
         last_voxel = voxel;
         if (kind == KV_AIR || kind == KV_THIN) continue;
-        if (cellId(voxel.x) == MAT_LAVA)
-            return throughput * exp(-water_optical_depth) * molten(worldAlbedo(voxel));
+        if (cell_material(voxel.x) == MAT_LAVA)
+            return throughput * exp(-water_optical_depth) * molten(cell_color(voxel.x));
         if (kind == KV_GLASS || kind == KV_WATER) {
             float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
             float path = exit_distance - entry_distance;
@@ -124,7 +124,7 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         if (kind == KV_PARTIAL) {
             float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
             vec3 inverse_direction = mix(-stride, stride, greaterThanEqual(ray_direction, vec3(0.0)));
-            if (!shapeHit(ray_cell, voxel, vec3(origin.cell - ray_cell) + 0.5, inverse_direction, entry_distance,
+            if (!voxel_shape_hit(ray_cell, voxel, vec3(origin.cell - ray_cell) + 0.5, inverse_direction, entry_distance,
                           exit_distance, face_normal))
                 continue;
         }
@@ -132,7 +132,7 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         if (water_optical_depth.x > 0.0) throughput *= exp(-water_optical_depth);
         return throughput * outgoing;
     }
-    float sky_access = last_voxel.x != 0u ? skyAccess(last_voxel) : origin.sky_access;
+    float sky_access = last_voxel.x != 0u ? voxel_sky_access(last_voxel) : origin.sky_access;
 // Opposite rays use opposite signs of the same cached sky gradient.
 #ifdef KV_END
     vec3 horizon = illumination.sky + (sky_lobe < 0 ? -1.0 : 1.0) * airLight(abs(sky_lobe)) * KV_SKY;
@@ -151,8 +151,8 @@ void main() {
     ivec3 cell = probe_grid_origin() + probe_cell;
     int draft_lobe = draft_lobe_base + 3 * draft_probe_index(cell);
     if (!probe_needs_refresh(cell)) return;
-    uvec2 origin_voxel = worldLoad(cell);
-    uint origin_kind = worldKind(origin_voxel);
+    uvec2 origin_voxel = load_voxel(cell);
+    uint origin_kind = voxel_kind(origin_voxel);
     if (origin_kind == KV_UNKNOWN || origin_kind == KV_SOLID) {
         probe_data[draft_lobe] = probe_data[draft_lobe + 1] = probe_data[draft_lobe + 2] = uvec2(0);
         return;
@@ -166,7 +166,7 @@ void main() {
     vec3 axis_weights = vec3(0.0);
     // Complementary latitudes and azimuths at adjacent probes. Anchor to the
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
-    ivec3 world_cell = cell + cellOrigin().xyz;
+    ivec3 world_cell = cell + voxel_origin().xyz;
     int layer = (world_cell.x + 3 * world_cell.y + 5 * world_cell.z) & 7;
     ProbeOrigin origin = ProbeOrigin(cell, origin_voxel, origin_kind, probe_sky_access(cell, origin_voxel));
     ProbeIllumination illumination = ProbeIllumination(sky, direct, light_direction);

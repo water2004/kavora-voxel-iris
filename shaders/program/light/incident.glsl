@@ -17,7 +17,7 @@ vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
 // No extra emitter draw, inverse probability or second visibility test.
 float traced_emission(uvec2 cell, vec3 displacement) {
     if (!indexed_lamp(cell.x)) return 1.0;
-    float reach = lamp_reach(cellGlow(cell.x));
+    float reach = lamp_reach(cell_light_level(cell.x));
     return smoothstep(0.25, 1.0, dot(displacement, displacement) / (reach * reach));
 }
 
@@ -26,7 +26,7 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) 
     float sky_escape = 0.0;
     if (support > 0.0) {
         OpticalHit hit;
-        if (trace_world_ray(origin, direction, length(vec3(extent)), hit, transmission)) {
+        if (trace_world_ray(origin, direction, length(vec3(voxel_extent)), hit, transmission)) {
             float weight = min(support, voxel_support(hit.point));
             Shading shaded = shade_hit(hit, direction, DRY);
             vec3 displacement = hit.point - origin;
@@ -36,7 +36,7 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) 
             if (weight < 1.0) incoming = mix(diffuse_boundary(direction, skylight, 0.0), incoming, weight);
             return incoming;
         }
-        vec3 room = vec3(extent) * 0.5 - sign(direction) * origin;
+        vec3 room = vec3(voxel_extent) * 0.5 - sign(direction) * origin;
         vec3 distance_to_edge = room / max(abs(direction), vec3(1e-6));
         if (direction.y > 0.0 && distance_to_edge.y < min(distance_to_edge.x, distance_to_edge.z))
             sky_escape = support;

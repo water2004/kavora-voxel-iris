@@ -24,7 +24,7 @@ vec2 unpack_block_and_corner(float encoded) {
 vec2 pack_surface_meta(int surface_class, float depth, float visibility, float emission,
                        float mask_coverage, vec2 wind_motion) {
     vec2 detail = round(clamp(vec2(depth, visibility), 0.0, 1.0) * 255.0);
-    if (isFoliage(block_material(surface_class))) detail = 128.0 + round(clamp(wind_motion, -1.0, 1.0) * 127.0);
+    if (is_foliage(block_material(surface_class))) detail = 128.0 + round(clamp(wind_motion, -1.0, 1.0) * 127.0);
     float source = round(emission * 15.0) + 4096.0 * ceil(15.0 * clamp(mask_coverage, 0.0, 1.0));
     return vec2(float(surface_class) * 256.0 + detail.x, source + 16.0 * detail.y) / 65535.0;
 }
@@ -74,7 +74,7 @@ SurfaceLighting unpack_surface_lighting(vec4 face_meta) {
     uint packed_light = uint(round(face_meta.w * 65535.0));
     float emission = float(packed_light & 15u) / 15.0;
     int emitter = indexed_lamp(material_id, emission) ? surface_class : MAT_NONE;
-    float visibility = isFoliage(material_id) ? 1.0 : float((packed_light >> 4u) & 255u) / 255.0;
+    float visibility = is_foliage(material_id) ? 1.0 : float((packed_light >> 4u) & 255u) / 255.0;
     return SurfaceLighting(material_id, emitter, emission, visibility, float(packed_light >> 12u) / 15.0);
 }
 

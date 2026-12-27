@@ -29,7 +29,7 @@ vec3 waveNormal(vec3 surface_position, vec3 view_ray, float distance_to_eye, flo
     vec4 wave = (KV_SWELL * swell_sample + KV_CHOP * chop_sample) * wind;
     vec2 slope = wave.zw;
     if (geometric_normal.y > 0.92)
-        slope += rainPatch(eyePoint() + surface_position, footprint.x, false)[2].xz * sky_access;
+        slope += rainPatch(eye_in_grid() + surface_position, footprint.x, false)[2].xz * sky_access;
     vec3 wave_normal = normalize(geometric_normal - vec3(slope.x, 0.0, slope.y));
     slope_deviation = 0.004
                       + wind * 0.031

@@ -44,7 +44,7 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     int tile = receiver_tile_index(vec3(cell) + 0.5);
     int source_count = int(lamp_tiles[tile].source_count);
     if (source_count == 0) return masks;
-    vec3 origin = vec3(cell) + 0.5 - eyePoint();
+    vec3 origin = vec3(cell) + 0.5 - eye_in_grid();
     vec4 clip = gbufferProjection * gbufferModelView * vec4(origin, 1.0);
     if (max(abs(clip.x), abs(clip.y)) > clip.w + 2.9 || dot(origin, origin) > 26.0 * 26.0) return masks;
     // Deep air cells rarely host a surface. Omitting them, like

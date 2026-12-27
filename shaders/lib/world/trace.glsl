@@ -6,14 +6,14 @@
 bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit surface_hit,
                      out vec3 transmittance) {
     transmittance = vec3(1.0);
-    OpticalRay ray = OpticalRay(ray_origin, cellSpace(ray_origin), ray_direction, grid_inverse(ray_direction));
+    OpticalRay ray = OpticalRay(ray_origin, camera_to_grid(ray_origin), ray_direction, grid_inverse(ray_direction));
     ivec3 cell = ivec3(floor(ray.grid_origin));
     ivec3 step_direction = ivec3(sign(ray.direction));
     vec3 crossing_stride = abs(ray.inverse_direction);
     vec3 next_crossing = first_crossing(ray.grid_origin, ray.direction, ray.inverse_direction);
     vec3 entry_normal = vec3(0.0);
     float entry_distance = 0.0;
-    while (entry_distance < reach && worldContains(cell)) {
+    while (entry_distance < reach && in_voxel_window(cell)) {
         // The brick pass sets one bit per potential surface, including
         // cutouts. Skip the full 4x4x4 brick only if both words are empty.
         uvec2 surfaces = optical_surfaces[local_brick_index(cell)];
@@ -41,7 +41,7 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, out Optic
         bool occupied = (occupancy & (1u << (bit_index & 31))) != 0u;
         uint record = occupied ? directory[cell_geometry_address(cell)] : 0u;
         uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
-        if (kind == KV_GLASS && cellId(record) != MAT_ICE) {
+        if (kind == KV_GLASS && cell_material(record) != MAT_ICE) {
             transmittance *= glass_transmission(record & geometry_payload, segment_end - entry_distance);
         } else if (kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_WATER) {
             if (optical_cell_hit(ray, cell, record, kind, entry_normal, entry_distance, segment_end, surface_hit))

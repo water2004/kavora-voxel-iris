@@ -92,15 +92,15 @@ bool indexed_lamp(int material_id, float level) {
     return level > 0.0 && material_id != MAT_LAVA && material_id != MAT_ENTITY;
 }
 
-bool isFoliage(int id) {
+bool is_foliage(int id) {
     return id == MAT_LEAVES || id == MAT_FOLIAGE;
 }
 
-bool isWater(int id) {
+bool is_water_material(int id) {
     return id == MAT_WATER || id == MAT_COLORED_WATER;
 }
 
-bool isGlassBlock(int id) {
+bool is_glass_block(int id) {
     return id == MAT_TINTED_GLASS || id == MAT_CLEAR_GLASS || id == MAT_ICE;
 }
 

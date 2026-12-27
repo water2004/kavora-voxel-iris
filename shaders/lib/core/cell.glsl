@@ -7,10 +7,11 @@ const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u, KV_LEAVES
 #include "/lib/surface/emission.glsl"
 #include "/lib/surface/emitter_material.glsl"
 
-// 3D voxel grid dimensions (128 x 64 x 128 blocks) centered around the camera,
-// snapped to 8-block boundaries so voxel addresses stay stable as the player moves.
-const ivec3 extent = ivec3(128, 64, 128);
-const int cellCount = extent.x * extent.y * extent.z;
+// One cell per block. The window scrolls in whole tiles, which also
+// defines the guaranteed overlap used by every near-field receiver.
+const ivec3 voxel_extent = ivec3(128, 64, 128);
+const int voxel_count = voxel_extent.x * voxel_extent.y * voxel_extent.z;
+const int voxel_scroll_step = 8;
 
 // Lamp visibility and temporal invalidation must choose the same side
 // of a face. This bias is in blocks along the geometric normal.
@@ -26,28 +27,28 @@ ivec3 face_step(int face) {
 
 // World integer block coordinate of voxel cell (0, 0, 0).
 ivec3 cell_origin_at(ivec3 camera_block) {
-    return ((camera_block + 4) & ~7) - extent / 2;
+    return ((camera_block + voxel_scroll_step / 2) & ~(voxel_scroll_step - 1)) - voxel_extent / 2;
 }
 
-ivec3 cellOrigin() {
+ivec3 voxel_origin() {
     return cell_origin_at(cameraPositionInt);
 }
 
 // Camera eye position expressed in voxel-grid coordinates.
-vec3 eyePoint() {
-    return vec3(cameraPositionInt - cellOrigin()) + cameraPositionFract;
+vec3 eye_in_grid() {
+    return vec3(cameraPositionInt - voxel_origin()) + cameraPositionFract;
 }
 
 // Converts a camera-relative world position into voxel-grid coordinates.
-vec3 cellSpace(vec3 pos_relative_to_camera) {
-    return pos_relative_to_camera + eyePoint();
+vec3 camera_to_grid(vec3 pos_relative_to_camera) {
+    return pos_relative_to_camera + eye_in_grid();
 }
 
 // The grid moves by eight blocks. Blend over one scroll step inside its
 // guaranteed footprint so a scroll cannot change a ray's support abruptly.
 float voxel_support(vec3 eye_offset, float radius) {
-    vec3 room = vec3(extent) * 0.5 - 4.0 - abs(eye_offset) - radius;
-    return smoothstep(0.0, 8.0, min(room.x, min(room.y, room.z)));
+    vec3 room = vec3(voxel_extent) * 0.5 - 0.5 * voxel_scroll_step - abs(eye_offset) - radius;
+    return smoothstep(0.0, float(voxel_scroll_step), min(room.x, min(room.y, room.z)));
 }
 
 float voxel_support(vec3 eye_offset) {
@@ -57,7 +58,7 @@ float voxel_support(vec3 eye_offset) {
 // Local geometry fades relative to the eye before the eight-block
 // recentering step can remove a sampled cell. Input is in cell space.
 float voxel_window_weight(vec3 sample_position) {
-    vec3 eye_offset = sample_position - eyePoint();
+    vec3 eye_offset = sample_position - eye_in_grid();
     return (1.0 - smoothstep(37.0, 53.0, length(eye_offset.xz)))
            * (1.0 - smoothstep(12.0, 21.0, abs(eye_offset.y)));
 }
@@ -67,13 +68,13 @@ bool resident(ivec3 voxel_pos, ivec3 grid_size) {
     return all(lessThan(uvec3(voxel_pos), uvec3(grid_size)));
 }
 
-bool worldContains(ivec3 cell) {
-    return resident(cell, extent);
+bool in_voxel_window(ivec3 cell) {
+    return resident(cell, voxel_extent);
 }
 
 uniform ivec3 previousCameraPositionInt;
-bool windowMoved() {
-    return cell_origin_at(previousCameraPositionInt) != cellOrigin();
+bool voxel_window_moved() {
+    return cell_origin_at(previousCameraPositionInt) != voxel_origin();
 }
 
 const uint model_bits = (1u << 27u) - 1u;
@@ -98,7 +99,7 @@ float attachment_plane(int side) {
 // A waterlogged model and its fluid share a cell. Only the model contributes
 // geometry. Both may contribute to the five sky bits above it.
 uint model_vertex(int block_class, vec3 offset_to_center, vec3 normal) {
-    if (isWater(block_material(block_class))) return 0u;
+    if (is_water_material(block_material(block_class))) return 0u;
     if (attached_faces(block_class)) return attachment_face(offset_to_center, normal);
     // Nine positions per axis, including both ends of the block.
     ivec3 vertex = ivec3(clamp(round(4.0 - offset_to_center * 0.125), 0.0, 8.0));
@@ -114,10 +115,6 @@ uvec3 unpack_model_axes(uint bounds) {
     return (uvec3(bounds) >> uvec3(0, 9, 18)) & 511u;
 }
 
-uvec3 modelAxes(uvec2 voxel) {
-    return unpack_model_axes(voxel.y);
-}
-
 float captured_sky_light(uint bounds) {
     return float(max(0, findMSB(bounds >> 27u))) * 0.25;
 }
@@ -128,11 +125,11 @@ float captured_sky_light(uint bounds) {
 //   bit  26:     non-water flag (so waterlogged blocks beat water)
 //   bits 18..25: block class (material and shape flag)
 //   bits  0..17: 6-bit-per-channel RGB color
-uint encodeCell(int block_class, float light_level, vec3 block_color) {
+uint encode_cell(int block_class, float light_level, vec3 block_color) {
     int material_id = block_material(block_class);
     if (material_id == MAT_COLORED_WATER) block_color = water_chroma(block_color);
     uvec3 rgb6 = uvec3(round(clamp(block_color, 0.0, 1.0) * 63.0));
-    return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(!isWater(material_id)) << 26u)
+    return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(!is_water_material(material_id)) << 26u)
            | (uint(block_class & 255) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
 }
 
@@ -140,27 +137,27 @@ int cell_class(uint packed_cell) {
     return int((packed_cell >> 18u) & 255u);
 }
 
-int cellId(uint packed_cell) {
+int cell_material(uint packed_cell) {
     return block_material(cell_class(packed_cell));
 }
 
-float cellGlow(uint packed_cell) {
+float cell_light_level(uint packed_cell) {
     return float(packed_cell >> 28u) / 15.0;
 }
 
-vec3 cellColor(uint packed_cell) {
+vec3 cell_color(uint packed_cell) {
     return vec3((uvec3(packed_cell) >> uvec3(12, 6, 0)) & 63u) / 63.0;
 }
 
 // Fraction of light transmitted through a voxel cell during GI / shadow ray marching (1 = air, 0 = opaque solid).
-vec3 transmission(uint packed_cell) {
+vec3 cell_transmission(uint packed_cell) {
     if (packed_cell == 0u) return vec3(1.0);
-    int material_id = cellId(packed_cell);
+    int material_id = cell_material(packed_cell);
     if (material_id == MAT_LEAVES) return vec3(0.42, 0.61, 0.34);
     if (material_id == MAT_FOLIAGE) return vec3(0.84, 0.91, 0.77);
-    if (material_id == MAT_TINTED_GLASS) return mix(vec3(0.1), cellColor(packed_cell), 0.82);
+    if (material_id == MAT_TINTED_GLASS) return mix(vec3(0.1), cell_color(packed_cell), 0.82);
     if (material_id == MAT_CLEAR_GLASS || material_id == MAT_ICE) return vec3(0.94);
-    if (material_id >= MAT_WARM_LIGHT || cellGlow(packed_cell) > 0.0) return vec3(0.68);
+    if (material_id >= MAT_WARM_LIGHT || cell_light_level(packed_cell) > 0.0) return vec3(0.68);
     return vec3(0.0);
 }
 #endif

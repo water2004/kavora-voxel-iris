@@ -54,12 +54,12 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
                          int face_mapping, out OpticalHit surface_hit) {
     bool crossed_plane = face_mapping == CROSSED_SPRITE;
     vec3 point = ray.camera_relative_origin + ray.direction * hit_distance;
-    vec3 local_position = cellSpace(point) - vec3(cell) - 0.5;
+    vec3 local_position = camera_to_grid(point) - vec3(cell) - 0.5;
     uint face_reference = lookup_face_reference(cell, face_normal, crossed_plane);
     // A solid proxy can fall back to its cell color. Without a sprite
     // a crossed or attached sheet would become a solid rectangle.
     if (face_reference == 0u) {
-        surface_hit = OpticalHit(point, face_normal, cellColor(voxel.x), vec2(0.0), -1.0,
+        surface_hit = OpticalHit(point, face_normal, cell_color(voxel.x), vec2(0.0), -1.0,
                                  vec3(0.0), vec3(0.0), voxel, cell, 0.0);
         return !crossed_plane && !attached_faces(cell_class(voxel.x));
     }
@@ -75,7 +75,7 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
         texture_tangent = vec3(face_normal.z, 0.0, -face_normal.x);
         texture_bitangent = vec3(0.0, -1.0, 0.0);
     } else if (face_mapping == PARTIAL_FACE) {
-        uvec3 occupied_axes = modelAxes(voxel);
+        uvec3 occupied_axes = unpack_model_axes(voxel.y);
         // Partial faces span the captured bounds, quantized to eighths of
         // a block. Thin faces retain their original block-space UV mapping.
         vec3 bounds_min = vec3(findLSB(occupied_axes)) * 0.125;
@@ -98,11 +98,11 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
     vec2 atlas_uv =
         clamp(mix(sprite_min, sprite_max, sprite_uv), sprite_min + margin, sprite_max - margin) / atlas_size;
     vec4 albedo_sample = textureLod(blockAtlas, atlas_uv, mip);
-    bool emissive = worldEmission(voxel) > 0.0;
+    bool emissive = cell_light_level(voxel.x) > 0.0;
     if (albedo_sample.a < 0.5 && (crossed_plane || attached_faces(cell_class(voxel.x))
-                                  || cellId(voxel.x) == MAT_LEAVES || emissive))
+                                  || cell_material(voxel.x) == MAT_LEAVES || emissive))
         return false;
-    vec3 color = mix(cellColor(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
+    vec3 color = mix(cell_color(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
     float mask_coverage = emissive ? sprite_mask_coverage(sprite_region) : 0.0;
     surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent,
                              voxel, cell, mask_coverage);
@@ -151,8 +151,8 @@ bool cutout_hit(OpticalRay ray, ivec3 cell, uvec2 voxel, float entry_distance,
 // a self-hit, but still test cutout planes ahead of the ray origin.
 bool optical_cell_hit(OpticalRay ray, ivec3 cell, uint record, uint kind, vec3 entry_normal,
                       float entry_distance, float exit_distance, out OpticalHit surface_hit) {
-    uvec2 voxel = worldLoad(cell);
-    int material_id = cellId(voxel.x);
+    uvec2 voxel = load_voxel(cell);
+    int material_id = cell_material(voxel.x);
     if (attached_faces(cell_class(voxel.x)) || material_id == MAT_FOLIAGE
         || crystal(material_id) || coral(material_id))
         return cutout_hit(ray, cell, voxel, entry_distance, exit_distance, surface_hit);

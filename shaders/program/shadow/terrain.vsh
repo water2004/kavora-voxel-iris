@@ -31,7 +31,7 @@ void main() {
     vec3 block_center_relative = terrain_block_center(pos_relative_to_camera);
 
     // Match the foliage wind sway used in the main camera pass so plant shadows sway in sync.
-    if (isFoliage(material_id)) {
+    if (is_foliage(material_id)) {
         float sky_light = vertex_light_levels().y;
         vec4 vertex = wind_vertex(pos_relative_to_camera, material_id, at_midBlock.y, sky_light);
         vec2 wind_xz = evaluate_wind(wind_basis[frameCounter & 1], vertex);
@@ -44,11 +44,11 @@ void main() {
                                      mc_midTexCoord, texture_uv, vertex_color.rgb);
 
     // Capture voxel occupancy, face orientation, and block albedo inside the active 3D voxel volume.
-    ivec3 voxel_cell = ivec3(floor(cellSpace(block_center_relative)));
-    if (worldContains(voxel_cell)) {
-        bool water = isWater(material_id);
+    ivec3 voxel_cell = ivec3(floor(camera_to_grid(block_center_relative)));
+    if (in_voxel_window(voxel_cell)) {
+        bool water = is_water_material(material_id);
         if (detailed_block_shadows && !water && !thin_cover(block_class)
-            && !isFoliage(material_id) && !isGlassBlock(material_id) && !coral(material_id))
+            && !is_foliage(material_id) && !is_glass_block(material_id) && !coral(material_id))
             record_corner(voxel_cell, at_midBlock.xyz, texture_uv);
         // Each wall owns the face looking into this cell. Ignore the
         // duplicate back of a sheet so it cannot replace the opposite wall.
@@ -62,7 +62,7 @@ void main() {
                                ? lamp.sprite_color
                                : textureLod(gtexture, mc_midTexCoord, 2.0).rgb * vertex_color.rgb;
         imageAtomicOr(shapeOut, voxel_cell, model | sky_sample(float(vaUV2.y)));
-        imageAtomicMax(sceneOut, voxel_cell, encodeCell(block_class, lamp.level, block_color));
+        imageAtomicMax(sceneOut, voxel_cell, encode_cell(block_class, lamp.level, block_color));
     }
 
     project_shadow_vertex(shadow_view_pos);

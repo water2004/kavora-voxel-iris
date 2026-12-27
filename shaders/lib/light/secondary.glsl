@@ -15,9 +15,9 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
             decode_surface_normal(normal_sample, mat3(hit.tangent, hit.bitangent, hit.face), ambient_occlusion);
     }
     Surface surface =
-        Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, 1.0, skyAccess(hit.cell), 0.0);
+        Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, 1.0, voxel_sky_access(hit.cell), 0.0);
     MaterialSample source =
-        MaterialSample(cellId(hit.cell.x), hit.base, specular_map, cellGlow(hit.cell.x), hit.mask_coverage);
+        MaterialSample(cell_material(hit.cell.x), hit.base, specular_map, cell_light_level(hit.cell.x), hit.mask_coverage);
     // A secondary hit need not have a screen pixel. Query the same regional
     // sources in world space and read the full directional lamp field.
     ProbeLighting probes = sample_probes(surface, FULL_LAMP_FIELD);

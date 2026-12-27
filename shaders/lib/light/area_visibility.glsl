@@ -81,7 +81,7 @@ bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
             // disconnected intervals and multiple layers of glass.
             face.optical_depth += outerProduct(voxel_water_extinction(geometry) * log2(exp(1.0)), distance_in_medium);
         } else {
-            vec3 tint = transmission(geometry & geometry_payload);
+            vec3 tint = cell_transmission(geometry & geometry_payload);
             // Foliage is a single canopy filter per cell, not a volume.
             if (kind == KV_LEAVES) distance_in_medium = vec4(greaterThan(distance_in_medium, vec4(0.0)));
             face.optical_depth -= outerProduct(log2(tint), distance_in_medium);

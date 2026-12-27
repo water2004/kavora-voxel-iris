@@ -32,7 +32,7 @@ bool read_receiver(ivec2 pixel, out ProjectionReceiver receiver) {
     if (!hit.found || voxel_support(hit.position, NEAR_LAMP_RADIUS) <= 0.0) return false;
     vec4 surface = texelFetch(colortex3, pixel, 0);
     vec3 normal = octDecode(surface.xy);
-    vec3 position = cellSpace(hit.position) + normal * lamp_receiver_bias;
+    vec3 position = camera_to_grid(hit.position) + normal * lamp_receiver_bias;
     int tile = receiver_tile_index(position);
     if (lamp_tiles[tile].projected_pages == 0u || isolated_share(tile, position) == 1.0) return false;
 

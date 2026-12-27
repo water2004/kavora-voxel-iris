@@ -42,7 +42,7 @@ struct PreparedLamp {
 // Only cells named by the current emitter masks are ever read. A direct
 // cell address avoids a second lookup and needs no fixed light limit.
 int lamp_record(ivec3 cell) {
-    return prepared_lamp_base + 6 * flatten(cell.xzy, extent.xz);
+    return prepared_lamp_base + 6 * flatten(cell.xzy, voxel_extent.xz);
 }
 
 float prepare_lamp(ivec3 cell, uvec2 voxel) {

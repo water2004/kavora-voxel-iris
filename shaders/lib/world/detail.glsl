@@ -2,7 +2,7 @@
 
 // A single box has at most two distinct vertex coordinates per axis.
 bool has_detail(uvec2 voxel) {
-    return any(greaterThan(bitCount(modelAxes(voxel)), ivec3(2)));
+    return any(greaterThan(bitCount(unpack_model_axes(voxel.y)), ivec3(2)));
 }
 
 bool occupied_inside(uint base, ivec3 position) {

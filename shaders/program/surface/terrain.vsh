@@ -21,7 +21,7 @@ void main() {
     block_texture_center_uv = mc_midTexCoord;
     block_texture_half_size_uv = abs(texture_uv - block_texture_center_uv);
 
-    if (isFoliage(material_id)) {
+    if (is_foliage(material_id)) {
         vec4 vertex = wind_vertex(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
         pos_relative_to_camera.xz += evaluate_wind(wind_basis[frameCounter & 1], vertex);
         wind_motion = normalized_wind_motion(vertex);

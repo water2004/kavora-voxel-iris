@@ -89,12 +89,12 @@ float disocclusion_weight(float expected_distance, float previous_distance, floa
 bool receiver_was_edited(Reprojection motion, HistorySurface previous, vec3 face, float expected_distance,
                          float distance_error) {
     if (motion.sky) return false;
-    vec3 receiver = cellSpace(motion.position);
+    vec3 receiver = camera_to_grid(motion.position);
     if (brick_was_edited(ivec3(floor(receiver - face * lamp_receiver_bias)))
         || brick_was_edited(ivec3(floor(receiver + face * lamp_receiver_bias)))) return true;
     if (previous.sky || distance_error <= 0.025) return false;
     vec3 old_hit = motion.previous_position * (previous.distance_to_eye / expected_distance);
-    return brick_was_edited(ivec3(floor(cellSpace(old_hit - camera_displacement()))));
+    return brick_was_edited(ivec3(floor(camera_to_grid(old_hit - camera_displacement()))));
 }
 
 // Geometry decides whether the previous receiver can be reused. Keep
@@ -185,7 +185,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // here. Limit reuse to colours supported by the current footprint.
     // Unchanged pixels keep their subpixel samples, even in a rebuilt tile.
     bool check_lighting = !motion.sky
-                          && lamp_paths_edited(ivec3(floor(cellSpace(motion.position) + face * lamp_receiver_bias)));
+                          && lamp_paths_edited(ivec3(floor(camera_to_grid(motion.position) + face * lamp_receiver_bias)));
     if (validity.near_edit || check_lighting) stable_geometry = false;
     float unclipped_weight = stable_geometry ? (1.0 - validity.disocclusion) / (1.0 + 0.5 * motion_pixels) : 0.0;
     if (motion.parallax_depth > 0.0 && camera_travel > 1e-4) {

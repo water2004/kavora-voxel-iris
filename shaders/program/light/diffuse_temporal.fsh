@@ -65,7 +65,7 @@ void main() {
     int material = unpack_surface_id(surface);
     if (!temporal_sampling_enabled || material == MAT_ENTITY) return;
     vec3 previous_position = position + camera_displacement();
-    if (isFoliage(material)) previous_position.xz += wind_displacement(surface);
+    if (is_foliage(material)) previous_position.xz += wind_displacement(surface);
     vec2 previous_uv;
     if (!previous_projection(previous_position, previous_uv)) return;
 

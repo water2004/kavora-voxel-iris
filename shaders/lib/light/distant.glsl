@@ -151,7 +151,7 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     // precision even at large world coordinates.
     ivec3 directory_origin = regional_section_origin() * 16;
     // Only now is a negative index outside all searchable sections.
-    ivec3 regional_owner = owner.present ? owner.cell + cellOrigin() - directory_origin : ivec3(-1);
+    ivec3 regional_owner = owner.present ? owner.cell + voxel_origin() - directory_origin : ivec3(-1);
     vec3 receiver = eye_offset + cameraPositionFract + vec3(cameraPositionInt - directory_origin);
 
     // The search visits cell centers, but a source can sit near a face.

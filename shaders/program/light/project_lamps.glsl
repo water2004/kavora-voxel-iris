@@ -66,7 +66,7 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
 
 vec3 evaluate_receiver(ProjectionReceiver hit) {
     vec3 normal = hit.normal;
-    vec3 position = cellSpace(hit.camera_relative);
+    vec3 position = camera_to_grid(hit.camera_relative);
     vec3 receiver = position + normal * lamp_receiver_bias;
     vec3 grid = surface_probe_grid(position, normal);
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));

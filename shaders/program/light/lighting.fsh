@@ -58,7 +58,7 @@ void main() {
     float depth = front_depth(uv);
     InterfaceLayer layer = visible_interface(pixel, depth);
     int interface_id = layer.material;
-    bool is_under_water = material_id != MAT_HAND && isWater(interface_id);
+    bool is_under_water = material_id != MAT_HAND && is_water_material(interface_id);
     if (is_overworld && material_id != MAT_HAND) {
         if (isEyeInWater == 1 && !is_under_water) {
             water = WaterColumn(max(0.05, -opaque.position.y), waterAttenuation(viewerClimate()), sky_light);
@@ -81,7 +81,7 @@ void main() {
     if (trace_diffuse && material_id != MAT_HAND)
         irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, response.highlight.normal);
 
-    LampOwner owner = emitter_owner(cellSpace(opaque.position), flat_face_normal, lighting.emitter_class);
+    LampOwner owner = emitter_owner(camera_to_grid(opaque.position), flat_face_normal, lighting.emitter_class);
     LocalLighting local = camera_lamps(pixel, surface, owner, response);
     Shading shaded = shade_surface(surface, material_id, response, local, water, KV_SHADOW_TAPS, irradiance);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);

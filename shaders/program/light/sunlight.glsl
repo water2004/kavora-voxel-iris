@@ -9,8 +9,8 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
         return waterSunlight(center, direction, refractedSun(direction), path);
     }
     if (kind == KV_SOLID) return vec3(0.0);
-    vec3 eye_offset = center - eyePoint();
-    vec3 transmission = solar_visibility(eye_offset, direction, skyAccess(voxel));
+    vec3 eye_offset = center - eye_in_grid();
+    vec3 transmission = solar_visibility(eye_offset, direction, voxel_sky_access(voxel));
     if (direction.y > 0.04 && peak(transmission) > 0.01) transmission *= cloudShadow(eye_offset);
     return transmission;
 }
@@ -28,8 +28,8 @@ void main() {
     ivec3 probe_cell = probe_coordinates(gl_GlobalInvocationID.xy);
     ivec3 cell = probe_grid_origin() + probe_cell;
     vec3 center = vec3(cell) + 0.5;
-    uvec2 voxel = worldLoad(cell);
-    uint kind = worldKind(voxel);
+    uvec2 voxel = load_voxel(cell);
+    uint kind = voxel_kind(voxel);
     uint transmission = packUnorm4x8(vec4(probe_sunlight(center, voxel, kind), 0.0));
     uvec2 entry = stationary_lamp_field(cell);
     if (kind != KV_UNKNOWN && kind != KV_SOLID && has_moving_lights()) {
@@ -41,7 +41,7 @@ void main() {
         for (int hand = 0; hand < 2; hand++) {
             HeldLight light;
             if (!held_light_at(hand, center, light)) continue;
-            vec3 incoming = light.radiance * lampSegment(center, light.to_light, ivec3(-1));
+            vec3 incoming = light.radiance * lamp_segment_transmission(center, light.to_light, ivec3(-1));
             held_energy += incoming * 0.25;
             held_moment += light.direction * (luminance(incoming) * 0.25);
         }

@@ -47,7 +47,7 @@ int dominant_face_axis(vec3 direction) {
 uint face_address(ivec3 cell, vec3 face_normal) {
     int axis = dominant_face_axis(face_normal);
     int side = axis * 2 + int(face_normal[axis] > 0.0);
-    return face_table_base + uint(flatten(cell.xzy, extent.xz) + cellCount * side);
+    return face_table_base + uint(flatten(cell.xzy, voxel_extent.xz) + voxel_count * side);
 }
 
 // The sprite slot occupies the low 16 bits. Store the signed tangent axis

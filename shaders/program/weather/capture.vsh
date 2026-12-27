@@ -20,6 +20,6 @@ void main() {
         + WEATHER_WIDTH / 2;
     if (any(greaterThanEqual(uvec2(weather_cell), uvec2(WEATHER_WIDTH)))) return;
     uint type = vaUV0.x == 0.0 ? RAIN_COLUMN : SNOW_COLUMN; // Only snow scrolls horizontally.
-    uint roof_height = uint(round(vaPosition.y + eyePoint().y));
+    uint roof_height = uint(round(vaPosition.y + eye_in_grid().y));
     atomicMax(columns[weather_column_index(weather_cell)], encode_weather_column(roof_height, type));
 }

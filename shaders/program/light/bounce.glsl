@@ -7,8 +7,8 @@ vec3 gather_lamp_bounce(ivec3 cell, ivec3 cell_step) {
     vec3 ray_direction = vec3(cell_step);
     for (int step_index = 0; step_index < 8; step_index++) {
         cell += cell_step;
-        uvec2 voxel = worldLoad(cell);
-        uint kind = worldKind(voxel);
+        uvec2 voxel = load_voxel(cell);
+        uint kind = voxel_kind(voxel);
         if (kind == KV_UNKNOWN) break;
         if (kind == KV_AIR || kind == KV_THIN) continue;
         if (kind == KV_GLASS) {
@@ -19,13 +19,13 @@ vec3 gather_lamp_bounce(ivec3 cell, ivec3 cell_step) {
             transmittance *= exp(-voxel_water_extinction(voxel.x));
             continue;
         }
-        if (cellId(voxel.x) == MAT_LAVA) return molten(worldAlbedo(voxel)) * transmittance;
+        if (cell_material(voxel.x) == MAT_LAVA) return molten(cell_color(voxel.x)) * transmittance;
         vec3 face_normal = -ray_direction;
         if (kind == KV_PARTIAL) {
             vec3 inverse_direction = mix(vec3(1e20), ray_direction, notEqual(cell_step, ivec3(0)));
-            if (!shapeHit(cell, voxel, 0.5 - ray_direction, inverse_direction, 0.5, 1.5, face_normal)) continue;
+            if (!voxel_shape_hit(cell, voxel, 0.5 - ray_direction, inverse_direction, 0.5, 1.5, face_normal)) continue;
         }
-        vec3 albedo = worldAlbedo(voxel);
+        vec3 albedo = cell_color(voxel.x);
         vec3 light = lamp_cosine_response(stationary_lamp_field(cell - cell_step), face_normal);
         return transmittance * min(vec3(0.83), albedo * albedo) * light;
     }
@@ -46,7 +46,7 @@ void main() {
     if (lane < 7u) {
         ivec3 cell = tile_origin;
         if (lane != 0u) cell += face_step(int(lane) - 1) * receiver_tile_edge;
-        if (worldContains(cell)) {
+        if (in_voxel_window(cell)) {
             int tile_index = receiver_tile_index(cell);
             if (tile_changes[tile_index] != 0u) atomicOr(dirty, 1u);
             if (lamp_tiles[tile_index].source_count != 0u) atomicOr(lit, 1u);

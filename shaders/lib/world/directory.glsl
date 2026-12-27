@@ -8,7 +8,7 @@
 // Repeated vertices may set the same bit without adding duplicate lamps.
 const uint brick_edited = 1u;
 const uint brick_light_changed = 4u;
-const int local_brick_count = cellCount / (4 * 4 * 4);
+const int local_brick_count = voxel_count / (4 * 4 * 4);
 const ivec3 regional_extent = ivec3(32, 16, 32);
 const int regional_section_count = regional_extent.x * regional_extent.y * regional_extent.z;
 
@@ -33,7 +33,7 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
 };
 
 bool indexed_lamp(uint packed_cell) {
-    return indexed_lamp(cellId(packed_cell), cellGlow(packed_cell));
+    return indexed_lamp(cell_material(packed_cell), cell_light_level(packed_cell));
 }
 
 // The fixed header describes bricks. Large tables live in a runtime-sized
@@ -48,8 +48,8 @@ const uint lamp_model_base = lamp_slot_count;
 const uint shared_model_slot = 1u << 31u;
 const uint sprite_table_base = lamp_model_base + lamp_slot_count;
 const uint face_table_base = sprite_table_base + 2u * sprite_slot_count;
-const uint previous_cell_base = face_table_base + 6u * uint(cellCount);
-const uint regional_brick_base = previous_cell_base + 2u * uint(cellCount);
+const uint previous_cell_base = face_table_base + 6u * uint(voxel_count);
+const uint regional_brick_base = previous_cell_base + 2u * uint(voxel_count);
 const uint regional_brick_count = uint(regional_section_count) * 64u;
 const uint words_per_regional_brick = 3u; // representative and a 64-bit cell mask
 
@@ -79,11 +79,11 @@ ivec3 brick_offset_from_bit(int offset_index) {
 
 int local_brick_index(ivec3 cell) {
     ivec3 brick = cell >> 2;
-    return flatten(brick.xzy, extent.xz / 4);
+    return flatten(brick.xzy, voxel_extent.xz / 4);
 }
 
 bool brick_was_edited(ivec3 cell) {
-    return worldContains(cell) && (brick_flags[local_brick_index(cell)] & brick_edited) != 0u;
+    return in_voxel_window(cell) && (brick_flags[local_brick_index(cell)] & brick_edited) != 0u;
 }
 
 int take_first_bit(inout uvec2 mask) {
@@ -109,22 +109,22 @@ uvec2 brick_box(ivec3 lower, ivec3 upper) {
 }
 
 uvec2 brick_lamp_mask(ivec3 cell) {
-    return worldContains(cell) ? local_sources[local_brick_index(cell)] : uvec2(0);
+    return in_voxel_window(cell) ? local_sources[local_brick_index(cell)] : uvec2(0);
 }
 
 ivec3 wrapped_world_cell(ivec3 cell) {
-    return (cell + cellOrigin()) & (extent - 1);
+    return (cell + voxel_origin()) & (voxel_extent - 1);
 }
 
 int world_slot_index(ivec3 cell) {
     ivec3 slot = wrapped_world_cell(cell);
-    return flatten(slot.xzy, extent.xz);
+    return flatten(slot.xzy, voxel_extent.xz);
 }
 
 // A persistent slot wraps in world space. Convert back to this frame's
 // camera-relative voxel window before fetching a source or its geometry.
 ivec3 cell_from_world_slot(int index) {
-    ivec3 slot = ivec3(index % extent.x, index / (extent.x * extent.z), (index / extent.x) % extent.z);
-    return (slot - cellOrigin()) & (extent - 1);
+    ivec3 slot = ivec3(index % voxel_extent.x, index / (voxel_extent.x * voxel_extent.z), (index / voxel_extent.x) % voxel_extent.z);
+    return (slot - voxel_origin()) & (voxel_extent - 1);
 }
 #endif

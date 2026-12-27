@@ -49,7 +49,7 @@ vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
     mat3 wave = (KV_SWELL * wavePatch(swellTex, world_xz, 64.0, 9.0, footprint)
                  + KV_CHOP * wavePatch(chopTex, world_xz, 16.0, 2.2, footprint))
                 * waveStrength(world_xz);
-    wave += rainPatch(eyePoint() + eye_offset, footprint, true);
+    wave += rainPatch(eye_in_grid() + eye_offset, footprint, true);
     vec3 axis = vec3(0, 1, 0) - wave[2];
     float inverse_length = inversesqrt(dot(axis, axis));
     vec3 wave_normal = axis * inverse_length;

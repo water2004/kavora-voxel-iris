@@ -35,7 +35,7 @@ void main() {
     uint mask = 0u;
     for (int neighbor_index = 0; neighbor_index < 27; neighbor_index++) {
         ivec3 neighbor_cell = tile_origin + receiver_tile_edge * neighbor_tile_offset(neighbor_index);
-        if (!worldContains(neighbor_cell)) continue;
+        if (!in_voxel_window(neighbor_cell)) continue;
         int neighbor = receiver_tile_index(neighbor_cell);
         if (lamp_tiles[neighbor].source_count > sparse_lamp_capacity / 2) mask |= 1u << neighbor_index;
     }

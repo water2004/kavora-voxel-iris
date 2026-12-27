@@ -21,7 +21,7 @@ float causticGain(vec3 sample_position, vec3 light, vec3 bent, float path) {
     float visible = smoothstep(0.075, 0.44, light.y) * (1.0 - 0.58 * rainStrength);
     visible *= 1.0 - smoothstep(28.0, 49.0, depth);
     if (KV_CAUSTICS * visible == 0.0) return 1.0;
-    vec2 entry_xz = cameraPosition.xz + ((sample_position - eyePoint()) + path * bent).xz;
+    vec2 entry_xz = cameraPosition.xz + ((sample_position - eye_in_grid()) + path * bent).xz;
     float wind = waveStrength(entry_xz);
     // The swell changes the entry point over a longer period. Apply its
     // displacement to the short band without tiling it four times as fast.

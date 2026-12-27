@@ -10,12 +10,12 @@ shared uint flags;
 // albedo or captured skylight. Bounce and history still see every edit.
 bool changes_light(uvec2 previous, uvec2 voxel) {
     if ((previous.x >> 18u) != (voxel.x >> 18u)) return true;
-    if (voxel.x == 0u) return worldKind(previous) != worldKind(voxel);
+    if (voxel.x == 0u) return voxel_kind(previous) != voxel_kind(voxel);
     if (((previous.y ^ voxel.y) & model_bits) != 0u) return true;
-    int material = cellId(voxel.x);
+    int material = cell_material(voxel.x);
     return previous.x != voxel.x
            && (material == MAT_TINTED_GLASS || material == MAT_COLORED_WATER
-               || (worldEmission(voxel) > 0.0 && uses_sprite_tint(material)));
+               || (cell_light_level(voxel.x) > 0.0 && uses_sprite_tint(material)));
 }
 
 void main() {
@@ -31,8 +31,8 @@ void main() {
     ivec3 cell = 4 * ivec3(gl_WorkGroupID) + brick_offset_from_bit(int(lane));
     uint slot = uint(world_slot_index(cell));
     uint index = previous_cell_base + 2u * slot;
-    uvec2 voxel = worldLoad(cell);
-    uint kind = worldKind(voxel);
+    uvec2 voxel = load_voxel(cell);
+    uint kind = voxel_kind(voxel);
     uint cell_address = cell_geometry_address(cell);
     uint handle = 0u;
     bool shape_changed = false;

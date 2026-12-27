@@ -5,9 +5,9 @@
 // matching the deferred lighting pass as closely as possible.
 vec3 compute_forward_light(vec3 pos_relative_to_camera, vec2 block_and_sky_light, vec3 world_normal,
                            float sun_facing_cosine) {
-    vec3 cell_pos = cellSpace(pos_relative_to_camera);
+    vec3 cell_pos = camera_to_grid(pos_relative_to_camera);
     ivec3 voxel_cell = ivec3(floor(cell_pos));
-    vec3 dist_to_edge = min(cell_pos, vec3(extent) - cell_pos);
+    vec3 dist_to_edge = min(cell_pos, vec3(voxel_extent) - cell_pos);
     float inside_volume_trust = smoothstep(0.0, 6.0, min(dist_to_edge.x, min(dist_to_edge.y, dist_to_edge.z)));
 
     float vanilla_block_light = 0.48 * block_and_sky_light.x * block_and_sky_light.x * block_and_sky_light.x;

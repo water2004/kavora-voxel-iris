@@ -16,7 +16,7 @@ WaterExit trace_water_exit(vec3 ray_origin, vec3 ray_direction, float reach) {
     vec3 inverse_direction = grid_inverse(ray_direction);
     vec3 boundary_distances = first_crossing(ray_origin, ray_direction, inverse_direction);
     float entry_distance = 0.0;
-    while (worldContains(cell)) {
+    while (in_voxel_window(cell)) {
         float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
         uint record = geometry_at(cell);
         uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
@@ -32,7 +32,7 @@ WaterExit trace_water_exit(vec3 ray_origin, vec3 ray_direction, float reach) {
         }
         if (kind == KV_GLASS)
             result.tint *= glass_transmission(record & geometry_payload, min(reach, exit_distance) - entry_distance);
-        if (kind == KV_LEAVES) result.tint *= transmission(record & geometry_payload);
+        if (kind == KV_LEAVES) result.tint *= cell_transmission(record & geometry_payload);
         if (!(exit_distance < reach)) break;
         ivec3 crossed = ivec3(lessThanEqual(boundary_distances, vec3(exit_distance)));
         entry_distance = exit_distance;

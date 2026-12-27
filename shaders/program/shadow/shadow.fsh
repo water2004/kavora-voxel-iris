@@ -14,10 +14,10 @@ void main() {
     vec4 sample_color = texture(gtexture, texture_uv) * vertex_color;
     // Minified cutouts contain fractional coverage. A low translucency
     // cutoff closes every gap in a leaf sprite within the first few mips.
-    bool foliage = isFoliage(material_id);
+    bool foliage = is_foliage(material_id);
     if (sample_color.a < (foliage ? 0.5 : 0.1)) discard;
     vec3 transmittance;
-    if (isWater(material_id))
+    if (is_water_material(material_id))
         transmittance = vec3(0.74, 0.9, 0.96) * exp(-dye_absorption(material_id, sample_color.rgb));
     else
         transmittance = mix(vec3(1.0), sample_color.rgb * sample_color.rgb, sample_color.a);

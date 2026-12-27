@@ -4,7 +4,7 @@
 
 // Corner links exist only during capture and assembly. After prepare,
 // projection reads compact ranges of faces and never chases vertex links.
-const uint cell_slots = uint(cellCount);
+const uint cell_slots = uint(voxel_count);
 // Shadow vertices publish a list head here. Prepare replaces it with a
 // geometry record before any visibility query reads the same address.
 const uint cell_geometry_base = regional_brick_base + words_per_regional_brick * regional_brick_count;
@@ -65,11 +65,11 @@ uint shadow_handle(uint record) {
 }
 
 uint cell_geometry_address(ivec3 cell) {
-    return cell_geometry_base + uint(flatten(cell.xzy, extent.xz));
+    return cell_geometry_base + uint(flatten(cell.xzy, voxel_extent.xz));
 }
 
 uint geometry_at(ivec3 cell) {
-    return worldContains(cell) ? directory[cell_geometry_address(cell)] : 0u;
+    return in_voxel_window(cell) ? directory[cell_geometry_address(cell)] : 0u;
 }
 
 uint kind_at(ivec3 cell) {

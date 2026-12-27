@@ -3,27 +3,31 @@
 #include "/lib/world/detail.glsl"
 #include "/lib/sky/climate.glsl"
 uniform usampler3D voxelScene, voxelBounds;
-uvec2 worldLoad(ivec3 cell) {
-    if (!worldContains(cell)) return uvec2(0u, 0xffffffffu);
+
+// The first word holds the material, the second geometry and skylight.
+// An uncaptured cell must stay distinct from known, empty air.
+uvec2 load_voxel(ivec3 cell) {
+    if (!in_voxel_window(cell)) return uvec2(0u, 0xffffffffu);
     return uvec2(texelFetch(voxelScene, cell, 0).r, texelFetch(voxelBounds, cell, 0).r);
 }
 
-uint worldKind(uvec2 voxel) {
+uint voxel_kind(uvec2 voxel) {
     if (voxel.x == 0u) return voxel.y == 0xffffffffu ? KV_UNKNOWN : KV_AIR;
-    int id = cellId(voxel.x);
-    if (isWater(id)) return KV_WATER;
+    int material_id = cell_material(voxel.x);
+    if (is_water_material(material_id)) return KV_WATER;
     // Explicit cutouts take precedence over the base material's volume.
     // Attached faces carry a side mask in place of the three model axes.
     if (thin_cover(cell_class(voxel.x))) return KV_THIN;
-    if (id == MAT_LEAVES) return KV_LEAVES;
-    if (isGlassBlock(id)) return KV_GLASS;
-    if (id == MAT_FOLIAGE || coral(id)) return KV_THIN;
-    uvec3 axes = modelAxes(voxel);
+    if (material_id == MAT_LEAVES) return KV_LEAVES;
+    if (is_glass_block(material_id)) return KV_GLASS;
+    if (material_id == MAT_FOLIAGE || coral(material_id)) return KV_THIN;
+    uvec3 axes = unpack_model_axes(voxel.y);
     ivec3 span = findMSB(axes) - findLSB(axes);
     if (all(greaterThan(axes, uvec3(0u)))) {
-        if (any(equal(span, ivec3(0))) && int(span.x < 8) + int(span.y < 8) + int(span.z < 8) >= 2) return KV_THIN;
+        int partial_axes = int(span.x < 8) + int(span.y < 8) + int(span.z < 8);
+        if (any(equal(span, ivec3(0))) && partial_axes >= 2) return KV_THIN;
         if (all(greaterThan(span, ivec3(0))) && any(lessThan(span, ivec3(8))))
-            return cellGlow(voxel.x) > 0.0 && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
+            return cell_light_level(voxel.x) > 0.0 && max(span.x, span.z) <= 3 ? KV_THIN : KV_PARTIAL;
     }
     // A composite shape may reach every outer plane without filling the block.
     return detailed_block_shadows && has_detail(voxel) ? KV_PARTIAL : KV_SOLID;
@@ -36,22 +40,14 @@ vec3 water_extinction(int material, vec3 color) {
 // Both a captured cell and its compact geometry record carry the same
 // material and color in the low 26 bits.
 vec3 voxel_water_extinction(uint record) {
-    return water_extinction(cellId(record), cellColor(record));
-}
-
-float worldEmission(uvec2 voxel) {
-    return cellGlow(voxel.x);
+    return water_extinction(cell_material(record), cell_color(record));
 }
 
 vec3 emitter_tint(uint packed_cell) {
-    return emitter_tint(cellId(packed_cell), cellColor(packed_cell));
+    return emitter_tint(cell_material(packed_cell), cell_color(packed_cell));
 }
 
-vec3 worldAlbedo(uvec2 voxel) {
-    return cellColor(voxel.x);
-}
-
-float skyAccess(uvec2 voxel) {
+float voxel_sky_access(uvec2 voxel) {
     if (is_end) return 1.0;
     if (is_nether) return 0.0;
     if (voxel.x == 0u) return 1.0;
@@ -77,21 +73,21 @@ bool model_hit(uint handle, uint bounds, vec3 local_origin, vec3 inverse_directi
     return detail_hit(handle, local_origin, inverse_direction, start, stop, hit_normal, hit_distance);
 }
 
-bool shapeHit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
+bool voxel_shape_hit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
               out vec3 hit_normal, out float hit_distance) {
     uint handle = detailed_block_shadows ? shadow_handle(directory[cell_geometry_address(cell)]) : 0u;
     return model_hit(handle, voxel.y, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 
-bool shapeHit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
+bool voxel_shape_hit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
               out vec3 hit_normal) {
     float hit_distance;
-    return shapeHit(cell, voxel, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
+    return voxel_shape_hit(cell, voxel, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 
 float probe_face_opening(uvec2 voxel, uint kind, int face) {
     if (kind != KV_PARTIAL) return 1.0;
-    uvec3 axis_masks = modelAxes(voxel);
+    uvec3 axis_masks = unpack_model_axes(voxel.y);
     vec3 span = vec3(findMSB(axis_masks) - findLSB(axis_masks)) * 0.125;
     int axis = face >> 1;
     return 1.0 - span[(axis + 1) % 3] * span[(axis + 2) % 3];
@@ -100,7 +96,7 @@ float probe_face_opening(uvec2 voxel, uint kind, int face) {
 // A cell stores transmittance for one block. A ray grazing the edge
 // of a pane must approach clear transmission as its path shrinks.
 vec3 glass_transmission(uint material, float distance_in_glass) {
-    return pow(transmission(material), vec3(distance_in_glass));
+    return pow(cell_transmission(material), vec3(distance_in_glass));
 }
 
 // Parametric distances work for unit rays and for finite segments whose
@@ -119,17 +115,17 @@ vec3 first_crossing(vec3 origin, vec3 direction, vec3 inverse_direction) {
 
 // Finite visibility query for detailed models, media and uncached beams.
 // The target itself is excluded. Cells touching the endpoint have zero length.
-vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_water) {
+vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_water) {
     through_water = false;
     bool wet = false;
     ivec3 cell = ivec3(floor(ray_origin));
     ivec3 step_direction = ivec3(sign(delta));
     vec3 inverse_delta = grid_inverse(delta);
-    vec3 next = first_crossing(ray_origin, delta, inverse_delta);
+    vec3 next_crossing = first_crossing(ray_origin, delta, inverse_delta);
     vec3 transmittance = vec3(1.0);
     float enter = 0.0;
     while (cell != target && enter < 1.0) {
-        float leave = min(1.0, min(next.x, min(next.y, next.z)));
+        float leave = min(1.0, min(next_crossing.x, min(next_crossing.y, next_crossing.z)));
         uint record = geometry_at(cell);
         uint kind = leave > enter ? geometry_kind(record) : KV_AIR;
         if (kind == KV_SOLID) return vec3(0.0);
@@ -146,10 +142,10 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_wat
         } else if (kind == KV_GLASS)
             transmittance *= glass_transmission(record & geometry_payload, (leave - enter) * length(delta));
         else if (kind == KV_LEAVES)
-            transmittance *= transmission(record & geometry_payload);
-        ivec3 crossed = ivec3(lessThanEqual(next, vec3(leave)));
+            transmittance *= cell_transmission(record & geometry_payload);
+        ivec3 crossed = ivec3(lessThanEqual(next_crossing, vec3(leave)));
         cell += crossed * step_direction;
-        next += vec3(crossed) * abs(inverse_delta);
+        next_crossing += vec3(crossed) * abs(inverse_delta);
         enter = leave;
     }
     // A blocked segment returned above. Its contribution stays zero for
@@ -158,8 +154,8 @@ vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_wat
     return transmittance;
 }
 
-vec3 lampSegment(vec3 ray_origin, vec3 delta, ivec3 target) {
+vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target) {
     bool through_water;
-    return lampSegment(ray_origin, delta, target, through_water);
+    return lamp_segment_transmission(ray_origin, delta, target, through_water);
 }
 #endif

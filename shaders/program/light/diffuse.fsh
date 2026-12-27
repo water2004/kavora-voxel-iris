@@ -49,17 +49,17 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
     vec4 surface = texelFetch(colortex3, ivec2(hit.uv * renderSize()), 0);
     vec3 face = octDecode(surface.xy);
-    ivec3 owner = surface_cell(cellSpace(hit.position), face, unpack_surface_class(surface));
+    ivec3 owner = surface_cell(camera_to_grid(hit.position), face, unpack_surface_class(surface));
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
-    if (isFoliage(unpack_surface_id(surface))) previous_position.xz += wind_displacement(surface);
+    if (is_foliage(unpack_surface_id(surface))) previous_position.xz += wind_displacement(surface);
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return 0.0;
     vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * renderSize()), 0);
     float expected_range = length(previous_position);
     float tolerance = 0.04 + 3.0 * render_pixel_span(expected_range);
     if (sample_data.a == 0.0 || abs(abs(sample_data.a) - expected_range) > tolerance) return 0.0;
-    if (sample_data.a < 0.0 && support > 0.0 && worldContains(owner)) return 0.0;
+    if (sample_data.a < 0.0 && support > 0.0 && in_voxel_window(owner)) return 0.0;
     radiance = sample_data.rgb;
     return screen_edge_support(history_uv);
 }
@@ -70,7 +70,7 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
     vec3 on_screen = vec3(0.0);
     if (support < 1.0) {
         ScreenHit screen;
-        float screen_reach = max(length(vec3(extent)), length(origin));
+        float screen_reach = max(length(vec3(voxel_extent)), length(origin));
         confidence = trace_screen_ray(origin, direction, screen_reach, diffuse_trace, false, screen);
         if (confidence > 0.0) {
             confidence *= screen_radiance(screen, min(support, voxel_support(screen.position)), on_screen);

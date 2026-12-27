@@ -78,7 +78,7 @@ void ripple(vec2 point, float age, float energy) {
                            * (6.0 * attack_fraction * (1.0 - attack_fraction) * tail / 0.072
                               - 2.0 * attack * (1.0 - life_fraction) / 0.65);
     float front = 0.027 + age * 0.23;
-    vec2 center = (point - floor(eyePoint().xz)) * 32.0 + 256.0;
+    vec2 center = (point - floor(eye_in_grid().xz)) * 32.0 + 256.0;
     ivec2 low = max(ivec2(0), ivec2(floor(center - 32.0 * (front + 0.095))));
     ivec2 high = min(ivec2(511), ivec2(ceil(center + 32.0 * (front + 0.095))));
     for (int row = low.y; row <= high.y; row++)
@@ -108,7 +108,7 @@ vec3 dropLight(ivec3 cell, bool snow) {
 
 void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     float radius = float(columnRadius);
-    float distance_to_camera = length(impact_position - eyePoint());
+    float distance_to_camera = length(impact_position - eye_in_grid());
     float fade = (1.0 - smoothstep(0.67 * radius, radius, distance_to_camera)) * rainStrength;
     if (fade <= 0.001) return;
     if (KV_RIPPLES > 0.0 && seed.w > 0.25 && distance_to_camera < 8.0)
@@ -116,7 +116,7 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     if (KV_SPLASHES == 0.0 || age > 0.234 || distance_to_camera > 7.0) return;
     float splash_height = age * (1.15 - 4.905 * age);
     vec2 side = vec2(cos(6.283 * seed.z), sin(6.283 * seed.z)) * 0.52 * age;
-    vec3 particle_position = impact_position - eyePoint() + vec3(side.x, splash_height + 0.012, side.y);
+    vec3 particle_position = impact_position - eye_in_grid() + vec3(side.x, splash_height + 0.012, side.y);
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(particle_position, 1.0);
     if (clip.w < 0.3 || any(greaterThan(abs(clip.xy), vec2(1.06 * clip.w)))) return;
     vec3 source = 1.58 * dropLight(ground + ivec3(0, 1, 0), false);
@@ -152,9 +152,9 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lan
         float elapsed_time = clock - (base.y - float(hit.roof_height)) / speed;
         if (hit.kind != RAIN_COLUMN || elapsed_time < 0.0 || elapsed_time > 0.67) continue;
         ivec3 ground = ivec3(column.x, hit.roof_height - 1, column.y);
-        uvec2 block = worldLoad(ground);
-        bool water = worldKind(block) == KV_WATER;
-        if (!water && (worldKind(block) != KV_SOLID || worldEmission(block) > 0.0)) continue;
+        uvec2 block = load_voxel(ground);
+        bool water = voxel_kind(block) == KV_WATER;
+        if (!water && (voxel_kind(block) != KV_SOLID || cell_light_level(block.x) > 0.0)) continue;
         float impact_time = (base.y - float(hit.roof_height) + (water ? 1.0 / 9.0 : 0.0)) / speed;
         float age = clock - impact_time;
         if (age < 0.0 || age >= 0.65) continue;
@@ -174,42 +174,42 @@ void main() {
     // Preserve fractional travel late in a game and at large world x/z.
     int cycle = int(floor(frameTimeCounter / 64.0));
     float clock = mod(frameTimeCounter, 64.0);
-    vec2 frame = eyePoint().xz - wind * clock;
+    vec2 frame = eye_in_grid().xz - wind * clock;
     ivec2 offset = ivec2(gl_WorkGroupID.xy) - rain_radius - 2;
     ivec2 patch_origin = ivec2(floor(frame)) + offset;
-    ivec2 site = (cellOrigin().xz + patch_origin - cycle * ivec2(80, 32)) & 65535;
+    ivec2 site = (voxel_origin().xz + patch_origin - cycle * ivec2(80, 32)) & 65535;
     uint lane = gl_LocalInvocationIndex;
     vec4 seed = weatherNoise(site, lane);
     vec2 launch = vec2(patch_origin) + seed.xy;
-    vec2 horizontal_offset = launch + wind * clock - eyePoint().xz;
-    ivec2 cell = ivec2(floor(eyePoint().xz + horizontal_offset));
+    vec2 horizontal_offset = launch + wind * clock - eye_in_grid().xz;
+    ivec2 cell = ivec2(floor(eye_in_grid().xz + horizontal_offset));
     WeatherColumn column = precipitationAt(cell);
     if (column.kind == NO_PRECIPITATION) return;
     bool snow = column.kind == SNOW_COLUMN;
     if (snow && lane >= 32u) return;
     float speed = (snow ? 1.0 + floor(seed.w * 3.0) : 19.0 + floor(seed.w * 11.0)) * 0.5;
-    float first = 32.0 * seed.z - float(cellOrigin().y & 31);
-    float base = first - 32.0 * floor((first - speed * clock - eyePoint().y + 16.0) / 32.0);
-    float height_offset = base - speed * clock - eyePoint().y;
+    float first = 32.0 * seed.z - float(voxel_origin().y & 31);
+    float base = first - 32.0 * floor((first - speed * clock - eye_in_grid().y + 16.0) / 32.0);
+    float height_offset = base - speed * clock - eye_in_grid().y;
     float top = float(column.roof_height);
     vec3 start = vec3(horizontal_offset.x, height_offset, horizontal_offset.y);
     if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0))
         impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);
-    if (eyePoint().y + height_offset < top) return;
+    if (eye_in_grid().y + height_offset < top) return;
     float distance_to_camera = length(start);
     float radius = float(columnRadius);
     if (distance_to_camera >= radius || distance_to_camera < 0.42) return;
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(start, 1.0);
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
     vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
-    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.012, (eyePoint().y + height_offset - top) / speed);
+    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.012, (eye_in_grid().y + height_offset - top) / speed);
     vec4 end_clip = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
     if (end_clip.w <= 0.12) return;
     vec2 end_pixel = (end_clip.xy / end_clip.w * 0.5 + 0.5) * displaySize();
     float fade =
         smoothstep(0.42, 1.5, distance_to_camera) * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
     float pixel = 0.5 * viewHeight / (clip.w * length(gbufferProjectionInverse[1].xyz));
-    ivec3 light_cell = ivec3(floor(eyePoint() + start));
+    ivec3 light_cell = ivec3(floor(eye_in_grid() + start));
     vec3 source = dropLight(light_cell, snow);
     uint encoded_color = encode_precipitation_color(source);
     float weight = rainStrength * fade * (snow ? KV_SNOW_OPACITY : KV_RAIN_OPACITY);
