@@ -2,25 +2,26 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 const vec2 workGroupsRender = vec2(0.5, 0.5);
 
-#include "/lib/light/projection_grid.glsl"
-
 // Neighbours need the apron only for matching. All samples, including
 // those on the boundary, have a single owner in the output image.
 const int tile_edge = 32;
 const int tile_area = tile_edge * tile_edge;
-const int row_size = tile_edge / sample_step + 2;
+const int row_size = tile_edge / projection_step + 2;
 const int plane_count = row_size * row_size;
 const uint lanes = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
+// Signed plane distance, octahedral normal and emitter class. Class zero
+// is a valid non-emitter. Only a negative class marks an absent sample.
 shared vec4 sample_plane[plane_count];
 shared uint job_pixel[tile_area];
 shared uint job_count;
 shared uint first_job;
 
-float matched_weight(vec4 plane, vec4 hit, vec3 normal) {
-    if (plane.w != hit.w) return 0.0;
-    vec3 face = octDecode(plane.yz);
-    float separation = abs(dot(face, hit.xyz) - plane.x);
-    return float(dot(face, normal) > 0.999 && separation < 0.01);
+// An attached emitter must not borrow the shadow of its supporting wall.
+bool same_receiver_plane(vec4 plane, ProjectionReceiver receiver) {
+    if (plane.w != float(receiver.emitter_class)) return false;
+    vec3 normal = octDecode(plane.yz);
+    float separation = abs(dot(normal, receiver.camera_relative) - plane.x);
+    return dot(normal, receiver.normal) > 0.999 && separation < 0.01;
 }
 
 void schedule_sample(ivec2 pixel) {
@@ -30,23 +31,21 @@ void schedule_sample(ivec2 pixel) {
 void classify_pixel(ivec2 tile_base, ivec2 offset) {
     ivec2 pixel = tile_base + offset;
     if (any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
-    vec2 face;
-    vec4 hit = read_receiver(pixel, face);
-    if (hit.w == 0.0) {
-        imageStore(colorimg18, pixel, vec4(0.0, 0.0, 0.0, -1.0));
+    ProjectionReceiver receiver;
+    if (!read_receiver(pixel, receiver)) {
+        store_projection(pixel, vec3(0.0));
         return;
     }
 
-    vec2 local = vec2(offset - sample_step / 2) / float(sample_step) + 1.0;
-    ivec2 lower = ivec2(floor(local));
+    // The one-sample apron shifts the first grid point to index (1, 1).
+    ivec2 lower = (offset + projection_center) / projection_step;
     int first = lower.x + lower.y * row_size;
     ivec4 corners = first + ivec4(0, 1, row_size, row_size + 1);
-    vec2 fraction = fract(local);
+    vec2 fraction = vec2(projection_offset(offset)) / float(projection_step);
     vec4 weights = vec4(1.0 - fraction.x, fraction.x, 1.0 - fraction.x, fraction.x)
                  * vec4(1.0 - fraction.yy, fraction.yy);
-    vec3 normal = octDecode(face);
     for (int corner = 0; corner < 4; ++corner)
-        weights[corner] *= matched_weight(sample_plane[corners[corner]], hit, normal);
+        if (!same_receiver_plane(sample_plane[corners[corner]], receiver)) weights[corner] = 0.0;
     if (dot(weights, vec4(1.0)) > 0.0) {
         // The unnormalised weights are exact multiples of 1/16.
         imageStore(colorimg18, pixel, weights);
@@ -66,23 +65,25 @@ void main() {
     // together without reserving a lane for every patch of empty sky.
     for (uint index = lane; index < uint(plane_count); index += lanes) {
         ivec2 location = ivec2(int(index) % row_size, int(index) / row_size) - 1;
-        ivec2 offset = location * sample_step + sample_step / 2;
+        ivec2 offset = location * projection_step + projection_center;
         ivec2 pixel = tile_base + offset;
-        vec2 face;
-        vec4 hit = read_receiver(pixel, face);
-        sample_plane[index] = vec4(dot(octDecode(face), hit.xyz), face, hit.w);
+        ProjectionReceiver receiver;
+        bool valid = read_receiver(pixel, receiver);
+        sample_plane[index] = valid
+            ? vec4(dot(receiver.normal, receiver.camera_relative), receiver.encoded_normal, float(receiver.emitter_class))
+            : vec4(0.0, 0.0, 0.0, -1.0);
         if (any(lessThan(offset, ivec2(0))) || any(greaterThanEqual(offset, ivec2(tile_edge)))) continue;
-        if (hit.w > 0.0)
+        if (valid)
             schedule_sample(pixel);
         else if (all(lessThan(pixel, ivec2(renderSize()))))
-            imageStore(colorimg18, pixel, vec4(0.0, 0.0, 0.0, -1.0));
+            store_projection(pixel, vec3(0.0));
     }
     barrier();
     // Keep extra edge jobs after the regular grid. A later wave only
     // runs when enough different surfaces actually occupy this tile.
     for (uint index = lane; index < uint(tile_area); index += lanes) {
         ivec2 offset = ivec2(index % uint(tile_edge), index / uint(tile_edge));
-        if (any(notEqual(offset % sample_step, ivec2(sample_step / 2))))
+        if (projection_offset(offset) != ivec2(0))
             classify_pixel(tile_base, offset);
     }
     barrier();

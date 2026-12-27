@@ -6,13 +6,13 @@ uniform sampler2D colortex18, colortex21;
 // with support on the same plane instead stores four interpolation weights.
 vec3 projected_irradiance(ivec2 pixel) {
     vec4 sample_or_weights = texelFetch(colortex18, pixel, 0);
-    if (sample_or_weights.w < 0.0) return sample_or_weights.rgb;
-    ivec2 first = pixel - ((pixel - sample_step / 2) & (sample_step - 1));
+    if (sample_or_weights.w == irradiance_marker) return sample_or_weights.rgb;
+    ivec2 first = pixel - projection_offset(pixel);
     vec3 total = vec3(0.0);
     for (int corner = 0; corner < 4; ++corner) {
         float weight = sample_or_weights[corner];
         if (weight <= 0.0) continue;
-        ivec2 offset = ivec2(corner & 1, corner >> 1) * sample_step;
+        ivec2 offset = ivec2(corner & 1, corner >> 1) * projection_step;
         total += weight * texelFetch(colortex18, first + offset, 0).rgb;
     }
     return total / dot(sample_or_weights, vec4(1.0));
