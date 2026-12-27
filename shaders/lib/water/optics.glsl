@@ -4,10 +4,16 @@
 #include "/lib/light/secondary.glsl"
 #include "/lib/world/screen_trace.glsl"
 
+// Paths start at the interface in camera-relative world coordinates.
+// Travel is in blocks along the outgoing ray, independent of camera range.
 struct OpticalPath {
     vec3 radiance;
     float travel;
 };
+
+// A sky miss carries a finite distance for optical reprojection.
+const float sky_path_length = 1e4;
+const float accepted_screen_confidence = 0.998;
 
 float screen_path(vec3 origin, vec3 direction, bool underwater, out OpticalPath path) {
     ScreenHit hit;
@@ -23,23 +29,26 @@ OpticalPath blend_paths(OpticalPath fallback, OpticalPath screen, float confiden
                        mix(fallback.travel, screen.travel, confidence));
 }
 
-OpticalPath trace_air(vec3 origin, vec3 direction, float openness, float slope_deviation) {
+OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope_deviation) {
     OpticalPath screen;
     float confidence = screen_path(origin, direction, false, screen);
-    if (confidence > 0.998) return screen;
+    if (confidence > accepted_screen_confidence) return screen;
 
     OpticalHit hit;
     OpticalPath fallback;
     if (trace_world_ray(origin, direction, 54.0, hit)) {
         fallback = OpticalPath(hit_radiance(hit, direction, DRY), length(hit.point - origin));
     } else {
-        vec3 sky = reflectedSky(direction, slope_deviation) * smoothstep(0.0, 0.86, openness);
-        fallback = OpticalPath(sky, 1e4);
+        vec3 sky = reflectedSky(direction, slope_deviation) * smoothstep(0.0, 0.86, sky_access);
+        fallback = OpticalPath(sky, sky_path_length);
     }
     return blend_paths(fallback, screen, confidence);
 }
 
-vec4 registered_bed(vec3 hit_position) {
+// A voxel hit may still have visible neighbors in the opaque image.
+// Reuse only texels at that same 3D point. Alpha measures their bilinear
+// support, so a foreground silhouette cannot donate its color to the bed.
+vec4 screen_bed_radiance(vec3 hit_position) {
     vec3 projected_hit = toScreen(hit_position);
     if (projected_hit.z <= 0.0 || any(greaterThanEqual(abs(projected_hit.xy - 0.5), vec2(0.5)))) return vec4(0.0);
     vec2 pixel = projected_hit.xy / pixelSize() - 0.5;
@@ -65,30 +74,31 @@ vec4 registered_bed(vec3 hit_position) {
 
 // A screen hit and the voxel fallback may end at different depths.
 // Attenuate each path over its own length before blending at a silhouette.
-OpticalPath trace_water(vec3 origin, vec3 direction, float openness, OpticalPath background, vec3 extinction) {
-    vec3 light_direction = keyDir();
-    vec3 sun = keyLight() * solar_visibility(origin, light_direction, openness) * cloudShadow(origin);
-    WaterMedium medium =
-        waterMedium(direction, skyIrradiance() * openness, interpolated_lamp_flux(origin), sun, light_direction, extinction);
+OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPath background, vec3 extinction) {
+    vec3 to_light = keyDir();
+    vec3 sun = keyLight() * solar_visibility(origin, to_light, sky_access) * cloudShadow(origin);
+    WaterMedium medium = sample_water_medium(direction, skyIrradiance() * sky_access, interpolated_lamp_flux(origin),
+                                             sun, to_light, extinction);
     OpticalPath screen;
     float confidence = screen_path(origin, direction, true, screen);
-    if (confidence > 0.0) screen.radiance = waterPath(screen.radiance, screen.travel, medium);
-    if (confidence > 0.998) return screen;
+    if (confidence > 0.0) screen.radiance = apply_water_medium(screen.radiance, screen.travel, medium);
+    if (confidence > accepted_screen_confidence) return screen;
 
     OpticalHit hit;
     OpticalPath fallback = background;
     if (trace_world_ray(origin, direction, 36.0, hit)) {
-        vec4 bed = registered_bed(hit.point);
-        fallback = OpticalPath(bed.rgb, length(hit.point - origin));
-        if (bed.a < 0.999) {
-            float depth = max(0.01, origin.y - hit.point.y);
-            vec3 bottom = hit_radiance(hit, direction, WaterColumn(depth, extinction, openness));
-            fallback.radiance = mix(bottom, bed.rgb, bed.a);
+        vec4 screen_bed = screen_bed_radiance(hit.point);
+        fallback = OpticalPath(screen_bed.rgb, length(hit.point - origin));
+        if (screen_bed.a < 0.999) {
+            float vertical_depth = max(0.01, origin.y - hit.point.y);
+            WaterColumn column = WaterColumn(vertical_depth, extinction, sky_access);
+            vec3 world_bed = hit_radiance(hit, direction, column);
+            fallback.radiance = mix(world_bed, screen_bed.rgb, screen_bed.a);
         }
     } else if (background.travel <= 0.0) {
         fallback = OpticalPath(vec3(0.0), 32.0);
     }
-    fallback.radiance = waterPath(fallback.radiance, fallback.travel, medium);
+    fallback.radiance = apply_water_medium(fallback.radiance, fallback.travel, medium);
     return blend_paths(fallback, screen, confidence);
 }
 
@@ -117,51 +127,64 @@ vec3 glass_background(vec3 background, vec3 position, vec3 view_ray, vec3 normal
 // surface their roles swap, and total internal reflection can hide the sky.
 vec3 shade_water(OpticalPath background, vec3 surface_position, vec3 view_ray, vec3 normal, InterfaceLayer layer,
                  vec3 color, out float motion_tag) {
-    float openness = layer.sky;
-    bool inside = isEyeInWater == 1 && normal.y < -0.92;
-    vec3 geometric_normal = inside ? -normal : normal;
+    const float horizontal_threshold = 0.92;
+    float sky_access = layer.sky;
+    bool view_from_below = isEyeInWater == 1 && normal.y < -horizontal_threshold;
+    vec3 outward_normal = view_from_below ? -normal : normal;
+    bool horizontal_surface = outward_normal.y > horizontal_threshold;
+    float camera_distance = length(surface_position);
     float slope_deviation = 0.006;
-    vec3 wave_normal = geometric_normal;
-    if (geometric_normal.y > 0.92)
-        wave_normal = waveNormal(surface_position, view_ray, length(surface_position), openness, geometric_normal,
+    vec3 wave_normal = outward_normal;
+    if (horizontal_surface)
+        wave_normal = waveNormal(surface_position, view_ray, camera_distance, sky_access, outward_normal,
                                  slope_deviation);
-    if (inside) wave_normal = -wave_normal;
-    float incident_cosine = saturate(-dot(wave_normal, view_ray));
-    vec3 air_direction = inside ? refract(view_ray, wave_normal, 1.0 / WATER_ETA) : reflect(view_ray, wave_normal);
-    bool total_internal_reflection = inside && dot(air_direction, air_direction) < 0.5;
-    float reflectance = total_internal_reflection
-                            ? 1.0
-                            : waterFresnel(inside ? saturate(-dot(wave_normal, air_direction)) : incident_cosine);
-    float air_weight = inside ? 1.0 - reflectance : reflectance;
 
-    vec3 water_direction = inside ? reflect(view_ray, wave_normal) : refract(view_ray, wave_normal, WATER_ETA);
-    if (geometric_normal.y > 0.92) water_direction.y = min(-0.002, water_direction.y);
-    if (inside) background.travel = 0.0;
-    vec3 extinction = water_extinction(layer.material, color);
-    OpticalPath water = trace_water(surface_position - 0.01 * geometric_normal, normalize(water_direction),
-                                    openness, background, extinction);
-    OpticalPath air = OpticalPath(vec3(0.0), 1e4);
+    // Wave slopes use the outward normal. Reflection and refraction need
+    // the normal facing the viewer, even when looking up through the surface.
+    if (view_from_below) wave_normal = -wave_normal;
+    vec3 air_direction = view_from_below ? refract(view_ray, wave_normal, 1.0 / WATER_ETA)
+                                         : reflect(view_ray, wave_normal);
+    bool total_internal_reflection = view_from_below && dot(air_direction, air_direction) < 0.5;
+    float air_weight = 0.0;
     if (!total_internal_reflection) {
-        if (geometric_normal.y > 0.92) air_direction.y = max(0.002, air_direction.y);
-        air = trace_air(surface_position + geometric_normal * 0.015, normalize(air_direction), openness,
+        // Evaluate Fresnel from the air side for both directions of travel.
+        float air_cosine = saturate(-dot(wave_normal, view_from_below ? air_direction : view_ray));
+        float reflectance = water_fresnel(air_cosine, underwater_cosine(air_cosine));
+        air_weight = view_from_below ? 1.0 - reflectance : reflectance;
+    }
+
+    vec3 water_direction = view_from_below ? reflect(view_ray, wave_normal)
+                                           : refract(view_ray, wave_normal, WATER_ETA);
+    if (horizontal_surface) water_direction.y = min(-0.002, water_direction.y);
+    // From below, the straight background lies beyond the water surface.
+    // It cannot supply the bed distance for an internally reflected ray.
+    if (view_from_below) background.travel = 0.0;
+    vec3 extinction = water_extinction(layer.material, color);
+    OpticalPath water = trace_water(surface_position - 0.01 * outward_normal, normalize(water_direction),
+                                    sky_access, background, extinction);
+    OpticalPath air = OpticalPath(vec3(0.0), sky_path_length);
+    if (!total_internal_reflection) {
+        if (horizontal_surface) air_direction.y = max(0.002, air_direction.y);
+        air = trace_air(surface_position + outward_normal * 0.015, normalize(air_direction), sky_access,
                         slope_deviation);
     }
 
     // Reproject the path contributing most of the visible light.
     bool water_dominates = luminance(water.radiance) * (1.0 - air_weight) > luminance(air.radiance) * air_weight;
-    float surface_distance = length(surface_position);
+    bool transmitted = water_dominates != view_from_below;
     float travel = water_dominates ? water.travel : air.travel;
-    motion_tag = water_tag(water_dominates != inside, surface_distance / max(0.001, surface_distance + travel));
+    motion_tag = water_tag(transmitted, camera_distance / max(0.001, camera_distance + travel));
     return mix(water.radiance, air.radiance, air_weight);
 }
 
 Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
     vec3 face_normal = octDecode(face.xy);
     vec3 shading_normal = visible_normal(face_normal, octDecode(surface.xy), -view_ray);
+    // The lighting pass stores sqrt(mirror energy) in RGB and wet film in alpha.
     float film_weight = response.a;
     if (film_weight > 0.001 && face_normal.y > 0.9) {
-        vec2 slope =
-            rainPatch(eye_in_grid() + surface_position, 2.0 * length(surface_position) / renderSize().y, false)[2].xz;
+        float pixel_footprint = 2.0 * length(surface_position) / renderSize().y;
+        vec2 slope = rainPatch(camera_to_grid(surface_position), pixel_footprint, false)[2].xz;
         shading_normal = normalize(mix(shading_normal, face_normal, 0.7 * film_weight)
                                    - vec3(slope.x, 0.0, slope.y) * film_weight);
     }

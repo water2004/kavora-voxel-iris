@@ -6,7 +6,7 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
     vec3 direction = keyDir();
     if (kind == KV_WATER) {
         WaterExit path;
-        return waterSunlight(center, direction, refractedSun(direction), path);
+        return trace_sun_through_water(center, direction, refracted_sun_direction(direction), path);
     }
     if (kind == KV_SOLID) return vec3(0.0);
     vec3 eye_offset = center - eye_in_grid();

@@ -17,7 +17,7 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     vec3 transmission = vec3(0.0);
     if (detail_weight > 0.0 && in_voxel_window(ivec3(floor(voxel_position)))) {
         WaterExit path;
-        transmission = waterSunlight(voxel_position, light_direction, underwater_direction, path);
+        transmission = trace_sun_through_water(voxel_position, light_direction, underwater_direction, path);
         // A ray stopped by terrain is a valid shadow. Only a missing
         // interface needs the flat-water approximation.
         if (path.distance > 0.0) water_path = mix(water_path, path.distance, detail_weight);
@@ -29,7 +29,7 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     if (detail_weight < 1.0) {
         vec3 entry = camera_relative_position + underwater_direction * flat_path;
         vec3 flat_beam = solar_visibility(entry, light_direction, water.sky_access) * cloudShadow(entry)
-                         * waterBeamThrough(light_direction, underwater_direction, flat_path, water.extinction);
+                         * water_beam_transmission(light_direction, underwater_direction, flat_path, water.extinction);
         transmission = mix(flat_beam, transmission, detail_weight);
     }
     float footprint = render_pixel_span(length(camera_relative_position));
@@ -65,7 +65,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, WaterCo
     vec3 transmission = vec3(0.0);
     vec3 specular = vec3(0.0);
     if (submerged) {
-        vec3 underwater_direction = refractedSun(light_direction);
+        vec3 underwater_direction = refracted_sun_direction(light_direction);
         transmission = submerged_transmission(camera_relative_position, face_normal, light_direction,
                                               underwater_direction, water);
         cosine = dot(face_normal, underwater_direction);

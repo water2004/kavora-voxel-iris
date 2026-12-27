@@ -25,6 +25,8 @@ bool has_view_history() {
     return frameCounter > 1 && light_viewport[1 - (frameCounter & 1)].zw == renderSize();
 }
 
+// Each pair stores (+axis, -axis). This differs from the neighbor order
+// in face_step, which visits the negative face first.
 uvec2 filtered_lobe_pair(int index) {
     return probe_data[index];
 }

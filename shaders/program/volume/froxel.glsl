@@ -105,10 +105,10 @@ float beamGain(vec3 sample_position, vec3 light, vec3 refracted_direction, float
 vec3 submergedSource(vec3 sample_position, vec3 ray, uvec2 voxel, float slice_length) {
     if (voxel_kind(voxel) == KV_SOLID) return vec3(0.0);
     vec3 light = keyDir();
-    vec3 refracted_direction = refractedSun(light);
+    vec3 refracted_direction = refracted_sun_direction(light);
     float anisotropy = 0.4;
     WaterExit path;
-    vec3 transmittance = waterSunlight(sample_position, light, refracted_direction, path);
+    vec3 transmittance = trace_sun_through_water(sample_position, light, refracted_direction, path);
     float scatter_cosine = clamp(dot(ray, refracted_direction), -1.0, 1.0);
     float lobe = mix(henyey_greenstein(scatter_cosine, 0.47), henyey_greenstein(scatter_cosine, 0.78), 0.24);
     float gain = is_end || is_nether

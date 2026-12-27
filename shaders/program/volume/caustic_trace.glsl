@@ -22,7 +22,7 @@ void main() {
     vec2 uv = (vec2(gl_GlobalInvocationID.xy) + 0.5) / 256.0;
     vec2 slope = textureLod(chopTex, uv, 0.0).zw;
     vec3 light = keyDir();
-    vec2 delta = deflection(slope * FOCUS_WIND, light, refractedSun(light));
+    vec2 delta = deflection(slope * FOCUS_WIND, light, refracted_sun_direction(light));
     vec2 offset = delta * (FOCUS_DEPTH * 8.0);
     for (int layer = 0; layer < 8; layer++)
         deposit(uv * 128.0 - 0.5 + offset * float(layer + 1), layer);

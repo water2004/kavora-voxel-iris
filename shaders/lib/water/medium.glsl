@@ -4,36 +4,41 @@
 // A bed hit carries the medium at the entry surface. The flat sun path
 // outside the voxel window and off-screen refraction use that same medium.
 struct WaterColumn {
-    float depth;
+    float depth; // Vertical separation in blocks, not the slanted light path.
     vec3 extinction;
     float sky_access;
 };
 const WaterColumn DRY = WaterColumn(0.0, vec3(0.0), 0.0);
 
+// Index of air divided by the index of water. Both cosines are measured
+// against the local interface normal on their respective sides.
 const float WATER_ETA = 1.0 / 1.333;
-float waterFresnel(float incident_cosine) {
-    float eta = WATER_ETA;
-    float transmitted_cosine = sqrt(1.0 - eta * eta * (1.0 - incident_cosine * incident_cosine));
-    vec2 amplitudes =
-        (vec2(eta * incident_cosine, incident_cosine) - vec2(transmitted_cosine, eta * transmitted_cosine))
-        / (vec2(eta * incident_cosine, incident_cosine) + vec2(transmitted_cosine, eta * transmitted_cosine));
+float underwater_cosine(float air_cosine) {
+    return sqrt(1.0 - WATER_ETA * WATER_ETA * (1.0 - air_cosine * air_cosine));
+}
+
+float water_fresnel(float air_cosine, float water_cosine) {
+    vec2 incident = vec2(WATER_ETA * air_cosine, air_cosine);
+    vec2 transmitted = vec2(water_cosine, WATER_ETA * water_cosine);
+    vec2 amplitudes = (incident - transmitted) / (incident + transmitted);
     return 0.5 * dot(amplitudes, amplitudes);
 }
 
-vec3 refractedSun(vec3 light) {
-    float vertical_component = sqrt(1.0 - WATER_ETA * WATER_ETA * (1.0 - light.y * light.y));
-    return vec3(light.x * WATER_ETA, vertical_component, light.z * WATER_ETA);
+// Both directions point back toward the light, tracing from the bed to
+// a horizontal surface and then into the sky.
+vec3 refracted_sun_direction(vec3 to_light) {
+    return vec3(to_light.x * WATER_ETA, underwater_cosine(to_light.y), to_light.z * WATER_ETA);
 }
 
 // Power crossing a horizontal interface is E_air cos(theta_air).
 // The refracted beam carries this power through a different solid angle.
-float waterBeam(vec3 light, vec3 refracted_direction) {
-    return max(0.0, light.y) * (1.0 - waterFresnel(light.y)) / refracted_direction.y;
+float water_beam_gain(vec3 to_light, vec3 to_surface) {
+    return max(0.0, to_light.y) * (1.0 - water_fresnel(to_light.y, to_surface.y)) / to_surface.y;
 }
 
 // Flat-interface limit of the bent beam, also used for distant beds.
-vec3 waterBeamThrough(vec3 light_direction, vec3 refracted_direction, float path, vec3 extinction) {
-    return exp(-extinction * path) * waterBeam(light_direction, refracted_direction);
+vec3 water_beam_transmission(vec3 to_light, vec3 to_surface, float water_distance, vec3 extinction) {
+    return exp(-extinction * water_distance) * water_beam_gain(to_light, to_surface);
 }
 
 // A single interface can resolve several receivers with different optical
@@ -45,21 +50,22 @@ struct WaterMedium {
     vec3 incident_light;
 };
 
-WaterMedium waterMedium(vec3 ray_direction, vec3 sky_irradiance, vec3 lamp_irradiance, vec3 direct_irradiance,
-                        vec3 light_direction, vec3 extinction) {
-    vec3 refracted_direction = refractedSun(light_direction);
-    float cosine = clamp(dot(refracted_direction, ray_direction), -1.0, 1.0);
-    float phase = 0.84 * pow(1.16 - 0.8 * cosine, -1.5);
+WaterMedium sample_water_medium(vec3 ray_direction, vec3 sky_irradiance, vec3 lamp_irradiance,
+                                vec3 direct_irradiance, vec3 to_light, vec3 extinction) {
+    vec3 to_surface = refracted_sun_direction(to_light);
+    float scattering_cosine = clamp(dot(to_surface, ray_direction), -1.0, 1.0);
+    float phase = 0.84 * pow(1.16 - 0.8 * scattering_cosine, -1.5);
     float scattering_path_scale = 1.0 + max(-ray_direction.y, 0.0) * 1.24;
     vec3 light = 0.23 * sky_irradiance + 0.33 * KV_LAMPS * lamp_irradiance
-                 + KV_SHAFTS * direct_irradiance * (0.25 * phase * waterBeam(light_direction, refracted_direction));
+                 + KV_SHAFTS * direct_irradiance * (0.25 * phase * water_beam_gain(to_light, to_surface));
     return WaterMedium(extinction, scattering_path_scale, waterParticles(viewerClimate()), light);
 }
 
-vec3 waterPath(vec3 background_radiance, float water_distance, WaterMedium medium) {
-    vec3 integral = (1.0 - exp(-medium.extinction * water_distance * medium.scattering_path_scale))
+vec3 apply_water_medium(vec3 background_radiance, float water_distance, WaterMedium medium) {
+    vec3 optical_depth = medium.extinction * water_distance;
+    vec3 integral = (1.0 - exp(-optical_depth * medium.scattering_path_scale))
                     / (medium.scattering_path_scale * medium.extinction);
-    return background_radiance * exp(-medium.extinction * water_distance)
+    return background_radiance * exp(-optical_depth)
            + medium.particle_density * integral * medium.incident_light;
 }
 #endif

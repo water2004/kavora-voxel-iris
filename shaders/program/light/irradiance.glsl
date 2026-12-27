@@ -16,10 +16,8 @@ float probe_sky_access(ivec3 cell, uvec2 origin_voxel) {
     if (is_nether) return 0.0;
     if (origin_voxel.x != 0u) return voxel_sky_access(origin_voxel);
     float best = -1.0;
-    const ivec3 dirs[6] =
-        ivec3[6](ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 1, 0), ivec3(0, -1, 0), ivec3(0, 0, 1), ivec3(0, 0, -1));
     for (int direction_index = 0; direction_index < 6; direction_index++) {
-        uvec2 neighbor_voxel = load_voxel(cell + dirs[direction_index]);
+        uvec2 neighbor_voxel = load_voxel(cell + face_step(direction_index ^ 1));
         if (neighbor_voxel.x != 0u) best = max(best, voxel_sky_access(neighbor_voxel));
     }
     return best >= 0.0 ? best : float(eyeBrightnessSmooth.y) / 240.0;
@@ -43,8 +41,8 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
     float sky_access = voxel_sky_access(voxel);
     // Only higher bounces cross a frame boundary. Reuse the previous
     // incident hemisphere at this exact world cell, never its camera image.
-    int face = face_normal.x != 0.0 ? 0 : face_normal.y != 0.0 ? 1 : 2;
-    int side = int(face_normal[face] < 0.0);
+    int normal_axis = face_normal.x != 0.0 ? 0 : face_normal.y != 0.0 ? 1 : 2;
+    int lobe_side = int(face_normal[normal_axis] < 0.0);
     vec3 ambient =
         illumination.sky * mix(sky_access, sky_access * sky_access, 0.45) * (0.65 + 0.35 * face_normal.y);
     vec3 previous_eye = eye_in_grid() - camera_displacement();
@@ -61,12 +59,13 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
             // without importing the old source or dropping all room light.
             ambient += feedback * KV_LAMPS * outer_bounce_irradiance(adjacent, 2.0 * face_normal);
         } else {
-            vec3 previous = unpack_radiance(filtered_lobe_pair(3 * probe_grid_index(previous_probe) + face)[side]);
+            int pair_index = 3 * probe_grid_index(previous_probe) + normal_axis;
+            vec3 previous = unpack_radiance(filtered_lobe_pair(pair_index)[lobe_side]);
             ambient = mix(ambient, previous, feedback);
         }
     }
     vec3 flux = ambient + KV_LAMPS * full_lamp_irradiance(adjacent, face_normal);
-    float cosine = max(0.0, dot(face_normal, submerged ? refractedSun(illumination.light_direction)
+    float cosine = max(0.0, dot(face_normal, submerged ? refracted_sun_direction(illumination.light_direction)
                                                        : illumination.light_direction));
     if (cosine > 0.0) {
         ivec3 probe_cell = adjacent - probe_grid_origin();
@@ -167,12 +166,12 @@ void main() {
     // Complementary latitudes and azimuths at adjacent probes. Anchor to the
     // absolute block lattice so scrolling and camera jitter cannot move the pattern.
     ivec3 world_cell = cell + voxel_origin().xyz;
-    int layer = (world_cell.x + 3 * world_cell.y + 5 * world_cell.z) & 7;
+    int orientation = probe_orientation(world_cell);
     ProbeOrigin origin = ProbeOrigin(cell, origin_voxel, origin_kind, probe_sky_access(cell, origin_voxel));
     ProbeIllumination illumination = ProbeIllumination(sky, direct, light_direction);
-    for (int direction_index = 0; direction_index < probePairs(); direction_index++) {
-        vec3 probe_direction = probeDirection(layer, direction_index);
-        int lobe_index = 8 + layer * probePairs() + direction_index;
+    for (int direction_index = 0; direction_index < probe_pair_count; direction_index++) {
+        vec3 probe_direction = probe_pair_direction(orientation, direction_index);
+        int lobe_index = sky_gradient_base + orientation * probe_pair_count + direction_index;
         vec3 positive_radiance = gather_probe_ray(origin, probe_direction, illumination, lobe_index);
         vec3 negative_radiance = gather_probe_ray(origin, -probe_direction, illumination, -lobe_index);
         add_direction(irradiance, positive_radiance, probe_direction);
