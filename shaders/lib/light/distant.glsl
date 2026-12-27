@@ -14,14 +14,22 @@ struct RegionalLighting {
     float strongest_level;
 };
 
-void add_regional_lamp(RegionalLamp source, vec3 to_cell, vec3 normal, float block_light, float crowding,
-                       inout RegionalLighting lighting) {
+void add_regional_lamp(RegionalLamp source, vec3 to_cell, vec3 normal, float normal_extent,
+                       float block_light, float crowding, inout RegionalLighting lighting) {
     int material_id = block_material(source.block_class);
     // Vanilla propagates the maximum, not the sum. Even a light below a
     // floor can explain its lightmap without illuminating the upper face.
     bool extra = defaultMask(material_id) > 0.0;
     float predicted = nativeLevel(material_id, source.level) - dot(abs(to_cell), vec3(1.0));
     if (!extra) lighting.strongest_level = max(lighting.strongest_level, predicted);
+
+    // Every emitting part is inside its cell. Reject the whole cell only
+    // after accounting for the lightmap, including lights behind a wall.
+    if (dot(normal, to_cell) < -normal_extent) return;
+    if (extra) {
+        vec3 gap = max(abs(to_cell) - 0.5, vec3(0.0));
+        if (dot(gap, gap) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) return;
+    }
 
     // An unexpectedly low level suggests a detour around a blocker.
     // A stronger, unrelated source gives no evidence of a clear path.
@@ -50,10 +58,26 @@ void add_regional_lamp(RegionalLamp source, vec3 to_cell, vec3 normal, float blo
     }
 }
 
+// A section has 4 x 4 x 4 bricks. Intersect each light class with its
+// support before walking the sparse bits. Keep the exact sphere test
+// for bricks in the corners of the box and for mixed light classes.
+uvec2 section_support(vec3 section_offset, float radius) {
+    vec3 center = -section_offset;
+    if (any(greaterThanEqual(abs(center - 8.0), vec3(8.0 + radius)))) return uvec2(0u);
+    ivec3 first = max(ivec3(0), ivec3(floor((center - radius) * 0.25)));
+    ivec3 last = min(ivec3(3), ivec3(floor((center + radius) * 0.25)));
+    return brick_box(first, last);
+}
+
 void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 owner, vec3 normal,
-                           float radius_squared, float block_light, inout RegionalLighting lighting) {
+                           float radius, float block_light, inout RegionalLighting lighting) {
     uvec2 vanilla = block_light > 0.0 ? vanillaBricks[page] : uvec2(0);
-    uvec2 bricks = vanilla | extraBricks[page];
+    uvec2 extra = extraBricks[page];
+    if ((vanilla.x | vanilla.y | extra.x | extra.y) == 0u) return;
+    uvec2 bricks = (vanilla & section_support(section_offset, radius))
+                   | (extra & section_support(section_offset, NEAR_LAMP_RADIUS));
+    float radius_squared = radius * radius;
+    float normal_extent = 0.5 * dot(abs(normal), vec3(1.0));
     while ((bricks.x | bricks.y) != 0u) {
         int brick_index = worldTakeBit(bricks);
         vec3 brick_offset = section_offset + vec3(worldOffset4(brick_index) * 4);
@@ -80,7 +104,7 @@ void gather_section_lights(int page, vec3 section_offset, vec3 receiver, ivec3 o
             }
             if (dot(to_light, to_light) >= radius_squared) continue;
             RegionalLamp lamp = read_lamp(region_brick, cell_index, lamps.representative);
-            add_regional_lamp(lamp, to_light, normal, block_light, crowding, lighting);
+            add_regional_lamp(lamp, to_light, normal, normal_extent, block_light, crowding, lighting);
         }
     }
 }
@@ -107,7 +131,7 @@ vec3 regionalLighting(vec3 eye_offset, ivec3 owner, vec3 surface_normal, float b
     while (section.y <= last_section.y) {
         vec3 section_offset = vec3(section * 16) - regional_position;
         gather_section_lights(sectionIndex(section), section_offset, receiver, owner, surface_normal,
-                              radius * radius, block_light, lighting);
+                              radius, block_light, lighting);
         if (++section.x > last_section.x) {
             section.x = first_section.x;
             if (++section.z > last_section.z) {
