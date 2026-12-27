@@ -38,14 +38,14 @@ void recordLamp(ivec3 block, int block_class, uint model, uint level, vec3 sprit
     ivec3 section_offset = (block >> 4) - sectionOrigin();
     if (!resident(section_offset, sections)) return;
     int page = sectionIndex(section_offset);
-    int brick_offset = offsetIndex((block >> 2) & 3);
+    int brick_offset = brick_bit_index((block >> 2) & 3);
     if (defaultMask(material_id) > 0.0)
         atomicOr(extraBricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
     else
         atomicOr(vanillaBricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
     int brick_index = page * 64 + brick_offset;
     uint slot = regionalSlot(brick_index);
-    int index = offsetIndex(block & 3);
+    int index = brick_bit_index(block & 3);
     if (index < 32)
         atomicOr(directory[slot + 1u], 1u << index);
     else

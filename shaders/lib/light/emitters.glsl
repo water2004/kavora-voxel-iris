@@ -21,15 +21,15 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
                    LampFootprint footprint, Highlight specular_lobe, vec3 diffuse, float background,
                    out vec3 specular) {
     specular = vec3(0.0);
-    int tile = lightTile(receiver_position);
-    int count = int(lights[tile]);
+    int tile = receiver_tile_index(receiver_position);
+    int count = int(lamp_tiles[tile].source_count);
     if (count == 0) return cached_diffuse;
     ivec3 receiver = ivec3(floor(receiver_position));
-    bool dense = count > DETAIL_LIMIT;
+    bool dense = count > sparse_lamp_capacity;
     float isolated = isolated_share(tile, receiver_position);
     vec3 sum = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(diffuse * sum * KV_LAMPS);
-    LampCursor cursor = beginLamps(tile, count);
+    LampCursor cursor = begin_lamps(tile, count);
     BeamMasks visibility = BeamMasks(0u, 0u);
     ivec3 probe_cell = receiver - gridBase();
     int cluster = -1;
@@ -58,11 +58,11 @@ vec3 localRadiance(vec3 receiver_position, ivec3 owner, vec3 surface_normal, vec
         if (lamp.parts == 0u) {
             if (cluster >= 0) {
                 if ((candidates.x | candidates.y) == 0u) break;
-                int ordinal = worldTakeBit(candidates);
+                int ordinal = take_first_bit(candidates);
                 lamp_bit = beam_bit(ordinal);
                 cell = cluster_source(cluster, receiver, ordinal);
             } else {
-                if (!nextLamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
+                if (!next_lamp(cursor, tile, count, receiver, cell, lamp_bit)) break;
                 if ((visibility.opaque & lamp_bit) != 0u) continue;
             }
             if (cell == owner) continue;

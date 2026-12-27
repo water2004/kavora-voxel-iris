@@ -28,7 +28,7 @@ void main() {
     if (lane == 0u) flags = 0u;
     barrier();
 
-    ivec3 cell = 4 * ivec3(gl_WorkGroupID) + worldOffset4(int(lane));
+    ivec3 cell = 4 * ivec3(gl_WorkGroupID) + brick_offset_from_bit(int(lane));
     uint slot = uint(world_slot_index(cell));
     uint index = previousBase + 2u * slot;
     uvec2 voxel = worldLoad(cell);

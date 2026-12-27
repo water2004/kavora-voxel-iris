@@ -31,7 +31,7 @@ void main() {
     uvec2 voxel = worldLoad(cell);
     uint kind = worldKind(voxel);
     vec3 transmission = probe_sunlight(center, voxel, kind);
-    uvec2 entry = lampAt(cell);
+    uvec2 entry = stationary_lamp_field(cell);
     if (kind != KV_UNKNOWN && kind != KV_SOLID && has_moving_lights()) {
         // Probes store mean incident energy and its directional first moment.
         // Preserve the stationary field and add each hand once, before packing.

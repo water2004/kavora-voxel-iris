@@ -130,11 +130,11 @@ int sectionIndex(ivec3 section_offset) {
     return section_offset.x + sections.x * (section_offset.z + sections.z * section_offset.y);
 }
 
-int offsetIndex(ivec3 local_offset) {
+int brick_bit_index(ivec3 local_offset) {
     return local_offset.x + 4 * local_offset.z + 16 * local_offset.y;
 }
 
-ivec3 worldOffset4(int offset_index) {
+ivec3 brick_offset_from_bit(int offset_index) {
     return ivec3(offset_index & 3, offset_index >> 4, (offset_index >> 2) & 3);
 }
 
@@ -191,15 +191,15 @@ bool brick_was_edited(ivec3 cell) {
     return worldContains(cell) && (brick_flags[brickIndex(cell)] & brick_edited) != 0u;
 }
 
-int worldTakeBit(inout uvec2 mask) {
+int take_first_bit(inout uvec2 mask) {
     int mask_word = mask.x == 0u ? 1 : 0;
     int bit_index = 32 * mask_word + findLSB(mask[mask_word]);
     mask[mask_word] &= mask[mask_word] - 1u;
     return bit_index;
 }
 
-ivec3 worldTakePoint(inout uvec2 mask, ivec3 cell) {
-    return (cell & ~3) + worldOffset4(worldTakeBit(mask));
+ivec3 take_lamp_cell(inout uvec2 mask, ivec3 cell) {
+    return (cell & ~3) + brick_offset_from_bit(take_first_bit(mask));
 }
 
 // Inclusive clipping in brick-local coordinates. Each 16-bit layer
@@ -213,7 +213,7 @@ uvec2 brick_box(ivec3 lower, ivec3 upper) {
     return slices & (columns & rows);
 }
 
-uvec2 worldPointMask(ivec3 cell) {
+uvec2 brick_lamp_mask(ivec3 cell) {
     return worldContains(cell) ? pointSources[brickIndex(cell)] : uvec2(0);
 }
 
@@ -226,4 +226,10 @@ int world_slot_index(ivec3 cell) {
     return flatten(slot.xzy, extent.xz);
 }
 
+// A persistent slot wraps in world space. Convert back to this frame's
+// camera-relative voxel window before fetching a source or its geometry.
+ivec3 cell_from_world_slot(int index) {
+    ivec3 slot = ivec3(index % extent.x, index / (extent.x * extent.z), (index / extent.x) % extent.z);
+    return (slot - cellOrigin()) & (extent - 1);
+}
 #endif

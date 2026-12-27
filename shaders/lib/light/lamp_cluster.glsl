@@ -18,14 +18,14 @@ int cluster_base(int probe_index) {
 // A dense query spans at most four source bricks per axis. Offsets
 // from the tile's apron fit exactly in one nibble per coordinate.
 uint cluster_offset(ivec3 receiver, ivec3 lamp) {
-    ivec3 offset = lamp - (receiver & ~7) + 4;
+    ivec3 offset = lamp - near_list_origin(receiver);
     return uint(offset.x | (offset.y << 4) | (offset.z << 8));
 }
 
 ivec3 cluster_source(int address, ivec3 receiver, int ordinal) {
     uint pair = probeData[address + cluster_masks + ordinal / 4][(ordinal >> 1) & 1];
     uint offset = pair >> ((ordinal & 1) * 16);
-    return (receiver & ~7) - 4 + ivec3((uvec3(offset) >> uvec3(0, 4, 8)) & 15u);
+    return near_list_origin(receiver) + ivec3((uvec3(offset) >> uvec3(0, 4, 8)) & 15u);
 }
 
 // The residual component bounds every positive cosine for a light

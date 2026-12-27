@@ -148,7 +148,7 @@ bool traceWorld(vec3 ray_origin, vec3 ray_direction, float reach, out OpticalHit
             continue;
         }
         float exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
-        int bit_index = offsetIndex(cell & 3);
+        int bit_index = brick_bit_index(cell & 3);
         uint occupancy = surfaces[bit_index >> 5];
         bool occupied = (occupancy & (1u << (bit_index & 31))) != 0u;
         uint record = occupied ? directory[cell_geometry_address(cell)] : 0u;

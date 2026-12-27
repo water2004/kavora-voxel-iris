@@ -58,8 +58,8 @@ void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 
 
 BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     BeamMasks masks = BeamMasks(0u, 0u);
-    int tile = lightTile(vec3(cell) + 0.5);
-    int count = int(lights[tile]);
+    int tile = receiver_tile_index(vec3(cell) + 0.5);
+    int count = int(lamp_tiles[tile].source_count);
     if (count == 0) return masks;
     vec3 origin = vec3(cell) + 0.5 - eyePoint();
     vec4 clip = gbufferProjection * gbufferModelView * vec4(origin, 1.0);
@@ -77,16 +77,16 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     }
     // Keep only conclusive proofs in the spare bits of the existing
     // lobes. A missing proof, including a lamp beyond the mask, is unknown.
-    LampCursor cursor = beginLamps(tile, count);
+    LampCursor cursor = begin_lamps(tile, count);
     ivec3 lamp;
     uint lamp_bit;
     uvec2 slots = uvec2(0);
     uvec2 directions[cluster_masks];
     for (int side = 0; side < cluster_masks; ++side) directions[side] = uvec2(0);
-    while (nextLamp(cursor, tile, count, cell, lamp, lamp_bit)) {
-        if (count > DETAIL_LIMIT) {
-            if (cursor.index > cluster_capacity) return masks;
-            bin_lamp(cluster, cursor.index - 1, cell, lamp, slots, directions);
+    while (next_lamp(cursor, tile, count, cell, lamp, lamp_bit)) {
+        if (count > sparse_lamp_capacity) {
+            if (cursor.next_ordinal > cluster_capacity) return masks;
+            bin_lamp(cluster, cursor.next_ordinal - 1, cell, lamp, slots, directions);
         }
         if (lamp_bit == 0u) continue;
         vec3 delta = vec3(lamp - cell);
@@ -96,8 +96,8 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
         if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
         if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;
     }
-    if (count > DETAIL_LIMIT) {
-        if ((cursor.index & 3) != 0) probeData[cluster + cluster_masks + cursor.index / 4] = slots;
+    if (count > sparse_lamp_capacity) {
+        if ((cursor.next_ordinal & 3) != 0) probeData[cluster + cluster_masks + cursor.next_ordinal / 4] = slots;
         for (int side = 0; side < cluster_masks; ++side) probeData[cluster + side] = directions[side];
     }
     return masks;

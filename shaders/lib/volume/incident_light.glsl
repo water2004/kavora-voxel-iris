@@ -62,7 +62,7 @@ MediumLight mediumLight(vec3 sample_position, vec3 ray, float anisotropy, bool u
             mix(distant_sky_access, type == KV_AIR ? distant_sky_access : skyAccess(voxel), voxel_coverage);
         lighting.medium_fraction += corner_weight;
         lighting.sky_access += corner_weight * sky_access;
-        uvec2 stationary = lampAt(cell);
+        uvec2 stationary = stationary_lamp_field(cell);
         lighting.lamps += corner_weight * energy(stationary.x);
         ivec3 probe_cell = cell - gridBase();
         float probe_coverage = inGrid(probe_cell) ? gridCoverage(probe_cell) : 0.0;

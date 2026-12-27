@@ -3,43 +3,42 @@
 // of each XZ column, sharing the same sorted source list.
 const uint column_count = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
 const uint tile_lanes = column_count * gl_WorkGroupSize.z;
-const int slice_height = 8 / int(gl_WorkGroupSize.z);
+const int slice_height = receiver_tile_edge / int(gl_WorkGroupSize.z);
 const int bricks_per_lane = (candidate_bricks + int(tile_lanes) - 1) / int(tile_lanes);
-shared uint offsets[tile_lanes];
-shared uint water_paths[column_count];
-shared uint occupied[candidate_bricks];
-shared uint count;
-shared uint dirty;
-const uint update_water_paths = 8u;
+shared uint lane_offsets[tile_lanes];
+shared uint visible_water_rows[column_count];
+shared uint source_bricks[candidate_bricks];
+shared uint source_brick_count;
+shared uint tile_flags;
+const uint refresh_water_paths = 8u;
 
-void collect(ivec3 base, uint lane) {
-    uint bits = 0u;
+void collect_source_bricks(ivec3 tile_origin, uint lane) {
+    uint brick_bits = 0u;
     for (int lane_offset = 0; lane_offset < bricks_per_lane; lane_offset++) {
         int brick_index = int(lane) * bricks_per_lane + lane_offset;
         if (brick_index >= candidate_bricks) break;
-        ivec3 brick_position = sourceBrick(base, brick_index);
-        if (!worldContains(brick_position)) continue;
-        uvec2 mask = worldPointMask(brick_position);
-        if ((mask.x | mask.y) != 0u) bits |= 1u << lane_offset;
+        ivec3 brick_position = source_brick_origin(tile_origin, brick_index);
+        uvec2 source_mask = brick_lamp_mask(brick_position);
+        if ((source_mask.x | source_mask.y) != 0u) brick_bits |= 1u << lane_offset;
     }
-    offsets[lane] = bitCount(bits);
+    lane_offsets[lane] = bitCount(brick_bits);
     barrier();
     // Deterministic scan. The per-pixel visibility byte and its source
     // order must agree on every replay, including after a window scroll.
     if (lane == 0u) {
         uint sum = 0u;
-        for (uint brick_index = 0u; brick_index < tile_lanes; brick_index++) {
-            uint write_offset = offsets[brick_index];
-            offsets[brick_index] = sum;
-            sum += write_offset;
+        for (uint producer = 0u; producer < tile_lanes; ++producer) {
+            uint lane_count = lane_offsets[producer];
+            lane_offsets[producer] = sum;
+            sum += lane_count;
         }
-        count = sum;
+        source_brick_count = sum;
     }
     barrier();
-    uint write_index = offsets[lane];
-    while (bits != 0u) {
-        occupied[write_index++] = lane * bricks_per_lane + findLSB(bits);
-        bits &= bits - 1u;
+    uint write_index = lane_offsets[lane];
+    while (brick_bits != 0u) {
+        source_bricks[write_index++] = lane * bricks_per_lane + findLSB(brick_bits);
+        brick_bits &= brick_bits - 1u;
     }
     barrier();
 }
@@ -57,176 +56,185 @@ bool reaches_tile(BlockLamp lamp, ivec3 cell_offset) {
 // Sparse tiles index each emitter for the visibility masks. On overflow,
 // retain the complete 4^3 brick neighbourhood around this 8^3 receiver.
 // The one-brick apron covers the support of nearLampWeight.
-void detailList(ivec3 base, int tile) {
-    uint light_count = 0u;
-    uvec2 nearby = uvec2(0);
-    for (int brick_index = 0; brick_index < int(count); brick_index++) {
-        ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
-        ivec3 brick_offset = (brick - base + 4) / 4;
+void write_near_sources(ivec3 tile_origin, int tile) {
+    uint source_count = 0u;
+    uvec2 nearby_bricks = uvec2(0);
+    for (int brick_index = 0; brick_index < int(source_brick_count); brick_index++) {
+        ivec3 brick = source_brick_origin(tile_origin, int(source_bricks[brick_index]));
+        ivec3 brick_offset = (brick - near_list_origin(tile_origin)) / 4;
         if (all(lessThan(uvec3(brick_offset), uvec3(4)))) {
-            int bit = brick_offset.x + 4 * brick_offset.z + 16 * brick_offset.y;
-            nearby[bit >> 5] |= 1u << (bit & 31);
+            int bit = brick_bit_index(brick_offset);
+            nearby_bricks[bit >> 5] |= 1u << (bit & 31);
         }
-        if (light_count > DETAIL_LIMIT) continue;
-        uvec2 mask = worldPointMask(brick);
-        while ((mask.x | mask.y) != 0u && light_count <= DETAIL_LIMIT) {
-            ivec3 cell = worldTakePoint(mask, brick);
+        if (source_count > sparse_lamp_capacity) continue;
+        uvec2 source_mask = brick_lamp_mask(brick);
+        while ((source_mask.x | source_mask.y) != 0u && source_count <= sparse_lamp_capacity) {
+            ivec3 cell = take_lamp_cell(source_mask, brick);
             // Count the block once if any emitting face reaches the tile.
-            if (!reaches_tile(prepared_lamp(cell).source, cell - base)) continue;
-            if (light_count < DETAIL_LIMIT) lights[tile + 2 + light_count] = uint(world_slot_index(cell));
-            light_count++;
+            if (!reaches_tile(prepared_lamp(cell).source, cell - tile_origin)) continue;
+            if (source_count < sparse_lamp_capacity)
+                lamp_tiles[tile].near_sources[source_count] = uint(world_slot_index(cell));
+            source_count++;
         }
     }
-    if (light_count > DETAIL_LIMIT) {
-        lights[tile + 2] = nearby.x;
-        lights[tile + 3] = nearby.y;
+    if (source_count > sparse_lamp_capacity) {
+        lamp_tiles[tile].near_sources[0] = nearby_bricks.x;
+        lamp_tiles[tile].near_sources[1] = nearby_bricks.y;
     }
-    lights[tile] = light_count;
+    lamp_tiles[tile].source_count = source_count;
 }
 
 // All bright emitters, including those outside the contact neighbourhood.
-// The ascending order from collect lets us publish one word per occupied page.
-void extendedList(ivec3 base, int tile) {
+// Sorted brick indices let us publish a page once, after its final bit.
+void write_projected_sources(ivec3 tile_origin, int tile) {
+    // Each source brick extends two blocks from its center. A receiver
+    // tile extends four. Reject only when even their closest points miss.
     uint pages = 0u;
     int page = -1;
-    uint bits = 0u;
-    for (int index = 0; index < int(count); ++index) {
-        int address = int(occupied[index]);
-        ivec3 brick = sourceBrick(base, address);
-        vec3 gap = max(abs(vec3(brick - base) - 2.0) - 6.0, vec3(0.0));
+    uint brick_bits = 0u;
+    for (int index = 0; index < int(source_brick_count); ++index) {
+        int brick_index = int(source_bricks[index]);
+        ivec3 brick = source_brick_origin(tile_origin, brick_index);
+        vec3 gap = max(abs(vec3(brick - tile_origin) - 2.0) - 6.0, vec3(0.0));
         if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS) continue;
         uvec2 extended = extended_sources[brickIndex(brick)];
         if ((extended.x | extended.y) == 0u) continue;
-        if (page != (address >> 5)) {
-            if (page >= 0) lights[tile + 1 + page] = bits;
-            page = address >> 5;
+        if (page != (brick_index >> 5)) {
+            if (page >= 0) lamp_tiles[tile].projected_bricks[page] = brick_bits;
+            page = brick_index >> 5;
             pages |= 1u << page;
-            bits = 0u;
+            brick_bits = 0u;
         }
-        bits |= 1u << (address & 31);
+        brick_bits |= 1u << (brick_index & 31);
     }
-    if (page >= 0) lights[tile + 1 + page] = bits;
-    lights[tile] = pages;
+    if (page >= 0) lamp_tiles[tile].projected_bricks[page] = brick_bits;
+    lamp_tiles[tile].projected_pages = pages;
 }
 
-uvec2 directAt(ivec3 cell, ivec3 base, out IrradianceCube surface_field, out bool water_dependent) {
+uvec2 integrate_lamps(ivec3 cell, ivec3 tile_origin, out IrradianceCube surface_irradiance, out bool water_dependent) {
     water_dependent = false;
-    surface_field = IrradianceCube(mat3(0.0), mat3(0.0));
-    if (count == 0u) return uvec2(0);
+    surface_irradiance = IrradianceCube(mat3(0.0), mat3(0.0));
+    if (source_brick_count == 0u) return uvec2(0);
     uint receiver_kind = kind_at(cell);
     if (receiver_kind == KV_UNKNOWN || receiver_kind == KV_SOLID) return uvec2(0);
     vec3 receiver_position = vec3(cell) + 0.5;
-    vec3 total = vec3(0.0), first_moment = vec3(0.0);
+    vec3 incident_sum = vec3(0.0), first_moment = vec3(0.0);
     vec3 cell_emission = vec3(0.0);
-    for (int brick_index = 0; brick_index < int(count); brick_index++) {
-        ivec3 brick = sourceBrick(base, int(occupied[brick_index]));
-        vec3 near = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
-        if (dot(near, near) >= LAMP_RADIUS * LAMP_RADIUS) continue;
-        uvec2 mask = worldPointMask(brick);
-        while ((mask.x | mask.y) != 0u) {
-            ivec3 target = worldTakePoint(mask, brick);
-            PreparedLamp record = prepared_lamp(target);
-            BlockLamp lamp = record.source;
+    for (int brick_index = 0; brick_index < int(source_brick_count); brick_index++) {
+        ivec3 brick = source_brick_origin(tile_origin, int(source_bricks[brick_index]));
+        vec3 brick_gap = max(abs(vec3(brick) + 2.0 - receiver_position) - 2.0, vec3(0.0));
+        if (dot(brick_gap, brick_gap) >= LAMP_RADIUS * LAMP_RADIUS) continue;
+        uvec2 source_mask = brick_lamp_mask(brick);
+        while ((source_mask.x | source_mask.y) != 0u) {
+            ivec3 source_cell = take_lamp_cell(source_mask, brick);
+            PreparedLamp prepared = prepared_lamp(source_cell);
+            BlockLamp lamp = prepared.source;
             // The cached and per-pixel fractions use the same probe lattice.
             // Every part shares this partition, even on opposite walls.
-            vec3 offset = vec3(target - cell);
-            float cached_share = 1.0 - detail_fraction(record.support, vec4(dot(offset, offset))).x;
-            cached_share *= 1.0 - record.extended;
+            vec3 offset = vec3(source_cell - cell);
+            float cached_share = 1.0 - detail_fraction(prepared.support, vec4(dot(offset, offset))).x;
+            cached_share *= 1.0 - prepared.extended;
             while (lamp.parts != 0u) {
                 LampGeometry shape = take_lamp_part(lamp);
-                vec3 delta = vec3(target) + shape.center - receiver_position;
+                vec3 delta = vec3(source_cell) + shape.center - receiver_position;
                 float distance_squared = dot(delta, delta);
                 float strength = lampIntensity(lamp.level, distance_squared, shape.radius);
                 if (strength <= 0.0) continue;
                 vec3 incoming = lamp.tint * strength;
-                if (target == cell) {
+                if (source_cell == cell) {
                     cell_emission += incoming;
                     continue;
                 }
                 vec3 light_direction = delta * inversesqrt(max(1e-6, distance_squared));
                 bool through_water;
-                incoming *= lampSegment(receiver_position, delta, target, through_water);
+                incoming *= lampSegment(receiver_position, delta, source_cell, through_water);
                 water_dependent = water_dependent || through_water;
-                total += incoming;
+                incident_sum += incoming;
                 first_moment += light_direction * luminance(incoming);
-                add_direction(surface_field, incoming * cached_share, light_direction);
+                add_direction(surface_irradiance, incoming * cached_share, light_direction);
             }
         }
     }
-    uvec2 incident = packDirect(vec3(0.0), 0.25 * total, 0.25 * first_moment);
+    uvec2 incident = packDirect(vec3(0.0), 0.25 * incident_sum, 0.25 * first_moment);
     incident.x |= packEnergy(0.25 * cell_emission);
     return incident;
 }
 
 // The cache wraps in world coordinates. Scrolling changes the available
 // source halo only at the entering and leaving sides of the window.
-bool halo_changed(ivec3 base) {
-    ivec3 old_base = base + cellOrigin() - cell_origin_at(previousCameraPositionInt);
+bool halo_changed(ivec3 tile_origin) {
+    ivec3 previous_origin = tile_origin + cellOrigin() - cell_origin_at(previousCameraPositionInt);
+    ivec3 last_origin = extent - receiver_tile_edge;
     const ivec3 margin = ivec3(4 * lamp_halo);
-    return min(base, margin) != min(old_base, margin)
-           || min(extent - base - 8, margin) != min(extent - old_base - 8, margin);
+    return min(tile_origin, margin) != min(previous_origin, margin)
+           || min(last_origin - tile_origin, margin) != min(last_origin - previous_origin, margin);
 }
 
 void main() {
-    ivec3 base = 8 * ivec3(gl_WorkGroupID.xzy);
-    int tile = receiverTile(base);
+    ivec3 tile_origin = receiver_tile_edge * ivec3(gl_WorkGroupID.xzy);
+    int tile = receiver_tile_index(tile_origin);
     uint lane = gl_LocalInvocationIndex;
     uint local_column = lane % column_count;
-    uint column = uint(tile) * column_count + local_column;
-    int first_y = int(gl_LocalInvocationID.z) * slice_height;
-    if (lane < column_count) water_paths[lane] = 0u;
-    if (lane == 0u) dirty = frameCounter <= 1 || halo_changed(base) ? brick_light_changed : 0u;
+    uint column_index = uint(tile) * column_count + local_column;
+    int slice_start = int(gl_LocalInvocationID.z) * slice_height;
+    if (lane < column_count) visible_water_rows[lane] = 0u;
+    if (lane == 0u) tile_flags = frameCounter <= 1 || halo_changed(tile_origin) ? brick_light_changed : 0u;
     barrier();
+
     uint changes = 0u;
     for (int brick_index = int(lane); brick_index < candidate_bricks; brick_index += int(tile_lanes)) {
-        ivec3 brick_position = sourceBrick(base, brick_index);
+        ivec3 brick_position = source_brick_origin(tile_origin, brick_index);
         if (worldContains(brick_position)) changes |= brick_flags[brickIndex(brick_position)];
     }
     // Biome blending changes absorption continuously without moving the
     // lamp or the blockers. The last geometry update identified exactly
     // which receivers need their sums evaluated again.
     bool absorption_changed = waterAttenuation(viewerClimate()) != waterAttenuation(previous_lamp_climate);
-    uint slice_mask = ((1u << slice_height) - 1u) << first_y;
-    uint wet = absorption_changed ? wet_columns[column] & slice_mask : 0u;
+    uint slice_mask = ((1u << slice_height) - 1u) << slice_start;
+    uint rows_to_refresh = absorption_changed ? wet_columns[column_index] & slice_mask : 0u;
     changes &= brick_light_changed | brick_edited;
-    if (wet != 0u) changes |= update_water_paths;
-    if (changes != 0u) atomicOr(dirty, changes);
+    if (rows_to_refresh != 0u) changes |= refresh_water_paths;
+    if (changes != 0u) atomicOr(tile_flags, changes);
     barrier();
-    bool rebuild = (dirty & brick_light_changed) != 0u;
-    if (!rebuild && (dirty & update_water_paths) == 0u) {
-        if (lane == 0u) lampDirty[tile] = dirty;
+
+    bool rebuild_tile = (tile_flags & brick_light_changed) != 0u;
+    if (!rebuild_tile && (tile_flags & refresh_water_paths) == 0u) {
+        if (lane == 0u) tile_changes[tile] = tile_flags;
         return;
     }
-    collect(base, lane);
-    if (rebuild && lane == 0u) {
-        detailList(base, TILE_WORDS * tile);
-        extendedList(base, TILE_WORDS * tile + extended_list);
+    // A change in absorption alone reuses both lists and the wet mask.
+    // All lanes must still enter the same barriers to collect the sources.
+    collect_source_bricks(tile_origin, lane);
+    if (rebuild_tile && lane == 0u) {
+        write_near_sources(tile_origin, tile);
+        write_projected_sources(tile_origin, tile);
     }
-    bool changed = false;
-    uint next_wet = 0u;
-    for (int cell_y = first_y; cell_y < first_y + slice_height; cell_y++) {
-        if (!rebuild && (wet & (1u << cell_y)) == 0u) continue;
-        ivec3 cell = base + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
+
+    bool incident_changed = false;
+    uint wet_rows = 0u;
+    for (int cell_y = slice_start; cell_y < slice_start + slice_height; cell_y++) {
+        if (!rebuild_tile && (rows_to_refresh & (1u << cell_y)) == 0u) continue;
+        ivec3 cell = tile_origin + ivec3(gl_LocalInvocationID.x, cell_y, gl_LocalInvocationID.y);
         int slot = world_slot_index(cell);
-        IrradianceCube surface_field;
+        IrradianceCube surface_irradiance;
         bool water_dependent;
-        uvec2 direct = directAt(cell, base, surface_field, water_dependent);
-        if (water_dependent) next_wet |= 1u << cell_y;
-        changed = changed || direct != lampData[slot];
-        lampData[slot] = direct;
+        uvec2 incident = integrate_lamps(cell, tile_origin, surface_irradiance, water_dependent);
+        if (water_dependent) wet_rows |= 1u << cell_y;
+        incident_changed = incident_changed || incident != lamp_data[slot];
+        lamp_data[slot] = incident;
 
         // Only the full incident field feeds the indirect solver. Updating
         // the surface partition alone need not invalidate that solver.
         for (int axis = 0; axis < 3; ++axis) {
-            vec3 positive = surface_field.positive[axis];
-            vec3 negative = surface_field.negative[axis];
-            lampData[surface_lamp_index(slot) + axis] =
+            vec3 positive = surface_irradiance.positive[axis];
+            vec3 negative = surface_irradiance.negative[axis];
+            lamp_data[surface_lamp_index(slot) + axis] =
                 uvec2(pack_lamp_lobe(positive), pack_lamp_lobe(negative));
         }
     }
-    if (rebuild && next_wet != 0u) atomicOr(water_paths[local_column], next_wet);
-    if (changed) atomicOr(dirty, lamp_field_changed);
+    if (rebuild_tile && wet_rows != 0u) atomicOr(visible_water_rows[local_column], wet_rows);
+    if (incident_changed) atomicOr(tile_flags, lamp_field_changed);
     barrier();
-    if (rebuild && lane < column_count) wet_columns[column] = water_paths[lane];
-    if (lane == 0u) lampDirty[tile] = dirty & ~update_water_paths;
+    if (rebuild_tile && lane < column_count) wet_columns[column_index] = visible_water_rows[lane];
+    if (lane == 0u) tile_changes[tile] = tile_flags & ~refresh_water_paths;
 }

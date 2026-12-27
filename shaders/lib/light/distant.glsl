@@ -79,8 +79,8 @@ void gather_section_lights(int page, vec3 section_offset, ivec3 owner_in_section
     float radius_squared = radius * radius;
     float normal_extent = 0.5 * dot(abs(normal), vec3(1.0));
     while ((bricks.x | bricks.y) != 0u) {
-        int brick_index = worldTakeBit(bricks);
-        ivec3 brick = worldOffset4(brick_index);
+        int brick_index = take_first_bit(bricks);
+        ivec3 brick = brick_offset_from_bit(brick_index);
         vec3 brick_offset = section_offset + vec3(brick * 4);
         vec3 to_bounds = max(abs(brick_offset + 2.0) - 2.0, vec3(0.0));
         float min_distance_squared = dot(to_bounds, to_bounds);
@@ -98,7 +98,7 @@ void gather_section_lights(int page, vec3 section_offset, ivec3 owner_in_section
         // Count the owner's light for crowding and the lightmap, but never
         // add its emission to itself. Only its own brick can contain it.
         if ((owner_in_section >> 2) == brick) {
-            int owner_index = offsetIndex(owner_in_section & 3);
+            int owner_index = brick_bit_index(owner_in_section & 3);
             uint bit = 1u << (owner_index & 31);
             if ((cells[owner_index >> 5] & bit) != 0u) lighting.strongest_level = 15.0;
             cells[owner_index >> 5] &= ~bit;
@@ -112,8 +112,8 @@ void gather_section_lights(int page, vec3 section_offset, ivec3 owner_in_section
 
         float crowding = inversesqrt(float(max(1, source_count)));
         while ((cells.x | cells.y) != 0u) {
-            int cell_index = worldTakeBit(cells);
-            vec3 to_light = brick_offset + vec3(worldOffset4(cell_index)) + 0.5;
+            int cell_index = take_first_bit(cells);
+            vec3 to_light = brick_offset + vec3(brick_offset_from_bit(cell_index)) + 0.5;
             if (dot(to_light, to_light) >= radius_squared) continue;
             if (outside_extra && dot(abs(to_light), vec3(1.0)) >= max_level) continue;
             RegionalLamp lamp = read_lamp(region_brick, cell_index, lamps.representative);

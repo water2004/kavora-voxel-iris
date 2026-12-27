@@ -7,8 +7,8 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint footprint) {
     vec3 sum = vec3(0.0);
     ivec3 cell = ivec3(floor(receiver));
-    int table = TILE_WORDS * receiverTile(cell) + extended_list;
-    uint pages = lights[table];
+    int tile = receiver_tile_index(cell);
+    uint pages = lamp_tiles[tile].projected_pages;
     int page = 0;
     uint bricks = 0u;
     ivec3 brick = ivec3(0);
@@ -27,13 +27,13 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
                 if (pages == 0u) return sum;
                 page = findLSB(pages);
                 pages &= pages - 1u;
-                bricks = lights[table + 1 + page];
+                bricks = lamp_tiles[tile].projected_bricks[page];
                 if (bricks == 0u) continue;
             }
 
             int address = 32 * page + findLSB(bricks);
             bricks &= bricks - 1u;
-            brick = sourceBrick(cell & ~7, address);
+            brick = source_brick_origin(receiver_tile_origin(cell), address);
             vec3 center = vec3(brick) + 2.0 - receiver;
             vec3 gap = max(abs(center) - 2.0, vec3(0.0));
             if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS ||
@@ -42,7 +42,7 @@ vec3 project_sources(vec3 receiver, ivec3 owner, vec3 normal, LampFootprint foot
         }
 
         if (lamp.parts == 0u) {
-            target = worldTakePoint(sources, brick);
+            target = take_lamp_cell(sources, brick);
             if (target == owner || target == cell) continue;
             PreparedLamp record = prepared_lamp(target);
             lamp = record.source;

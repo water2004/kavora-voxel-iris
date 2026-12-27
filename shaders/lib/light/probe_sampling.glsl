@@ -14,7 +14,7 @@ vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool secondary,
         if (abs(normal[axis]) < 0.001) continue;
         int side = int(normal[axis] < 0.0);
         float weight = normal[axis] * normal[axis];
-        if (!secondary) direct += weight * lamp_lobe(lampData[surface_base_index + axis][side]);
+        if (!secondary) direct += weight * lamp_lobe(lamp_data[surface_base_index + axis][side]);
         if (coverage > 0.0) indirect += weight * energy(filteredLobe(3 * gridIndex(probe) + axis)[side]);
     }
     return mix(outer, indirect, coverage);

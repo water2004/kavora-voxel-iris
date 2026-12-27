@@ -94,7 +94,7 @@ vec3 probe_lamp_irradiance(ivec3 probe_cell, vec3 surface_normal, vec3 stationar
 }
 
 vec3 lampIrradiance(ivec3 cell, vec3 surface_normal) {
-    vec3 stationary = cosineResponse(lampAt(cell), surface_normal);
+    vec3 stationary = cosineResponse(stationary_lamp_field(cell), surface_normal);
     ivec3 probe_cell = cell - gridBase();
     if (!has_moving_lights() || !inGrid(probe_cell)) return stationary;
     return probe_lamp_irradiance(probe_cell, surface_normal, stationary);
@@ -103,7 +103,7 @@ vec3 lampIrradiance(ivec3 cell, vec3 surface_normal) {
 // Only participating media see the isotropic energy inside an emitter.
 // Incoming surface irradiance excludes it, including in secondary hits.
 vec3 lampEstimate(ivec3 cell) {
-    uvec2 entry = lampAt(cell);
+    uvec2 entry = stationary_lamp_field(cell);
     ivec3 probe_cell = cell - gridBase();
     vec3 incident = energy(entry.y);
     if (has_moving_lights() && inGrid(probe_cell))
@@ -120,16 +120,16 @@ vec3 diffuseResponse(uvec2 entry, vec3 kernel) {
 vec3 outerIrradiance(ivec3 cell, vec3 kernel) {
     if (!worldContains(cell)) return vec3(0.0);
     ivec3 octant = cell & 1;
-    uvec2 center = lampData[bounceIndex(cell)];
-    if (!openCorner(center.x, octant)) return vec3(0.0);
+    uvec2 center = lamp_data[bounce_index(cell)];
+    if (!corner_is_open(center.x, octant)) return vec3(0.0);
     float weight = 3.0;
     vec3 sum = weight * diffuseResponse(center, kernel);
     for (int axis = 0; axis < 3; axis++) {
         ivec3 other = cell;
         other[axis] += 2 * octant[axis] - 1;
         if (!worldContains(other)) continue;
-        uvec2 adjacent = lampData[bounceIndex(other)];
-        if (!openCorner(adjacent.x, other & 1)) continue;
+        uvec2 adjacent = lamp_data[bounce_index(other)];
+        if (!corner_is_open(adjacent.x, other & 1)) continue;
         weight += 1.0;
         sum += diffuseResponse(adjacent, kernel);
     }
