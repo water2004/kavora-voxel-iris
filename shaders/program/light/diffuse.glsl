@@ -7,13 +7,14 @@
 #include "/lib/surface/vegetation.glsl"
 #include "/lib/core/blue_noise.glsl"
 
-uniform sampler2D colortex1, colortex6, colortex20;
+uniform sampler2D colortex1, colortex6;
 #include "/program/light/irradiance_grid.glsl"
 #include "/program/light/diffuse_history.glsl"
 
-/* RENDERTARGETS: 11,12 */
-layout(location = 0) out vec3 incident_sample;
-layout(location = 1) out vec4 receiver_geometry;
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(0.5, 0.5);
+layout(rgba16f) uniform writeonly image2D colorimg11;
+layout(rgba16f) uniform writeonly image2D colorimg12;
 
 // Scramble each scale independently. Adjacent receivers cover
 // complementary parts of the cosine-weighted hemisphere.
@@ -80,12 +81,12 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
     return mix(world_incident(origin, direction, skylight, support), on_screen, confidence);
 }
 
-void main() {
+void trace_receiver(ivec2 sample_pixel, ivec2 size, out vec3 incident_sample, out vec4 receiver_geometry) {
     incident_sample = vec3(0.0);
     receiver_geometry = vec4(0.0);
     // A single full-resolution texel owns each estimate. Fetch depth and
     // both normals at its center, even on an odd-sized render viewport.
-    ivec2 pixel = receiver_pixel(ivec2(gl_FragCoord.xy), textureSize(colortex20, 0));
+    ivec2 pixel = receiver_pixel(sample_pixel, size);
     vec2 receiver_uv = (vec2(pixel) + 0.5) * pixelSize();
     SceneHit receiver = opaque_hit(receiver_uv);
     if (!receiver.found) return;
@@ -98,7 +99,7 @@ void main() {
     vec3 normal = visible_normal(face, octDecode(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
-    vec2 sequence = diffuse_sample(ivec2(gl_FragCoord.xy));
+    vec2 sequence = diffuse_sample(sample_pixel);
     vec3 estimate = vec3(0.0);
     for (int index = 0; index < KV_DIFFUSE_SAMPLES; ++index) {
         vec2 sample_pair = fract(sequence + float(index) * vec2(1.0 / float(KV_DIFFUSE_SAMPLES), 0.61803399));
@@ -107,4 +108,15 @@ void main() {
     }
     incident_sample = estimate / float(KV_DIFFUSE_SAMPLES);
     receiver_geometry = receiver_plane(receiver.position, face);
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(colorimg11);
+    if (!camera_ready() || any(greaterThanEqual(pixel, size))) return;
+    vec3 incident;
+    vec4 plane;
+    trace_receiver(pixel, size, incident, plane);
+    imageStore(colorimg11, pixel, vec4(incident, 1.0));
+    imageStore(colorimg12, pixel, plane);
 }
