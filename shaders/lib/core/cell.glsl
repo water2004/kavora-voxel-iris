@@ -5,7 +5,6 @@
 const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u, KV_LEAVES = 4u, KV_GLASS = 5u,
            KV_PARTIAL = 6u, KV_THIN = 7u;
 #include "/lib/surface/emission.glsl"
-#include "/lib/surface/emitter_material.glsl"
 
 // One cell per block. The window scrolls in whole tiles, which also
 // defines the guaranteed overlap used by every near-field receiver.

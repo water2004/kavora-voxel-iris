@@ -67,6 +67,7 @@ const bool render_clouds = false;
 #define KV_GRASS_SSS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_WAVING 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_HELD 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_ITEM_LIGHTS 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SHAFTS 1.0 // [0.0 0.5 0.8 1.0 1.3 1.6 2.0]
 #define KV_LAMPS 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_GI_RAYS 24 // [8 16 24 32 40]

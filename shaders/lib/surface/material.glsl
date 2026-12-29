@@ -40,12 +40,10 @@ vec3 surface_emission(MaterialSample source, vec3 albedo) {
     if (alpha > 0.0 && alpha < 0.999)
         return emission_area_gain(source.emissive_coverage) * (alpha * lab_pbr_emission_scale) * albedo;
     if (source.emission_level <= 0.0) return vec3(0.0);
-    if (source.id == MAT_ENTITY) return 1.25 * albedo;
+    if (source.id == MAT_ENTITY) return actor_emission_scale * source.emission_level * albedo;
     if (source.emissive_coverage > 0.0) return vec3(0.0);
 
-    float mask = default_emission_mask(source.id);
-    if (mask > 0.0) return 5.0 * mask * albedo;
-    return unmasked_emission(albedo, source.emission_level, is_panel_light(source.id));
+    return default_emission_gain(source.id, albedo, source.emission_level) * albedo;
 }
 
 SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {

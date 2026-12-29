@@ -11,9 +11,10 @@ void write_glint() {
 }
 #endif
 uniform vec4 entityColor;
+flat in int item_mapping;
 #include "/program/surface/opaque.glsl"
 
 void main() {
-    write_opaque_surface(vertex_color, 1.0, false, entityColor);
+    write_opaque_surface(vertex_color, 1.0, false, entityColor, item_mapping);
     write_glint();
 }

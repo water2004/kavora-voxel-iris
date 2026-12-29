@@ -1,4 +1,4 @@
-// Reuse the wind transpose after begin2. Column coordinates follow
+// Reuse the item capture buffer after prepare. Column coordinates follow
 // the game's 32 by 32 weather lattice, relative to the camera block.
 #include "/lib/core/bindings.glsl"
 const int WEATHER_WIDTH = 32;

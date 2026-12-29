@@ -68,6 +68,8 @@ layout(std430, binding = KV_BIND_LAMP_CACHE) buffer LampCache {
 const int surface_lamp_base = voxel_count;
 const int bounce_base = surface_lamp_base + 3 * voxel_count;
 const int prepared_lamp_base = bounce_base + voxel_count / 8;
+const int pairs_per_lamp = 6;
+const int item_light_base = prepared_lamp_base + pairs_per_lamp * voxel_count;
 
 int surface_lamp_index(int world_slot) {
     return surface_lamp_base + 3 * world_slot;

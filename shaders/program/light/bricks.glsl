@@ -4,6 +4,7 @@ const ivec3 workGroups = ivec3(32, 16, 32);
 #include "/lib/world/scene.glsl"
 #include "/lib/light/prepared_lamp.glsl"
 #include "/program/light/build_shapes.glsl"
+#include "/lib/light/cell_items.glsl"
 
 shared uint emitter_mask[2];
 shared uint extended_mask[2];
@@ -56,15 +57,27 @@ void main() {
         atomicOr(water[lane >> 5u], 1u << (lane & 31u));
     else if (voxel.x != 0u)
         atomicOr(occupancy[lane >> 5u], 1u << (lane & 31u));
-    if (indexed_lamp(voxel.x)) {
+    // A floor item supplies a lamp, never geometry. A placed emitter
+    // keeps its own aperture, even if an item lands in the same cell.
+    bool placed = indexed_lamp(voxel.x);
+    uint item = 0u;
+    bool item_changed = false;
+    if (KV_ITEM_LIGHTS > 0.0) {
+        uint address = item_light_base + slot;
+        if (!placed && kind != KV_SOLID) item = lamp_data[address].x;
+        item_changed = item != lamp_data[address].y;
+        if (item_changed) lamp_data[address].y = item;
+    }
+    if (placed || item != 0u) {
         uint bit = 1u << (lane & 31u);
         atomicOr(emitter_mask[lane >> 5u], bit);
-        if (prepare_lamp(cell, voxel) > 0.0)
+        BlockLamp source = placed ? block_lamp(voxel) : item_lamp(item);
+        if (prepare_lamp(cell, source) > 0.0)
             atomicOr(extended_mask[lane >> 5u], bit);
     }
 
     uvec2 previous = directory_pair(index);
-    uint cell_flags = 0u;
+    uint cell_flags = item_changed ? brick_light_changed : 0u;
     if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
         if (frameCounter <= 1 || shape_changed || changes_light(previous, voxel)) cell_flags |= brick_light_changed;

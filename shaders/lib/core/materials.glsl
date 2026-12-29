@@ -67,6 +67,18 @@ const int MAT_VERDANT_FROGLIGHT = 63;
 const int THIN_COVER = 64;
 const int ATTACHED_FACES = 128;
 
+// Item light level in bits 8..11, terrain class and shape flags in
+// bits 0..7. Iris can report -1 or 65535 for unmapped objects.
+const int mapping_mask = 0xfff;
+
+bool has_material_mapping(int mapping) {
+    return mapping > 0 && mapping <= mapping_mask;
+}
+
+int terrain_class(int mapping) {
+    return has_material_mapping(mapping) ? mapping & 255 : MAT_DEFAULT;
+}
+
 int block_material(int block_class) {
     return block_class & 63;
 }

@@ -18,7 +18,7 @@ in vec4 at_midBlock;
 in vec2 mc_midTexCoord;
 
 int terrain_block_class() {
-    return max(MAT_DEFAULT, int(mc_Entity.x + 0.5));
+    return terrain_class(int(mc_Entity.x + 0.5));
 }
 
 // Capture the undeformed block. Wind moves vertices without moving the

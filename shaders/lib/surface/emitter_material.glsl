@@ -40,6 +40,13 @@ float emitted_light_level(int material_id, float vanilla_level) {
     return vanilla_lamp_level(material_id, vanilla_level);
 }
 
+// Unlike placed blocks, carried or dropped block models have no
+// at_midBlock.w. Only an explicit item level or a glowing material emits.
+float item_light_level(int mapping) {
+    if (!has_material_mapping(mapping)) return 0.0;
+    return emitted_light_level(block_material(mapping), float(mapping >> 8)) / 15.0;
+}
+
 // Mapped colors follow the block classes in block.properties.
 vec3 mapped_lamp_color(int material_id) {
     if (material_id == MAT_WARM_LIGHT) return vec3(1.0, 0.463, 0.157); // Torch, lantern, campfire

@@ -1,4 +1,6 @@
 #include "/lib/world/shape_pool.glsl"
+#include "/lib/world/item_capture.glsl"
+#include "/lib/light/lamp_cache.glsl"
 #include "/lib/world/face_material.glsl"
 #include "/lib/surface/vegetation.glsl"
 #include "/lib/surface/lab_pbr.glsl"
@@ -45,7 +47,15 @@ void inspect_emission_mask(uint index) {
 void main() {
     if (gl_WorkGroupID.x < emission_mask_capacity) inspect_emission_mask(gl_WorkGroupID.x);
     uint invocation_index = gl_GlobalInvocationID.x;
-    if (invocation_index == 0u) wind_basis[current_frame_slot()] = current_wind_basis();
+    if (invocation_index == 0u) {
+        wind_basis[current_frame_slot()] = current_wind_basis();
+        item_corner_count = 0u;
+    }
+    if (KV_ITEM_LIGHTS > 0.0) lamp_data[item_light_base + invocation_index].x = 0u;
+    if (invocation_index < uint(local_brick_count)) {
+        item_vertex_heads[invocation_index] = 0u;
+        item_brick_heads[invocation_index] = 0u;
+    }
     if (detailed_block_shadows) {
         if (invocation_index == 0u) {
             corner_count = 0u;

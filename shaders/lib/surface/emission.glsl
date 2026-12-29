@@ -1,5 +1,7 @@
 #ifndef VOXEL_EMISSION
 #define VOXEL_EMISSION
+#include "/lib/core/math.glsl"
+#include "/lib/surface/emitter_material.glsl"
 
 // Scales how strongly a light source illuminates surrounding blocks based on its normalized glow level (0..1).
 // Dim decorative blocks (level <= 7) stay mostly self-lit. Torches and lamps (level >= 10) emit full light.
@@ -57,12 +59,19 @@ float emission_area_gain(float glowing_area_ratio) {
     return 5.0 / (1.0 + 4.0 * glowing_area_ratio);
 }
 
-// Computes visible self-emission color from a block's base color while keeping dark frames/outlines unlit.
-vec3 unmasked_emission(vec3 base_color, float normalized_level, bool full_block) {
-    float brightest_channel = max(base_color.r, max(base_color.g, base_color.b));
-    float glow_coverage = full_block ? 1.0 : smoothstep(0.07, 0.49, brightest_channel);
-    return base_color * (normalized_level * normalized_level * glow_coverage * (0.38 + 0.46 * brightest_channel));
+// Without a texture mask, a lamp and its item use the same luminous
+// texels. Keep the handle of a torch and the frame of a lantern dark.
+float default_emission_gain(int material_id, vec3 albedo, float normalized_level) {
+    float mask = default_emission_mask(material_id);
+    if (mask > 0.0) return 5.0 * mask;
+    float brightest_channel = peak(albedo);
+    float glow_coverage = is_panel_light(material_id) ? 1.0 : smoothstep(0.07, 0.49, brightest_channel);
+    return normalized_level * normalized_level * glow_coverage * (0.38 + 0.46 * brightest_channel);
 }
+
+// The brightest actor material is an emissive armor trim. Encode
+// other items relative to it in the G-buffer's four emission bits.
+const float actor_emission_scale = 1.25;
 
 // Green has the strongest contrast between the bright crust and the deep red lava.
 vec3 molten(vec3 base_color) {

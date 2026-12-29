@@ -6,9 +6,10 @@
 // Exposure lives in the first vec4. The persistent optical LUT follows it.
 #define KV_BIND_METER        1
 #define KV_BIND_OPTICAL_LUT  1
-// Wind rows write the scratch buffer in begin1. After begin2 reads it,
-// prepare10 can reuse the storage for precipitation columns and slopes.
+// Wind transpose ends in begin2. Shadow entities use the same scratch
+// space until prepare, then prepare10 starts the precipitation field.
 #define KV_BIND_WIND         2
+#define KV_BIND_ITEM_CAPTURE 2
 #define KV_BIND_RAIN_FIELD   2
 #define KV_BIND_CLIMATE      3
 #define KV_BIND_CONVECTION   4

@@ -1,10 +1,12 @@
 #include "/program/surface/common_vertex.glsl"
 #include "/lib/iris/tangent.glsl"
+flat out int item_mapping;
 
 void main() {
     vec4 camera_space_pos = init_surface_vertex(vaPosition);
     texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
     surface_class = MAT_HAND;
+    item_mapping = 0;
     gl_Position = projectionMatrix * camera_space_pos;
     // The pack does not accumulate a translucent hand over its moving
     // background. Leave it unjittered unless the upscaler owns the resolve

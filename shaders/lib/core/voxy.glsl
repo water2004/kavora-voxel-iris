@@ -14,8 +14,7 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
         vec2[6](vec2(0.5, 0.0), vec2(0.5, 1.0), vec2(1.0), vec2(0.5), vec2(0.0, 0.5), vec2(1.0, 0.5));
     vec2 encoded_normal = axis[fragment_data.face];
     vec2 lightmap_uv = clamp((fragment_data.lightMap - 1.0 / 32.0) * (16.0 / 15.0), 0.0, 1.0);
-    int surface_class = (fragment_data.customId > 0u && fragment_data.customId < 256u)
-                            ? int(fragment_data.customId) : MAT_DEFAULT;
+    int surface_class = terrain_class(int(fragment_data.customId));
     int material = block_material(surface_class);
     vec4 tinted_color = fragment_data.sampledColour * fragment_data.tinting;
 #ifdef KV_TRANSPARENT
