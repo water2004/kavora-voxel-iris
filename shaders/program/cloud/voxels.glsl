@@ -58,9 +58,10 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[c
     if (family == 0 && bottom > 560.0 + KV_CUMULUS_ALTITUDE) return;
     if (family == 1 && bottom > 1500.0 + KV_CUMULUS_ALTITUDE) return;
     if (family == 2 && bottom > 2200.0 + KV_CUMULUS_ALTITUDE) return;
-    // The kilometre-scale cumulus population forms streets along the
-    // wind. Taller towers retain the aspect ratio of the fluid templates.
+    // Low cumulus forms streets. In taller plumes the upper flow
+    // carries the crown downwind while the condensation base stays put.
     bool street = family == 1;
+    bool tower = family >= 2;
     const vec4 minScale = vec4(0.81, 0.88, 0.86, 0.80);
     const vec4 maxScale = vec4(1.04, 1.31, 1.16, 1.11);
     const vec4 minBase = vec4(151.0, 238.0, 264.0, 232.0);
@@ -110,9 +111,17 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[c
             float floorY = base - box.w;
             if (top <= floorY || bottom >= floorY + box.z) continue;
             vec2 axis = vec2(cos(angle), sin(angle));
-            vec2 uv = mat2(axis.x, -axis.y, axis.y, axis.x) * local_position / box.xy;
-            if (max(abs(uv.x), abs(uv.y)) >= 0.5) continue;
-            if (shape_random.w < 0.5) uv.y = -uv.y;
+            mat2 to_template = mat2(axis.x, -axis.y, axis.y, axis.x);
+            vec2 uv = to_template * local_position / box.xy;
+            vec2 shear = vec2(0.0);
+            if (tower) {
+                // Budget the largest displacement against the same 3x3
+                // search used by every cascade, including the far atlas.
+                float room = 1.11 * float(period) - 0.5 * length(box.xy);
+                float reach = min(max(room, 0.0), box.z * mix(0.16, 0.39, placement_random.x));
+                shear = to_template * normalize(CLOUD_WIND) * reach / box.xy;
+            }
+            if (any(greaterThanEqual(abs(uv - 0.5 * shear), 0.5 + 0.5 * abs(shear)))) continue;
             float threshold = mix(minMoist[family], maxMoist[family], placement_random.z);
             vec3 tile = vec3(asset & 3, (asset >> 2) & 3, asset >> 4);
             // Account for the horizontal sample footprint before resampling
@@ -123,7 +132,14 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[c
                 float normalized_height =
                     (cloudHeight((float(first + slice_index) + 0.5) * HEIGHT_SCALE) - floorY) / box.z;
                 if (normalized_height <= 0.0 || normalized_height >= 1.0) continue;
-                vec3 local_coords = vec3(uv + 0.5, normalized_height);
+                vec2 section = uv;
+                if (tower) {
+                    float crown = smoothstep(0.12, 0.95, normalized_height);
+                    section -= shear * (crown * crown);
+                    if (max(abs(section.x), abs(section.y)) >= 0.5) continue;
+                }
+                if (shape_random.w < 0.5) section.y = -section.y;
+                vec3 local_coords = vec3(section + 0.5, normalized_height);
                 vec3 atlas_uv = (tile + clamp(local_coords, safe, 1.0 - safe)) * vec3(0.25, 0.25, 0.5);
                 vec4 voxel = thermalField(atlas_uv, lod);
                 float hull = voxel.r;
