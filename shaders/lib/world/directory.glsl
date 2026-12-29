@@ -8,7 +8,6 @@
 // Repeated vertices may set the same bit without adding duplicate lamps.
 const uint brick_edited = 1u;
 const uint brick_light_changed = 4u;
-const uint brick_has_water = 8u;
 // A brick occupies one 64-bit mask. Its bit addressing below is X, Z, Y.
 const int brick_edge = 4;
 const int local_brick_count = voxel_count / (brick_edge * brick_edge * brick_edge);
@@ -23,9 +22,10 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     vec4 wind_basis[2];
     uvec2 local_sources[local_brick_count];
     uvec2 extended_sources[local_brick_count];
-    // Surfaces and panes encountered by optical rays, in x + 4*z + 16*y order.
-    // The separate geometry records still describe water for light transport.
+    // Reflection and diffuse rays ignore water. Window rays include it.
+    // Both masks use the same x + 4*z + 16*y order.
     uvec2 optical_surfaces[local_brick_count];
+    uvec2 optical_boundaries[local_brick_count];
     uint brick_flags[local_brick_count];
     // One bit per cell, in vertical order. The first solid or water surface
     // above a receiver decides whether its lighting is submerged.

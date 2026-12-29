@@ -8,6 +8,7 @@ const ivec3 workGroups = ivec3(32, 16, 32);
 shared uint emitter_mask[2];
 shared uint extended_mask[2];
 shared uint occupancy[2];
+shared uint water[2];
 shared uint flags;
 
 // Direct light depends on the emitter and transmission, not the animated
@@ -28,6 +29,7 @@ void main() {
         emitter_mask[lane] = 0u;
         extended_mask[lane] = 0u;
         occupancy[lane] = 0u;
+        water[lane] = 0u;
     }
     if (lane == 0u) flags = 0u;
     barrier();
@@ -50,7 +52,9 @@ void main() {
     directory[cell_address] = encode_geometry(voxel, kind, handle);
     if (kind == KV_WATER || kind == KV_SOLID)
         atomicOr(column_surfaces[surface_column_index(cell)][cell.y >> 5], 1u << (cell.y & 31));
-    if (kind != KV_WATER && voxel.x != 0u)
+    if (kind == KV_WATER)
+        atomicOr(water[lane >> 5u], 1u << (lane & 31u));
+    else if (voxel.x != 0u)
         atomicOr(occupancy[lane >> 5u], 1u << (lane & 31u));
     if (indexed_lamp(voxel.x)) {
         uint bit = 1u << (lane & 31u);
@@ -60,7 +64,7 @@ void main() {
     }
 
     uvec2 previous = directory_pair(index);
-    uint cell_flags = kind == KV_WATER ? brick_has_water : 0u;
+    uint cell_flags = 0u;
     if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
         if (frameCounter <= 1 || shape_changed || changes_light(previous, voxel)) cell_flags |= brick_light_changed;
@@ -74,7 +78,9 @@ void main() {
         int brick = local_brick_index(cell);
         local_sources[brick] = uvec2(emitter_mask[0], emitter_mask[1]);
         extended_sources[brick] = uvec2(extended_mask[0], extended_mask[1]);
-        optical_surfaces[brick] = uvec2(occupancy[0], occupancy[1]);
+        uvec2 surfaces = uvec2(occupancy[0], occupancy[1]);
+        optical_surfaces[brick] = surfaces;
+        optical_boundaries[brick] = surfaces | uvec2(water[0], water[1]);
         brick_flags[brick] = flags;
     }
 }

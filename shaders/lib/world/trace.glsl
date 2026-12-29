@@ -15,6 +15,60 @@ const int surface_query = 0;
 const int interface_query = 1;
 const int transmitted_query = 2;
 
+// Count intervening planes on the other axes, crossing all tied
+// boundaries on a corner. Both paths use the same DDA arithmetic.
+void leave_empty_brick(inout ivec3 cell, inout vec3 next_crossing, out float entry_distance, out vec3 entry_normal,
+                       vec3 direction, ivec3 step_direction, vec3 crossing_stride) {
+    ivec3 brick_offset = cell & 3;
+    ivec3 cells_to_edge = abs(3 * max(step_direction, ivec3(0)) - brick_offset);
+    vec3 brick_exit = next_crossing + vec3(cells_to_edge) * crossing_stride;
+    entry_distance = min(brick_exit.x, min(brick_exit.y, brick_exit.z));
+    bvec3 exit_axes = lessThanEqual(brick_exit, vec3(entry_distance));
+    vec3 crossed_planes = floor((entry_distance - next_crossing) * abs(direction)) + 1.0;
+    vec3 interior_steps = clamp(crossed_planes, vec3(0.0), vec3(cells_to_edge));
+    ivec3 steps = ivec3(mix(interior_steps, vec3(cells_to_edge + 1), exit_axes));
+    cell += steps * step_direction;
+    next_crossing += vec3(steps) * crossing_stride;
+    entry_normal = -vec3(ivec3(exit_axes) * step_direction);
+}
+
+void cross_cell(inout ivec3 cell, inout vec3 next_crossing, out vec3 entry_normal, float exit_distance,
+                ivec3 step_direction, vec3 crossing_stride) {
+    // A corner contact has zero length and must not tint the ray.
+    ivec3 crossed_axes = ivec3(lessThanEqual(next_crossing, vec3(exit_distance)));
+    entry_normal = -vec3(crossed_axes * step_direction);
+    cell += crossed_axes * step_direction;
+    next_crossing += vec3(crossed_axes) * crossing_stride;
+}
+
+// A screen hit bounds the search but can miss a foreground surface.
+// Check one mask per brick until a cell needs a real intersection.
+// If a cutout rejects the hit, resume at the next cell.
+bool next_transmission_candidate(OpticalRay ray, float reach, inout ivec3 cell, inout vec3 next_crossing,
+                                 inout float entry_distance, inout vec3 entry_normal, out float exit_distance) {
+    ivec3 step_direction = ivec3(sign(ray.direction));
+    vec3 crossing_stride = abs(ray.inverse_direction);
+    while (entry_distance < reach && in_voxel_window(cell)) {
+        uvec2 mask = optical_boundaries[local_brick_index(cell)];
+        if ((mask.x | mask.y) == 0u) {
+            leave_empty_brick(cell, next_crossing, entry_distance, entry_normal, ray.direction, step_direction,
+                              crossing_stride);
+            continue;
+        }
+        ivec3 brick = cell >> 2;
+        do {
+            exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
+            int bit = brick_bit_index(cell & 3);
+            if (exit_distance > entry_distance && (mask[bit >> 5] & (1u << (bit & 31))) != 0u)
+                return true;
+            if (exit_distance >= reach) return false;
+            cross_cell(cell, next_crossing, entry_normal, exit_distance, step_direction, crossing_stride);
+            entry_distance = exit_distance;
+        } while ((cell >> 2) == brick);
+    }
+    return false;
+}
+
 // Walk a unit ray from a camera-relative origin, with reach in blocks.
 // Reflection and indirect rays continue straight; the camera's transmitted
 // path can request the next interface and restart at its analytic exit.
@@ -34,34 +88,27 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, int query
                                       * vec3(equal(fract(ray.grid_origin), vec3(0.0))) : vec3(0.0);
     float entry_distance = 0.0;
     while (entry_distance < reach && in_voxel_window(cell)) {
-        // The brick pass sets one bit per potential surface, including
-        // cutouts. Only transmitted paths also need the water surface.
-        int brick = local_brick_index(cell);
-        uvec2 surfaces = optical_surfaces[brick];
-        bool check_water = exiting_glass && (brick_flags[brick] & brick_has_water) != 0u;
-        if (!check_water && (surfaces.x | surfaces.y) == 0u) {
-            ivec3 brick_offset = cell & 3;
-            ivec3 cells_to_edge = abs(3 * max(step_direction, ivec3(0)) - brick_offset);
-            vec3 brick_exit = next_crossing + vec3(cells_to_edge) * crossing_stride;
-            entry_distance = min(brick_exit.x, min(brick_exit.y, brick_exit.z));
-            bvec3 exit_axes = lessThanEqual(brick_exit, vec3(entry_distance));
-            // Count intervening cell planes on the other axes. Force the
-            // exit axes across the boundary even at grazing incidence.
-            vec3 crossed_planes = floor((entry_distance - next_crossing) * abs(ray.direction)) + 1.0;
-            vec3 interior_steps = clamp(crossed_planes, vec3(0.0), vec3(cells_to_edge));
-            ivec3 steps = ivec3(mix(interior_steps, vec3(cells_to_edge + 1), exit_axes));
-            cell += steps * step_direction;
-            next_crossing += vec3(steps) * crossing_stride;
-            entry_normal = -vec3(ivec3(exit_axes) * step_direction);
-            continue;
+        float exit_distance;
+        bool occupied = true;
+        if (exiting_glass) {
+            if (!next_transmission_candidate(ray, reach, cell, next_crossing, entry_distance, entry_normal,
+                                             exit_distance))
+                return false;
+        } else {
+            // Short, incoherent rays favour the single-loop walk.
+            uvec2 surfaces = optical_surfaces[local_brick_index(cell)];
+            if ((surfaces.x | surfaces.y) == 0u) {
+                leave_empty_brick(cell, next_crossing, entry_distance, entry_normal, ray.direction, step_direction,
+                                  crossing_stride);
+                continue;
+            }
+            exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
+            int bit = brick_bit_index(cell & 3);
+            occupied = (surfaces[bit >> 5] & (1u << (bit & 31))) != 0u;
         }
 
-        float exit_distance = min(next_crossing.x, min(next_crossing.y, next_crossing.z));
         float segment_end = min(exit_distance, reach);
-        int bit_index = brick_bit_index(cell & 3);
-        uint occupancy = surfaces[bit_index >> 5];
-        bool occupied = (occupancy & (1u << (bit_index & 31))) != 0u;
-        uint record = (occupied || check_water) ? directory[cell_geometry_address(cell)] : 0u;
+        uint record = occupied ? directory[cell_geometry_address(cell)] : 0u;
         uint kind = exit_distance > entry_distance ? geometry_kind(record) : KV_AIR;
         if (kind == KV_GLASS && is_window_glass(cell_material(record))) {
             if (query == interface_query) {
@@ -110,12 +157,7 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, int query
             }
         }
 
-        // Advance all tied axes together. A cell touched only along an
-        // edge or at a corner must not shorten the ray or tint its path.
-        ivec3 crossed_axes = ivec3(lessThanEqual(next_crossing, vec3(exit_distance)));
-        entry_normal = -vec3(crossed_axes * step_direction);
-        cell += crossed_axes * step_direction;
-        next_crossing += vec3(crossed_axes) * crossing_stride;
+        cross_cell(cell, next_crossing, entry_normal, exit_distance, step_direction, crossing_stride);
         entry_distance = exit_distance;
     }
     return false;
