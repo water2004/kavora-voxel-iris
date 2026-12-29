@@ -1,12 +1,8 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
-#include "/lib/light/daylight.glsl"
+#include "/lib/light/sun_visibility.glsl"
 #include "/lib/light/lobe.glsl"
 #include "/lib/light/specular.glsl"
-
-#include "/lib/sky/weather.glsl"
-#include "/lib/light/water_sun.glsl"
-#include "/lib/water/caustic_sample.glsl"
 
 #include "/lib/surface/material.glsl"
 #include "/lib/light/probe_sampling.glsl"
@@ -90,9 +86,9 @@ SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to
 }
 
 Shading shade_surface(Surface surface, int material_id, SurfaceResponse response, LocalLighting local,
-                      WaterColumn water, int shadow_samples, vec4 traced_irradiance) {
+                      SolarVisibility visibility, vec4 traced_irradiance) {
     SurfaceMaterial material = response.material;
-    SunLighting sun = sunlight(surface, material_id, material.scattering, water, response.highlight, shadow_samples);
+    SunLighting sun = sunlight(surface, material_id, material.scattering, visibility, response.highlight);
     vec3 diffuse = response.diffuse;
 
     // Preserve vertex AO for directions without a visibility query.
@@ -102,14 +98,14 @@ Shading shade_surface(Surface surface, int material_id, SurfaceResponse response
     vec3 ambient = local.ambient * ((1.0 - covered) * corner + covered * (1.0 - KV_DIFFUSE_WEIGHT))
                  + KV_DIFFUSE_WEIGHT * traced_irradiance.rgb;
     ambient *= surface.material_ao;
-    if (is_foliage(material_id) && water.depth <= 0.0)
+    if (is_foliage(material_id) && !visibility.submerged)
         ambient += foliage_skylight(surface.face_normal, surface.sky_access) * surface.material_ao;
     if (material_id == MAT_FOLIAGE) {
         float root_visibility = plant_exposure(camera_to_grid(surface.position));
         ambient *= root_visibility;
         sun.diffuse *= root_visibility;
         sun.specular *= root_visibility;
-        if (water.depth > 0.0) diffuse *= vec3(0.58, 0.84, 0.91);
+        if (visibility.submerged) diffuse *= vec3(0.58, 0.84, 0.91);
     }
     // Keep display gain out of feedback. The next bounce samples outgoing
     // radiance, so applying the slider to it would amplify light on each frame.

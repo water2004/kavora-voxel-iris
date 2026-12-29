@@ -31,7 +31,9 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
     LocalLighting local = LocalLighting(probes.indirect, diffuse, vec3(0.0));
     // The outgoing term has no next specular bounce.
     SurfaceResponse response = surface_response(surface, source, -ray_direction, false);
-    return shade_surface(surface, source.id, response, local, water, 1, vec4(0.0));
+    SolarVisibility visibility = trace_sunlight(surface.position, surface.face_normal, source.id,
+                                                surface.height_visibility, surface.sky_access, water, 1);
+    return shade_surface(surface, source.id, response, local, visibility, vec4(0.0));
 }
 
 vec3 hit_radiance(OpticalHit hit, vec3 ray_direction, WaterColumn water) {

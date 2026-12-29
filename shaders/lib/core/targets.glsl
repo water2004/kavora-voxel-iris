@@ -33,7 +33,7 @@ const bool colortex18Clear = false;
 const int colortex21Format = RGBA32F;
 */
 const bool colortex21Clear = false;
-/* Weighted surface reflection and its travel distance. Read once by compose.
+/* Solar transmission until lighting, then weighted reflection and its travel distance.
 const int colortex22Format = RGBA32F;
 */
 const bool colortex22Clear = false;

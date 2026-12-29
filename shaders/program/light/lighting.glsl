@@ -1,0 +1,85 @@
+#include "/lib/core/gbuffer.glsl"
+#include "/lib/core/scene_depth.glsl"
+#include "/lib/light/lighting.glsl"
+#include "/program/light/camera_lamps.glsl"
+#include "/lib/sky/sky.glsl"
+#include "/lib/sky/weather.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+uniform sampler2D colortex1, colortex3, colortex12, colortex22;
+
+// Each invocation reads its own albedo/AO and LabPBR sample exactly once.
+// The neighbouring normal samples for GI stay read-only in colortex1.
+// After shading, 0 holds camera light and roughness, 2 holds sqrt(mirror)
+// and wet film, and 6 supplies outgoing radiance to other rays.
+layout(rgba16f) uniform image2D colorimg0;
+layout(rgba8) uniform image2D colorimg2;
+layout(rgba16f) uniform writeonly image2D colorimg6;
+
+#include "/program/light/upsample.glsl"
+#include "/program/light/debug.glsl"
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (!camera_ready() || any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
+    vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
+    SceneHit opaque = opaque_hit(uv);
+    if (!opaque.found) {
+        vec4 sky = vec4(skyRadiance(worldRay(uv), vec2(pixel) + 0.5), 0.0);
+        imageStore(colorimg6, pixel, sky);
+        imageStore(colorimg0, pixel, KV_DEBUG == 8 ? vec4(0.0) : sky);
+        imageStore(colorimg2, pixel, vec4(0.0));
+        return;
+    }
+
+    vec4 color_and_ao = imageLoad(colorimg0, pixel);
+    vec4 normal_and_light = texelFetch(colortex1, pixel, 0);
+    vec2 block_and_corner = unpack_block_and_corner(normal_and_light.z);
+    vec4 extra_surface_data = texelFetch(colortex3, pixel, 0);
+    vec4 pbr_sample = imageLoad(colorimg2, pixel);
+
+    vec3 flat_face_normal = octDecode(extra_surface_data.xy);
+    vec3 detailed_normal = octDecode(normal_and_light.xy);
+    vec3 dir_to_camera = normalize(-opaque.position);
+
+    SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data);
+    int material_id = lighting.material;
+    float sky_light = is_end ? 1.0 : normal_and_light.w;
+
+    // The Overworld shadow pass writes only opaque receivers. Other dimensions
+    // have no shadow atlas and evaluate their light directly.
+    SolarVisibility visibility;
+    int interface_id = visible_interface(pixel, front_depth(uv)).material;
+    bool behind_water = material_id != MAT_HAND && is_water_material(interface_id);
+    if (is_overworld) {
+        vec4 beam = texelFetch(colortex22, pixel, 0);
+        visibility = SolarVisibility(beam.rgb, max(0.0, beam.a), beam.a < 0.0);
+        // A lake bed seen through glass has the window's front depth.
+        if (isEyeInWater == 0 && is_window_glass(interface_id)) behind_water = visibility.submerged;
+    } else {
+        visibility = trace_sunlight(opaque.position, flat_face_normal, material_id,
+                                    lighting.parallax_visibility, sky_light, DRY, KV_SHADOW_TAPS);
+    }
+
+    Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_ao.a,
+                              block_and_corner.y, lighting.parallax_visibility, sky_light, block_and_corner.x);
+    MaterialSample source =
+        MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
+    SurfaceResponse response = surface_response(surface, source, dir_to_camera, !behind_water);
+    vec4 irradiance = vec4(0.0);
+    if (trace_diffuse && material_id != MAT_HAND)
+        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, response.highlight.normal);
+
+    LampOwner owner = emitter_owner(camera_to_grid(opaque.position), flat_face_normal, lighting.emitter_class);
+    LocalLighting local = camera_lamps(pixel, surface, owner, response);
+    Shading shaded = shade_surface(surface, material_id, response, local, visibility, irradiance);
+    vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
+    // Reflections keep the whole radiance. A negative range tells diffuse
+    // rays to resolve this lamp in the world, where emission is separable.
+    float range = material_id == MAT_HAND ? 0.0 : length(opaque.position);
+    if (owner.present) range = -range;
+    imageStore(colorimg6, pixel, vec4(shaded.outgoing, range));
+    imageStore(colorimg0, pixel, vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness));
+    imageStore(colorimg2, pixel, vec4(sqrt(shaded.sharp), shaded.film));
+}
