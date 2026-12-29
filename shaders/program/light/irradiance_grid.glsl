@@ -1,6 +1,11 @@
 // The same pixel owns a ray, its supporting plane and its normal map.
 ivec2 receiver_pixel(ivec2 texel, ivec2 size) {
-    return ivec2((vec2(texel) + 0.5) * renderSize() / vec2(size));
+    vec2 resolution = renderSize();
+    vec2 center = vec2(texel) + 0.5;
+    // At exactly half resolution, dividing then truncating can select
+    // the pixel to the left of the intended integer boundary.
+    vec2 projected = center * resolution / vec2(size);
+    return ivec2(mix(projected, center * 2.0, equal(resolution, 2.0 * vec2(size))));
 }
 
 // A sloping floor can span many metres between two adjacent rays. Measure
@@ -20,11 +25,13 @@ float plane_weight(vec4 receiver, vec3 position, vec3 face, float pixel_span) {
     return alignment * (1.0 - smoothstep(tolerance, 2.0 * tolerance, separation));
 }
 
-// Each 2x2 footprint uses its upper-right sample. Place its centre back
-// at that full-resolution pixel for the final gather.
-// On odd axes the rounding error changes sign across the viewport.
-vec2 irradiance_texel(vec2 screen_uv, ivec2 size) {
+// Invert receiver_pixel on each 2x2 axis in pixel units. A round trip
+// through normalized UV can leave a tiny nonzero tap on an unrelated
+// surface, which takes the entire weight if every other tap is rejected.
+// Odd viewports and scaled rendering still use their actual grid ratio.
+vec2 irradiance_texel(vec2 pixel_center, ivec2 size) {
     vec2 resolution = renderSize();
-    vec2 sample_offset = mix(vec2(0.0), vec2(0.5), equal(resolution, 2.0 * vec2(size)));
-    return (screen_uv - sample_offset / resolution) * vec2(size) - 0.5;
+    vec2 projected = pixel_center * vec2(size) / resolution;
+    vec2 half_grid = (pixel_center - 0.5) * 0.5;
+    return mix(projected, half_grid, equal(resolution, 2.0 * vec2(size))) - 0.5;
 }

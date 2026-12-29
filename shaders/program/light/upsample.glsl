@@ -4,9 +4,9 @@
 // separate from the geometric test so relief never splits a flat wall.
 uniform sampler2D colortex20;
 
-vec4 upsample_irradiance(vec2 screen_uv, vec3 position, vec3 face, vec3 normal) {
+vec4 upsample_irradiance(ivec2 surface_pixel, vec3 position, vec3 face, vec3 normal) {
     ivec2 size = textureSize(colortex12, 0);
-    vec2 texel = irradiance_texel(screen_uv, size);
+    vec2 texel = irradiance_texel(vec2(surface_pixel) + 0.5, size);
     ivec2 base = ivec2(floor(texel));
     vec2 fraction = fract(texel);
     float span = render_pixel_span(length(position));

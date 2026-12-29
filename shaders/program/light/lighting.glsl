@@ -69,7 +69,7 @@ void main() {
     SurfaceResponse response = surface_response(surface, source, dir_to_camera, !behind_water);
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND)
-        irradiance = upsample_irradiance(uv, opaque.position, flat_face_normal, response.highlight.normal);
+        irradiance = upsample_irradiance(pixel, opaque.position, flat_face_normal, response.highlight.normal);
 
     LampOwner owner = emitter_owner(camera_to_grid(opaque.position), flat_face_normal, lighting.emitter_class);
     LocalLighting local = camera_lamps(pixel, surface, owner, response);

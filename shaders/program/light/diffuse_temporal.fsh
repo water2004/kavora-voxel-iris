@@ -71,7 +71,7 @@ void main() {
 
     // Reproject four taps independently. A bilinear depth lookup would
     // invent a plane in the gap between foreground and background.
-    vec2 texel = irradiance_texel(previous_uv, size);
+    vec2 texel = irradiance_texel(previous_uv * renderSize(), size);
     ivec2 base = ivec2(floor(texel));
     vec2 fraction = fract(texel);
     float pixel_span = render_pixel_span(length(previous_position));
