@@ -33,6 +33,10 @@ const bool colortex18Clear = false;
 const int colortex21Format = RGBA32F;
 */
 const bool colortex21Clear = false;
+/* Weighted surface reflection and its travel distance. Read once by compose.
+const int colortex22Format = RGBA32F;
+*/
+const bool colortex22Clear = false;
 #ifdef KV_DIFFUSE_TRACE
 /* Half-resolution diffuse histories:
    19 = incident RGB and estimated standard error.

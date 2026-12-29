@@ -1,50 +1,5 @@
-#include "/lib/water/medium.glsl"
-#include "/lib/environment/reflection.glsl"
+#include "/lib/water/air_path.glsl"
 #include "/lib/water/waves.glsl"
-#include "/lib/light/secondary.glsl"
-#include "/lib/world/screen_trace.glsl"
-
-// Paths start at the interface in camera-relative world coordinates.
-// Travel is in blocks along the outgoing ray, independent of camera range.
-struct OpticalPath {
-    vec3 radiance;
-    float travel;
-};
-
-// A sky miss carries a finite distance for optical reprojection.
-const float sky_path_length = 1e4;
-const float accepted_screen_confidence = 0.998;
-
-float screen_path(vec3 origin, vec3 direction, bool underwater, out OpticalPath path) {
-    ScreenHit hit;
-    float confidence =
-        trace_screen_ray(origin, direction, underwater ? 40.0 : 96.0, glossy_trace, underwater, hit);
-    path.travel = hit.travel;
-    path.radiance = confidence > 0.0 ? textureLod(colortex6, sceneUV(hit.uv), 0.0).rgb : vec3(0.0);
-    return confidence;
-}
-
-OpticalPath blend_paths(OpticalPath fallback, OpticalPath screen, float confidence) {
-    return OpticalPath(mix(fallback.radiance, screen.radiance, confidence),
-                       mix(fallback.travel, screen.travel, confidence));
-}
-
-OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope_deviation, vec2 pixel_center) {
-    OpticalPath screen;
-    float confidence = screen_path(origin, direction, false, screen);
-    if (confidence > accepted_screen_confidence) return screen;
-
-    OpticalHit hit;
-    OpticalPath fallback;
-    if (trace_world_ray(origin, direction, 54.0, hit)) {
-        fallback = OpticalPath(hit_radiance(hit, direction, DRY), length(hit.point - origin));
-    } else {
-        vec3 sky = reflectedSky(direction, slope_deviation, pixel_center) * smoothstep(0.0, 0.86, sky_access);
-        fallback = OpticalPath(sky, sky_path_length);
-    }
-    return blend_paths(fallback, screen, confidence);
-}
-
 #include "/lib/world/receiver.glsl"
 
 // A screen hit and the voxel fallback may end at different depths.
@@ -75,28 +30,6 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPa
     }
     fallback.radiance = apply_water_medium(fallback.radiance, fallback.travel, medium);
     return blend_paths(fallback, screen, confidence);
-}
-
-// Glass and opaque reflectors use the same dry reflection path. Glass
-// partitions the background, opaque materials already reserved this lobe.
-struct Reflection {
-    vec3 origin;
-    vec3 direction;
-    vec3 weight;
-};
-
-// Ice, held items and unclassified translucent surfaces have no known back face.
-vec3 tinted_overlay(vec3 background, vec3 position, vec3 view_ray, vec3 normal, InterfaceLayer layer,
-                    vec4 overlay, out Reflection reflection) {
-    float density = overlay.a;
-    vec3 tint = overlay.rgb * overlay.rgb;
-    vec3 transmitted = background * mix(vec3(1.0), tint, density);
-    transmitted += tint * density * (0.18 * skyIrradiance() * layer.sky + 0.2 * interpolated_lamp_flux(position));
-
-    float reflectance = 0.042 + 0.958 * pow(1.0 - saturate(-dot(normal, view_ray)), 5.0);
-    vec3 direction = normalize(reflect(view_ray, normal));
-    reflection = Reflection(position + normal * 0.015, direction, vec3(reflectance));
-    return (1.0 - reflectance) * transmitted;
 }
 
 // A zero normal means the ray already crossed a submerged glass face.
@@ -164,20 +97,4 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_cen
     float travel = water_dominates ? water.travel : air.travel;
     motion_tag = water_tag(transmitted, camera_distance / max(0.001, camera_distance + travel));
     return OpticalPath(mix(water.radiance, air.radiance, air_weight), travel);
-}
-
-Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
-    vec3 face_normal = octDecode(face.xy);
-    vec3 shading_normal = visible_normal(face_normal, octDecode(surface.xy), -view_ray);
-    // The lighting pass stores sqrt(mirror energy) in RGB and wet film in alpha.
-    float film_weight = response.a;
-    if (film_weight > 0.001 && face_normal.y > 0.9) {
-        float pixel_footprint = 2.0 * length(surface_position) / renderSize().y;
-        vec2 slope = rainPatch(camera_to_grid(surface_position), pixel_footprint, false)[2].xz;
-        shading_normal = normalize(mix(shading_normal, face_normal, 0.7 * film_weight)
-                                   - vec3(slope.x, 0.0, slope.y) * film_weight);
-    }
-    vec3 reflected = reflect(view_ray, shading_normal);
-    if (dot(face_normal, reflected) < 0.0) reflected = reflect(view_ray, face_normal);
-    return Reflection(surface_position + face_normal * 0.049, reflected, response.rgb * response.rgb);
 }

@@ -15,14 +15,15 @@ in vec2 uv;
 //   colortex2: sharp reflection & wet film factor
 //   colortex3: flat face normal & material_id
 //   colortex4: transparent surface color (window pixels contain the lit print)
-//   colortex6: deferred lit opaque radiance (rgb) + signed range (a)
+//   colortex22: weighted reflection radiance and path length
 //   colortex8: forward-rendered overlays (particles, glint, beams, outlines)
 //   colortex18/21, 2: window transport and resolved water (lib/water/window_path.glsl)
-uniform sampler2D colortex0, colortex1, colortex2, colortex4, colortex6, colortex8, colortex18, colortex21;
+uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex8, colortex18, colortex21, colortex22;
 
 #include "/lib/water/window_path.glsl"
 
-#include "/lib/water/optics.glsl"
+#include "/lib/environment/reflection.glsl"
+#include "/lib/water/overlay.glsl"
 #include "/program/post/mist.glsl"
 
 // Output to colortex7:
@@ -100,21 +101,16 @@ void main() {
     // Glass sees the clouds behind it. Water ends the cloud ray at its
     // surface. Resolve the layer once, then composite on the correct side.
     bool render_layer = render_clouds && isEyeInWater == 0 && !opaque_hand;
-    bool glossy_candidate = front.found && !has_transparent && !opaque_hand
-                            && camera_light.a < mirror_roughness_limit;
-    SceneHit opaque = front;
-    if ((render_layer && !is_water) || glossy_candidate) opaque = opaque_hit(uv);
     vec4 cloud_layer = vec4(0.0);
     float distance_to_cloud = 0.0;
 #ifdef KV_OVERWORLD
     if (render_layer) {
-        float limit = is_water ? cloud_limit(front) : cloud_limit(opaque);
+        float limit = is_water ? cloud_limit(front) : cloud_limit(opaque_hit(uv));
         cloud_layer = resolveCloud(uv, limit, distance_to_cloud);
     }
 #endif
 
     float surface_sky_light = 1.0;
-    Reflection reflection = Reflection(vec3(0.0), vec3(0.0), vec3(0.0));
     if (is_water) {
         vec4 liquid = texelFetch(colortex21, pixel_xy, 0);
         hdr_color = liquid.rgb;
@@ -126,7 +122,6 @@ void main() {
         vec3 normal = octDecode(transparent_layer.normal);
         if (window_glass) {
             WindowPath window = read_window(pixel_xy, layer_color);
-            reflection = Reflection(front.position + normal * 0.015, reflect(ray_dir, normal), window.reflection);
             bool sky = window.target == window_sky;
             if (!sky) {
                 hdr_color = window.endpoint;
@@ -147,27 +142,17 @@ void main() {
         } else {
             if (render_layer) hdr_color = background_behind_glass(hdr_color, dist_to_front, cloud_layer);
             hdr_color = tinted_overlay(hdr_color, front.position, ray_dir, normal, transparent_layer,
-                                       layer_color, reflection);
+                                       layer_color);
             motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
         }
     } else if (front.found && !opaque_hand) {
-        vec4 surface = textureLod(colortex1, sceneUV(uv), 0.0);
-        surface_sky_light = surface.w;
-        if (glossy_candidate && opaque.found) {
-            vec4 response = texelFetch(colortex2, pixel_xy, 0);
-            if (peak(response.rgb) > 0.0)
-                reflection = glossy_reflection(front.position, ray_dir, face_meta, surface, response);
-        }
+        surface_sky_light = texelFetch(colortex1, pixel_xy, 0).w;
     }
 
-    if (peak(reflection.weight) > 0.0) {
-        OpticalPath reflected = trace_air(reflection.origin, reflection.direction, surface_sky_light, 0.006,
-                                          gl_FragCoord.xy);
-        vec3 mirror_light = reflection.weight * reflected.radiance;
-        if (window_glass && luminance(mirror_light) > luminance(hdr_color))
-            motion_tag = glass_tag(dist_to_front, dist_to_front + reflected.travel);
-        hdr_color += mirror_light;
-    }
+    vec4 reflected = texelFetch(colortex22, pixel_xy, 0);
+    if (window_glass && luminance(reflected.rgb) > luminance(hdr_color))
+        motion_tag = glass_tag(dist_to_front, dist_to_front + reflected.a);
+    hdr_color += reflected.rgb;
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
     if (!opaque_hand) {
