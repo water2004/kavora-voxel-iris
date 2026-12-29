@@ -1,3 +1,4 @@
+#include "/lib/sky/lightning.glsl"
 #ifdef KV_END
 #include "/lib/sky/void.glsl"
 #else
@@ -38,7 +39,7 @@ vec3 skyDiscs(vec3 ray_dir, vec3 sun_dir) {
 vec3 skyRadiance(vec3 ray_dir, vec2 pixel_center) {
 #ifdef KV_OVERWORLD
     vec3 sun_dir = sunDir();
-    vec3 radiance = skyAir(ray_dir, sun_dir, rainStrength);
+    vec3 radiance = skyAir(ray_dir, sun_dir, rainStrength) + storm_sky(ray_dir, 0.0);
     radiance += skyDiscs(ray_dir, sun_dir);
     float star_visibility = stellarVisibility(ray_dir);
     if (star_visibility > 0.0) {

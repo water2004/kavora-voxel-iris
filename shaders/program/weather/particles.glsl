@@ -3,7 +3,7 @@
 #include "/program/weather/visibility.glsl"
 
 void cover(ivec2 pixel, float depth, uint payload, float opacity) {
-    if (opacity < 0.5 / 255.0 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
+    if (opacity < 0.5 / 127.0 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
     vec2 center = vec2(pixel) + 0.5;
     float transmission = weather_transmission(weather_raster_pixel(center), depth, 0.0);
     if (transmission == 0.0) return;

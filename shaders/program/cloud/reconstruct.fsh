@@ -1,4 +1,5 @@
 #include "/lib/cloud/screen.glsl"
+#include "/lib/sky/lightning.glsl"
 #include "/lib/core/frame_history.glsl"
 in vec2 uv;
 // 14/15 hold the sparse rays from clouds.glsl. Read last frame's 9/13
@@ -140,7 +141,12 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     }
     clipped.a = clamp(clipped.a, 0.0, 1.0);
     if (clipped.a < 0.0001) clipped.rgb = vec3(0.0);
-    return mix(fresh.radiance_opacity, clipped, history_weight);
+    // A flash changes radiance instantly. Keep the accumulated
+    // silhouette and depth rather than resetting the cloud geometry.
+    float response = saturate(3.0 * flash_change() / max(0.001, max(flashStart.w, flashTiming.z)));
+    vec4 result = mix(fresh.radiance_opacity, clipped, history_weight);
+    result.rgb = mix(result.rgb, fresh.radiance_opacity.rgb, response);
+    return result;
 }
 
 void main() {

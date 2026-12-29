@@ -1,5 +1,8 @@
 #define UPDATE_CLIPMAP
 #include "/lib/cloud/state.glsl"
+#ifndef RESET_CLIPMAP
+#include "/program/weather/discharge.glsl"
+#endif
 const ivec3 workGroups = ivec3(1, 1, 1);
 layout(local_size_x = 1, local_size_y = 1) in;
 void main() {
@@ -10,7 +13,8 @@ void main() {
     bool reset = validCloudState == 0;
     // Integrate the timer across the Iris 3600 s wrap. A cut refreshes
     // lighting without throwing away still-resident convection templates.
-    float elapsed_seconds = reset ? 0.0 : mod(frameTimeCounter - lastTimer + 1800.0, 3600.0) - 1800.0;
+    float elapsed_seconds = reset ? 0.0 : frameTimeCounter - lastTimer;
+    if (elapsed_seconds < -1800.0) elapsed_seconds += 3600.0;
     lastTimer = frameTimeCounter;
     simulationDelta = elapsed_seconds * KV_WIND;
     cloudClock = reset ? frameTimeCounter * KV_WIND : cloudClock + simulationDelta;
@@ -49,6 +53,7 @@ void main() {
                             vec2(axes % 491520) * 0.2 + rotated_offset - simulation_time * vec2(18.0, 3.0))
                        / vec4(16384.0, 16384.0, 98304.0, 98304.0));
     weatherDrift = fract(vec4(3.3, -1.4, -2.1, 2.8) * (simulation_time / 32768.0));
+    update_discharge(reset, elapsed_seconds, drift);
     validCloudState = 1;
 #endif
 }

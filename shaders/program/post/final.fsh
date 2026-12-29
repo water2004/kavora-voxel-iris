@@ -105,7 +105,8 @@ void main() {
     // Redistribute bright flux instead of adding a second highlight.
     hdr_color += KV_BLOOM * (textureLod(colortex12, uv, 0.0).rgb - bloom_flux(hdr_color));
 #ifdef KV_OVERWORLD
-    if (rainStrength > 0.0) {
+    // Rain and lightning share a sparse display-resolution layer.
+    if (rainStrength > 0.0 || flash_active()) {
         uint weather = weatherPixels[weather_index(ivec2(gl_FragCoord.xy))];
         hdr_color = weather_over_scene(weather, colortex10, uv, hdr_color);
     }

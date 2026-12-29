@@ -233,6 +233,9 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
         history_to_blend = clamped_history;
         history_weight *= previous.tag == FORWARD_HISTORY && overlay_alpha > 0.0 ? 1.0 - overlay_alpha : 0.0;
     }
+    // Follow rapid illumination changes where they affect the image.
+    // An interior with unchanged colour keeps its stable history.
+    history_weight *= 1.0 - saturate(10.0 * flash_change()) * smoothstep(0.01, 0.21, contrast);
     color = mix(color, history_to_blend, history_weight * KV_TAA_HISTORY);
     return color;
 }

@@ -1,3 +1,4 @@
+#include "/lib/sky/lightning.glsl"
 #include "/lib/core/frame_history.glsl"
 #include "/lib/post/local_exposure.glsl"
 uniform sampler2D colortex10;
@@ -92,7 +93,7 @@ void main() {
     if (has_view_history() && length(camera_displacement()) < 12.0) {
         float prev_ev = exposure.x;
         float adapt_rate = target_ev > prev_ev ? 2.12 : 4.35;
-        next_ev = lightningBoltPosition.w > 0.0 ? prev_ev : mix(target_ev, prev_ev, exp(-frameTime * adapt_rate));
+        next_ev = flash_active() ? prev_ev : mix(target_ev, prev_ev, exp(-frameTime * adapt_rate));
     }
     exposure = vec4(next_ev, mean_log_luminance, target_ev, frameTime);
 }

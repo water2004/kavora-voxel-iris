@@ -87,12 +87,6 @@ vec3 beamAt(float altitude_km, float zenith_cosine, float rain) {
 // No reads from concurrent writes to this image, no per-fragment quadrature.
 shared vec4 samplesSky[64];
 shared vec3 beams[4];
-// A flash is a short-lived diffuse sky source. Both cloud paths and
-// surface irradiance consume this LUT. Local sky visibility still applies.
-vec3 stormLight() {
-    return lightningBoltPosition.w * vec3(0.30, 0.37, 0.52);
-}
-
 #define BAKE_CIRRUS
 #include "/lib/cloud/cirrus.glsl"
 void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
@@ -124,7 +118,7 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
         vec4 mean = vec4(0.0);
         for (int step_index = 0; step_index < 64; ++step_index)
             mean += samplesSky[step_index];
-        vec3 diffuse = mean.rgb / mean.a + stormLight();
+        vec3 diffuse = mean.rgb / mean.a;
         imageStore(skyViewOut, ivec2(4, 0), vec4(diffuse, 1.0));
         // This term estimates light returned by clouds without tracing a
         // hemisphere per frame. Clear sky has no cloud contribution.
@@ -174,7 +168,6 @@ void main() {
     float horizon_offset = float(output_pixel.y - 17) / float(output_pixel.y < 17 ? 16 : lut_size.y - 18);
     float zenith_cosine = horizon_offset < 0.0 ? horizon - horizon_offset * horizon_offset * (1.0 + horizon)
                                                : skyElevation(horizon_offset, horizon);
-    vec3 radiance = skyIntegral(altitude_km, zenith_cosine, sample_azimuth, light_elevation_sine, rainStrength)
-                    + stormLight() * smoothstep(-0.22, 0.28, zenith_cosine);
+    vec3 radiance = skyIntegral(altitude_km, zenith_cosine, sample_azimuth, light_elevation_sine, rainStrength);
     imageStore(skyViewOut, output_pixel, vec4(radiance, 1.0));
 }

@@ -4,7 +4,7 @@
 
 // The voxel trace returns the face and sprite coordinates. Evaluate
 // normal and specular maps only after the closest visible texel is known.
-Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
+Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, bool transient_light) {
     vec4 specular_map = vec4(0.0);
     float ambient_occlusion = 1.0;
     vec3 shading_normal = hit.face;
@@ -33,9 +33,9 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
     SurfaceResponse response = surface_response(surface, source, -ray_direction, false);
     SolarVisibility visibility = trace_sunlight(surface.position, surface.face_normal, source.id,
                                                 surface.height_visibility, surface.sky_access, water, 1);
-    return shade_surface(surface, source.id, response, local, visibility, vec4(0.0));
+    return shade_surface(surface, source.id, response, local, visibility, vec4(0.0), transient_light);
 }
 
 vec3 hit_radiance(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
-    return shade_hit(hit, ray_direction, water).outgoing;
+    return shade_hit(hit, ray_direction, water, true).outgoing;
 }

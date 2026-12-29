@@ -2,7 +2,7 @@
 // has its own shadow query. Below the horizon use the distant ground estimate.
 vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
     if (is_nether) return vec3(0.0);
-    vec3 dome = environment_sample(direction).rgb * KV_SKY;
+    vec3 dome = ambient_environment(direction).rgb * KV_SKY;
     if (is_end) return dome;
     vec3 ground = ambientSky(vec3(0.0, -1.0, 0.0), skylight);
     // A ray that escapes the top of the captured scene already accounted
@@ -28,7 +28,7 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) 
         OpticalHit hit;
         if (trace_world_ray(origin, direction, length(vec3(voxel_extent)), hit, transmission)) {
             float weight = min(support, voxel_support(hit.point));
-            Shading shaded = shade_hit(hit, direction, DRY);
+            Shading shaded = shade_hit(hit, direction, DRY, false);
             vec3 displacement = hit.point - origin;
             float share = traced_emission(hit.cell, displacement);
             vec3 outgoing = shaded.outgoing - (1.0 - share) * shaded.emitted;

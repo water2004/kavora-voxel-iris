@@ -31,6 +31,16 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
     float lastWeather;
     float lastThunder;
     float lastTimer;
+
+    // One channel at a time. Terrain strikes supersede distant sheet
+    // lightning. All positions are relative to the current eye.
+    vec4 flashStart;    // cloud origin, current radiance multiplier
+    vec4 flashEnd;      // strike point or second cloud, elapsed seconds
+    vec4 flashTiming;   // seed, ground flag, previous intensity, held bolt flag
+    ivec4 flashCamera;  // integer camera position, previous storm interval
+    vec4 flashFraction; // fractional camera position, last game timer
+    vec4 flashLower;    // first reflected vertex, relative to impact
+    vec4 flashUpper;    // second reflected vertex, relative to impact
 };
 uniform float thunderStrength;
 const float CLOUD_SKY = 64000.0;

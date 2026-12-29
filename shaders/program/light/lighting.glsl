@@ -73,7 +73,7 @@ void main() {
 
     LampOwner owner = emitter_owner(camera_to_grid(opaque.position), flat_face_normal, lighting.emitter_class);
     LocalLighting local = camera_lamps(pixel, surface, owner, response);
-    Shading shaded = shade_surface(surface, material_id, response, local, visibility, irradiance);
+    Shading shaded = shade_surface(surface, material_id, response, local, visibility, irradiance, true);
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.

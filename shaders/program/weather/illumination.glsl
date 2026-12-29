@@ -11,6 +11,10 @@ vec3 particle_light(vec3 position, float distance_to_eye, vec4 seed, bool snow, 
                                       : mean_lamp_radiance(ivec3(floor(camera_to_grid(position))));
     lamps *= KV_LAMPS;
     vec3 incident = skylight + 0.23 * beam;
+    if (flash_active()) {
+        vec3 direction;
+        incident += 0.55 * storm_irradiance(position, 1.0, direction);
+    }
     if (snow) {
         float tilt = cos(spin);
         vec3 normal = vec3(cos(seed.z * 6.2831853) * tilt, sin(spin), sin(seed.z * 6.2831853) * tilt);

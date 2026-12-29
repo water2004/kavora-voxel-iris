@@ -1,4 +1,5 @@
 #include "/lib/cloud/source.glsl"
+#include "/lib/sky/lightning.glsl"
 // Camera and reflection rays share this integrator. Horizontal positions
 // are camera-relative. Heights are absolute metres above world zero.
 #include "/lib/cloud/cloud_material.glsl"
@@ -282,6 +283,11 @@ vec4 trace_detailed_clouds(vec3 ray_direction, float max_distance, vec2 jitter, 
         float absorbed = transmittance * (1.0 - exp(-cloud_extinction() * step_length * visible_density));
         vec3 source = cloud_source_radiance(light, sample_position, cascade, radius, height_cell, density.y, mass.g,
                                             mass.a, sample_distance, reflection);
+        if (!reflection && flash_active()) {
+            vec3 offset = sample_position - vec3(0.0, camera_height, 0.0);
+            float scattering = cloud_discharge_light(offset);
+            source += arc_color * (scattering * (0.46 + 0.54 * mass.a));
+        }
         energy += absorbed * source;
         distance_moment += absorbed * sample_distance;
         transmittance -= absorbed;

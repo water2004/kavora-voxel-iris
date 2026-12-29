@@ -120,6 +120,8 @@ const bool enable_parallax = false;
 #define KV_PARALLAX_SIDE 0.62 // [0.0 0.2 0.4 0.62 0.8 1.0]
 #define KV_RAIN_OPACITY 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_SNOW_OPACITY 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define KV_LIGHTNING 1.0 // [0.0 0.1 0.25 0.5 0.75 1.0 1.25 1.5]
+#define KV_CLOUD_FLASHES 1.0 // [0.0 0.5 1.0 1.5 2.0]
 #define KV_SPLASHES 1.0 // [0.0 1.0]
 #define KV_RIPPLES 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define KV_TAA_HISTORY 1.0 // [0.25 0.5 0.75 0.85 0.9 0.95 1.0]

@@ -1,7 +1,7 @@
 // Highest area coverage wins. A single word per output pixel survives
 // until final, where a bead can refract the resolved scene without
 // introducing rain motion into the temporal history.
-#include "/lib/core/bindings.glsl"
+#include "/lib/sky/lightning.glsl"
 layout(std430, binding = KV_BIND_WEATHER_PX) buffer WeatherPixels {
     uint weatherPixels[];
 };
@@ -29,14 +29,23 @@ vec2 lens_offset(uint bits) {
     return vec2(units) * (viewHeight / 540.0);
 }
 
+// A luminous arc outranks a drop at the same pixel. Positive float bits
+// preserve brightness ordering so intersecting segments never double up.
+const uint arc_pixel = 0x80000000u;
+
 uint precipitation_sample(uint payload, float coverage) {
-    uint opacity = uint(round(clamp(coverage, 0.0, 1.0) * 255.0));
+    uint opacity = uint(round(clamp(coverage, 0.0, 1.0) * 127.0));
     return opacity == 0u ? 0u : payload | (opacity << 24u);
 }
 
 vec3 weather_over_scene(uint sample_bits, sampler2D scene, vec2 uv, vec3 background) {
     if (sample_bits == 0u) return background;
-    float coverage = float(sample_bits >> 24u) / 255.0;
+    if ((sample_bits & arc_pixel) != 0u) {
+        float power = uintBitsToFloat(sample_bits & ~arc_pixel);
+        vec3 color = mix(arc_color, vec3(0.95, 0.97, 1.0), smoothstep(0.3, 4.0, power));
+        return background + power * color;
+    }
+    float coverage = float(sample_bits >> 24u) / 127.0;
     vec3 color = vec3((uvec3(sample_bits) >> uvec3(0, 6, 12)) & 63u) / 63.0;
     vec3 light = color * color * 4.0;
     if ((sample_bits & lens_mask) != 0u) {

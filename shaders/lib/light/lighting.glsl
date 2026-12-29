@@ -7,6 +7,7 @@
 #include "/lib/surface/material.glsl"
 #include "/lib/light/probe_sampling.glsl"
 #include "/lib/light/direct_sun.glsl"
+#include "/lib/sky/lightning.glsl"
 
 struct LocalLighting {
     vec3 ambient;
@@ -86,9 +87,18 @@ SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to
 }
 
 Shading shade_surface(Surface surface, int material_id, SurfaceResponse response, LocalLighting local,
-                      SolarVisibility visibility, vec4 traced_irradiance) {
+                      SolarVisibility visibility, vec4 traced_irradiance, bool transient_light) {
     SurfaceMaterial material = response.material;
     SunLighting sun = sunlight(surface, material_id, material.scattering, visibility, response.highlight);
+    if (transient_light && flash_active()) {
+        vec3 direction;
+        vec3 incident = storm_irradiance(surface.position, surface.sky_access, direction);
+        float cosine = saturate(dot(response.highlight.normal, direction));
+        float visible = saturate(4.0 * dot(surface.face_normal, direction));
+        sun.diffuse += incident * (0.22 + 0.78 * cosine * visible);
+        if (cosine > 0.0 && visible > 0.0)
+            sun.specular += incident * (cosine * visible) * ggx(response.highlight, direction, 0.05);
+    }
     vec3 diffuse = response.diffuse;
 
     // Preserve vertex AO for directions without a visibility query.

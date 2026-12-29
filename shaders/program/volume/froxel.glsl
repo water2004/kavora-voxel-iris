@@ -1,5 +1,6 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/sky/weather.glsl"
+#include "/lib/sky/lightning.glsl"
 #include "/lib/light/water_sun.glsl"
 #include "/lib/water/caustic_sample.glsl"
 #include "/lib/water/body.glsl"
@@ -227,5 +228,10 @@ void main() {
                     * (is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight));
     radiance =
         (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate) + KV_FOG_LAMPS * KV_LAMPS * field.lamps;
+    if (flash_active()) {
+        vec3 direction;
+        vec3 light = storm_irradiance(eye_offset, sky_access, direction);
+        radiance += light * (0.048 + 0.29 * pow(saturate(dot(direction, ray)), 9.0));
+    }
     imageStore(colorimg7, output_pixel, vec4(0.91 * radiance + dust.rgb, extinction * filled_distance));
 }
