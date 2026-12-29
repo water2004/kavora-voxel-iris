@@ -95,27 +95,55 @@ float crystal_coverage(vec2 point, float radius, float fork) {
     return saturate(0.5 - edge);
 }
 
+// The first 32 lanes each launch a flake. Small flakes finish in their
+// own lane. Share larger footprints so a close flake never serializes
+// the entire group behind one nested pixel loop.
+struct Crystal {
+    vec2 center;
+    vec2 axis;
+    float depth;
+    float radius;
+    float opacity;
+    float tilt;
+    float fork;
+    uint color;
+};
+shared Crystal crystals[32];
+shared uint crystal_mask;
+
 void snow_crystal(vec2 center, float radius, float depth, vec3 light, float opacity, vec4 seed, float spin) {
     uint color = encode_precipitation_color(light);
     if (radius < 1.8) {
         soft_particle(center, max(0.52, radius * 0.77), depth, color, opacity);
         return;
     }
-    float detail = smoothstep(1.8, 3.6, radius);
     float rotation = spin * 0.5 + seed.w * 6.2831853;
     vec2 axis = vec2(cos(rotation), sin(rotation));
-    mat2 orientation = mat2(axis, vec2(-axis.y, axis.x));
-    float tilt = mix(1.0, 0.58 + 0.42 * abs(cos(spin)), detail);
+    float tilt = 0.58 + 0.42 * abs(cos(spin));
     float fork = mix(0.43, 0.61, seed.y);
-    int extent = int(ceil(radius + 0.5));
-    for (int y = -extent; y <= extent; ++y) {
-        for (int x = -extent; x <= extent; ++x) {
-            ivec2 pixel = ivec2(floor(center)) + ivec2(x, y);
-            vec2 point = (vec2(pixel) + 0.5 - center) * orientation;
+    uint lane = gl_LocalInvocationIndex;
+    crystals[lane] = Crystal(center, axis, depth, radius, opacity, tilt, fork, color);
+    atomicOr(crystal_mask, 1u << lane);
+}
+
+void draw_crystals() {
+    const int lanes = int(gl_WorkGroupSize.x * gl_WorkGroupSize.y);
+    uint pending = crystal_mask;
+    while (pending != 0u) {
+        Crystal flake = crystals[findLSB(pending)];
+        pending &= pending - 1u;
+        float detail = smoothstep(1.8, 3.6, flake.radius);
+        mat2 orientation = mat2(flake.axis, vec2(-flake.axis.y, flake.axis.x));
+        float tilt = mix(1.0, flake.tilt, detail);
+        int extent = int(ceil(flake.radius + 0.5));
+        int span = 2 * extent + 1;
+        for (int i = int(gl_LocalInvocationIndex); i < span * span; i += lanes) {
+            ivec2 pixel = ivec2(floor(flake.center)) + ivec2(i % span, i / span) - extent;
+            vec2 point = (vec2(pixel) + 0.5 - flake.center) * orientation;
             point.y /= tilt;
-            float disk = saturate(0.77 * radius + 0.5 - length(point));
-            float coverage = mix(disk, crystal_coverage(point, radius, fork), detail);
-            cover(pixel, depth, color, opacity * coverage);
+            float disk = saturate(0.77 * flake.radius + 0.5 - length(point));
+            float coverage = mix(disk, crystal_coverage(point, flake.radius, flake.fork), detail);
+            cover(pixel, flake.depth, flake.color, flake.opacity * coverage);
         }
     }
 }

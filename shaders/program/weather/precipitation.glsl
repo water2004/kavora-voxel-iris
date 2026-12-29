@@ -3,9 +3,9 @@
 #include "/lib/sky/rain_field.glsl"
 #include "/lib/sky/weather_pixels.glsl"
 #include "/program/weather/illumination.glsl"
-#include "/program/weather/particles.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(37, 37, 1);
+#include "/program/weather/particles.glsl"
 
 vec4 weatherNoise(ivec2 column_position, uint drop_index) {
     uint key =
@@ -123,10 +123,7 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lan
     }
 }
 
-void main() {
-    if (rainStrength <= 0.0 || !camera_ready()) return;
-    int rain_radius = int(columnRadius);
-    if (rain_radius == 0 || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
+void launch_particle(int rain_radius) {
     const vec2 wind = RAIN_WIND;
     // All speeds are half-integers and wrap after 64 s in a 32 m slab.
     // Preserve fractional travel late in a game and at large world x/z.
@@ -144,7 +141,7 @@ void main() {
     WeatherColumn column = precipitationAt(cell);
     if (column.kind == NO_PRECIPITATION) return;
     bool snow = column.kind == SNOW_COLUMN;
-    if (snow && (lane >= 32u || KV_SNOW_OPACITY == 0.0)) return;
+    if (snow && (lane >= uint(crystals.length()) || KV_SNOW_OPACITY == 0.0)) return;
     // Tie flutter to the falling seed rather than to the camera. Integer
     // turns per wind cycle keep both tilt and spin continuous at 64 s.
     float spin = 0.0;
@@ -191,4 +188,15 @@ void main() {
     vec2 depths = vec2(depth, 0.5 + 0.5 * end_clip.z / end_clip.w);
     float width = pixels_per_block * (0.00062 + 0.00082 * seed.w);
     rain_streak(start_pixel, end_pixel, depths, light, width, KV_RAIN_OPACITY * rainStrength * fade, seed);
+}
+
+void main() {
+    if (rainStrength <= 0.0 || !camera_ready()) return;
+    int rain_radius = int(columnRadius);
+    if (rain_radius == 0 || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
+    if (gl_LocalInvocationIndex == 0u) crystal_mask = 0u;
+    barrier();
+    launch_particle(rain_radius);
+    barrier();
+    draw_crystals();
 }
