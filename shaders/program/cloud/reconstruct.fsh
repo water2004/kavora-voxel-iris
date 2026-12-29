@@ -95,8 +95,8 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     float cloud_distance = fresh.cloud_distance;
     vec3 view_ray = worldRay(raster_uv);
     vec3 previous_position = view_ray * max(1.0, cloud_distance) + camera_motion;
-    vec2 wind = cloudAdvection(cameraPosition.y + view_ray.y * cloud_distance);
-    previous_position.xz -= wind * simulationDelta;
+    vec2 cloud_motion = cloud_displacement(cameraPosition.y + view_ray.y * cloud_distance);
+    previous_position.xz -= cloud_motion;
     vec4 previous_clip = gbufferPreviousProjection * gbufferPreviousModelView * vec4(previous_position, 1.0);
     vec2 previous_uv = previous_clip.xy / max(0.0001, previous_clip.w) * 0.5 + 0.5;
     if (previous_clip.w <= 0.0 || any(lessThanEqual(previous_uv, vec2(0.0)))
@@ -112,7 +112,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     // A thin, bright turret behind near mist can move the first
     // moment a long way between phases without moving its image.
     // Only reject a depth disagreement if it also causes parallax.
-    vec3 relative_motion = camera_motion - vec3(wind.x, 0.0, wind.y) * simulationDelta;
+    vec3 relative_motion = camera_motion - vec3(cloud_motion.x, 0.0, cloud_motion.y);
     float parallax_display_pixels = length(relative_motion) * viewHeight * viewMagnification()
                                     / max(32.0, min(predicted_distance, previous_depths.x));
     float motion_weight = smoothstep(0.06, 0.64, parallax_display_pixels);

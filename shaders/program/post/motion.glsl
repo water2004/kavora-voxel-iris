@@ -53,7 +53,7 @@ Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, 
     if (is_sky && surface_tag < SKY_TAG) {
         vec3 cloud_relative = view_ray * cloud_distance(surface_tag);
         previous_position = cloud_relative + camera_displacement();
-        previous_position.xz -= cloudAdvection(cameraPosition.y + cloud_relative.y) * simulationDelta;
+        previous_position.xz -= cloud_displacement(cameraPosition.y + cloud_relative.y);
         direction_only = false;
     }
 #endif
