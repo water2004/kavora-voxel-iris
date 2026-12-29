@@ -102,6 +102,11 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     vec3 tangent_view = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * texture_to_world;
     if (tangent_view.z >= 0.0) return surface;
     vec2 atlas_size = vec2(textureSize(normals, 0));
+    // Iris binds a single texel when the pack has no normal atlas.
+    // A sprite straddling its center can round to a valid 1x1 rectangle,
+    // pinning every albedo lookup to (0.5, 0.5) on the block atlas.
+    if (atlas_size == vec2(1.0)) return surface;
+
     ivec2 first_texel =
         max(ivec2(0), ivec2(round((block_texture_center_uv - block_texture_half_size_uv) * atlas_size)));
     ivec2 texel_limit =
@@ -135,11 +140,15 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     ReliefSample coarse = ReliefSample(vec2(0.0), vec2(0.0), 1.0, 0.0);
     if (mip < last_mip && blend > 0.0)
         coarse = relief_level(sprite, mip + 1, position, slope, tangent_light);
+    // A flat texel in a partially mapped pack must preserve the mesh UV,
+    // including sub-texel edges on cropped or rotated faces.
+    float depth = mix(fine.depth, coarse.depth, blend);
+    if (depth == 0.0) return surface;
     vec2 offset = mix(fine.offset, coarse.offset, blend);
     vec2 hit_texel = fract(position + offset) * vec2(sprite_size);
     surface.uv = (vec2(first_texel) + clamp(hit_texel, vec2(0.5), vec2(sprite_size) - 0.5)) / atlas_size;
     surface.wall_normal = texture_to_world * vec3(mix(fine.wall, coarse.wall, blend), 0.0);
-    surface.displacement = mix(fine.depth, coarse.depth, blend) * KV_HEIGHT * length(tangent_view) / projected_depth;
+    surface.displacement = depth * KV_HEIGHT * length(tangent_view) / projected_depth;
     surface.sun_visibility = mix(fine.visibility, coarse.visibility, blend);
     return surface;
 }
