@@ -27,6 +27,9 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     // The separate geometry records still describe water for light transport.
     uvec2 optical_surfaces[local_brick_count];
     uint brick_flags[local_brick_count];
+    // One bit per cell, in vertical order. The first solid or water surface
+    // above a receiver decides whether its lighting is submerged.
+    uvec2 column_surfaces[voxel_extent.x * voxel_extent.z];
     // A mixed brick appears in both sets. Each mask is published independently.
     uvec2 vanilla_lamp_bricks[regional_section_count];
     uvec2 glow_lamp_bricks[regional_section_count];
@@ -83,6 +86,10 @@ ivec3 brick_offset_from_bit(int offset_index) {
 int local_brick_index(ivec3 cell) {
     ivec3 brick = cell >> 2;
     return flatten(brick.xzy, voxel_extent.xz / brick_edge);
+}
+
+int surface_column_index(ivec3 cell) {
+    return cell.x + voxel_extent.x * cell.z;
 }
 
 bool brick_was_edited(ivec3 cell) {

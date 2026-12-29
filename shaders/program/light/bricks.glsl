@@ -48,6 +48,8 @@ void main() {
         directory[history] = signature;
     }
     directory[cell_address] = encode_geometry(voxel, kind, handle);
+    if (kind == KV_WATER || kind == KV_SOLID)
+        atomicOr(column_surfaces[surface_column_index(cell)][cell.y >> 5], 1u << (cell.y & 31));
     if (kind != KV_WATER && voxel.x != 0u)
         atomicOr(occupancy[lane >> 5u], 1u << (lane & 31u));
     if (indexed_lamp(voxel.x)) {

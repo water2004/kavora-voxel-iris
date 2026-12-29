@@ -1,4 +1,5 @@
 #include "/lib/world/scene.glsl"
+#include "/lib/water/medium.glsl"
 
 // A negative distance means no water surface was found. A solid blocker
 // is conclusive, while an incomplete grid can still use a flat water column.
@@ -9,6 +10,23 @@ struct WaterExit {
     float sky_access;
     bool blocked;
 };
+
+// The same termination rule as an upward water exit: pass leaves,
+// glass and partial models, stop at the first water surface or solid.
+// The vertical path needs depth and lighting only, no directional tint.
+WaterColumn water_above(vec3 receiver) {
+    ivec3 cell = ivec3(floor(receiver));
+    if (!in_voxel_window(cell)) return DRY;
+    uvec2 surfaces = column_surfaces[surface_column_index(cell)];
+    uint above = 0xffffffffu << (cell.y & 31);
+    surfaces &= cell.y < 32 ? uvec2(above, 0xffffffffu) : uvec2(0u, above);
+    if ((surfaces.x | surfaces.y) == 0u) return DRY;
+    cell.y = surfaces.x == 0u ? 32 + findLSB(surfaces.y) : findLSB(surfaces.x);
+    uint record = geometry_at(cell);
+    if (geometry_kind(record) != KV_WATER) return DRY;
+    float sky = captured_sky_light(texelFetch(voxelBounds, cell, 0).r);
+    return WaterColumn(float(cell.y + 1) - receiver.y, voxel_water_extinction(record), sky);
+}
 
 // The shadow mesh contains the surface of the water. Interior blocks have
 // no faces, so search all three axes for the exit instead of testing air.
