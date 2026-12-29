@@ -8,6 +8,7 @@
 // Repeated vertices may set the same bit without adding duplicate lamps.
 const uint brick_edited = 1u;
 const uint brick_light_changed = 4u;
+const uint brick_has_water = 8u;
 // A brick occupies one 64-bit mask. Its bit addressing below is X, Z, Y.
 const int brick_edge = 4;
 const int local_brick_count = voxel_count / (brick_edge * brick_edge * brick_edge);

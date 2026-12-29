@@ -62,6 +62,15 @@ void main() {
     if (is_overworld && material_id != MAT_HAND) {
         if (isEyeInWater == 1 && !is_under_water) {
             water = WaterColumn(max(0.05, -opaque.position.y), waterAttenuation(viewerClimate()), sky_light);
+        } else if (isEyeInWater == 0 && is_window_glass(interface_id)) {
+            // The front depth is glass, so it cannot identify a flooded
+            // receiver. Use the same captured exit as underwater sunlight.
+            vec3 receiver = camera_to_grid(opaque.position) + flat_face_normal * 0.01;
+            WaterExit exit_above = trace_water_exit(receiver, vec3(0.0, 1.0, 0.0), float(voxel_extent.y));
+            if (exit_above.distance > 0.0) {
+                is_under_water = true;
+                water = WaterColumn(exit_above.distance, exit_above.extinction, exit_above.sky_access);
+            }
         } else if (isEyeInWater != 1 && is_under_water) {
             SceneHit entry = front_hit(uv, depth);
             if (entry.found) {

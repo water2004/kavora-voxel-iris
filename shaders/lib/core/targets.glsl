@@ -1,10 +1,10 @@
 // All scene inputs stay unlit until composite. Only layer 8 uses hardware blending.
 /* Iris reads the symbolic buffer formats before GLSL compilation.
 const int colortex0Format = RGBA16F;  // albedo and material AO, then camera radiance and roughness
-const int colortex1Format = RGBA16;   // shading normal, block light + corner visibility, sky light
-const int colortex2Format = RGBA8;    // LabPBR bytes, then sharp energy and film
+const int colortex1Format = RGBA16;   // shading normal and light, then water entry at window pixels
+const int colortex2Format = RGBA8;    // LabPBR, then sharp energy and film or window reflectance
 const int colortex3Format = RGBA16;   // face normal, surface class, emission
-const int colortex4Format = RGBA8;    // front dielectric tint, opacity
+const int colortex4Format = RGBA8;    // interface color, then window print
 const int colortex5Format = RGBA16;   // interface normal, class and depth source, skylight
 const int colortex6Format = RGBA16F;  // outgoing radiance and signed range (negative for lamp surfaces)
 const int colortex7Format = RGBA16F;  // composed HDR
@@ -25,11 +25,11 @@ const int colortex17Format = R32F;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
-/* Projected diffuse lighting for the current frame.
+/* Projected diffuse lighting until composite, then window throughput and apparent distance.
 const int colortex18Format = RGBA16F;
 */
 const bool colortex18Clear = false;
-/* Regional lighting at the primary opaque surface. No history or filtering.
+/* Regional lighting until composite, then the refracted endpoint. No history or filtering.
 const int colortex21Format = RGBA32F;
 */
 const bool colortex21Clear = false;

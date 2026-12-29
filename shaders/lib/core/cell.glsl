@@ -96,11 +96,26 @@ float attachment_plane(int side) {
     return (side & 1) == 0 ? inset : 1.0 - inset;
 }
 
+// A window occupies one full column or two intersecting strips. The
+// four low bits mark arms reaching -X, +X, -Z, +Z. Higher bits record
+// half-widths in sixteenths. OR across vertices also works when internal
+// faces between neighbors have been culled. Full cubes reach a corner.
+const uint full_window = 1u << 12u;
+uint window_vertex(vec2 offset_to_center) {
+    vec2 radius = abs(offset_to_center);
+    uint half_width = uint(round(min(radius.x, radius.y) * 0.25));
+    if (half_width >= 8u) return full_window;
+    uint arms = uint(offset_to_center.x >= 32.0) | (uint(offset_to_center.x <= -32.0) << 1u)
+                | (uint(offset_to_center.y >= 32.0) << 2u) | (uint(offset_to_center.y <= -32.0) << 3u);
+    return arms | (1u << (4u + half_width));
+}
+
 // A waterlogged model and its fluid share a cell. Only the model contributes
 // geometry. Both may contribute to the five sky bits above it.
 uint model_vertex(int block_class, vec3 offset_to_center, vec3 normal) {
     if (is_water_material(block_material(block_class))) return 0u;
     if (attached_faces(block_class)) return attachment_face(offset_to_center, normal);
+    if (is_window_glass(block_material(block_class))) return window_vertex(offset_to_center.xz);
     // Nine positions per axis, including both ends of the block.
     ivec3 vertex = ivec3(clamp(round(4.0 - offset_to_center * 0.125), 0.0, 8.0));
     return (1u << vertex.x) | (1u << (9 + vertex.y)) | (1u << (18 + vertex.z));

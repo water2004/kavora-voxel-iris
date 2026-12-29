@@ -100,8 +100,12 @@ bool is_water_material(int id) {
     return id == MAT_WATER || id == MAT_COLORED_WATER;
 }
 
+bool is_window_glass(int id) {
+    return id == MAT_TINTED_GLASS || id == MAT_CLEAR_GLASS;
+}
+
 bool is_glass_block(int id) {
-    return id == MAT_TINTED_GLASS || id == MAT_CLEAR_GLASS || id == MAT_ICE;
+    return is_window_glass(id) || id == MAT_ICE;
 }
 
 #endif

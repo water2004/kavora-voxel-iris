@@ -38,3 +38,9 @@ bool water_transmitted(float tag) {
 float water_distance_ratio(float tag) {
     return min(0.999, fract(tag) / 0.99);
 }
+
+// A frame or overlay stays at the front depth (4). A transmitted
+// background moves progressively less as its apparent depth increases.
+float glass_tag(float front_distance, float apparent_distance) {
+    return GLASS_TAG + 1.0 - clamp(front_distance / max(0.001, apparent_distance), 0.0, 1.0);
+}

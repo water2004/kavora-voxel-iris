@@ -65,8 +65,22 @@ Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, 
         previous_position.xz += opticalOffset(current_position, surface_tag, optical_confidence);
     }
 
+    // Project the virtual image. Its previous screen ray crosses
+    // the physical window at a different point. Reject history using
+    // that intersection, not the depth of the original front pixel.
+    vec3 motion_position = previous_position;
+    if (surface_tag > GLASS_TAG) {
+        vec3 displacement = camera_displacement();
+        motion_position -= (surface_tag - GLASS_TAG) * displacement;
+        vec3 normal = octDecode(visible_interface(pixel_xy, front.near_depth).normal);
+        float denominator = dot(motion_position, normal);
+        if (abs(denominator) > 1e-5) {
+            float crossing = dot(previous_position, normal) / denominator;
+            if (crossing > 0.0) previous_position = motion_position * crossing;
+        }
+    }
     vec4 previous_clip =
-        gbufferPreviousProjection * gbufferPreviousModelView * vec4(previous_position, direction_only ? 0.0 : 1.0);
+        gbufferPreviousProjection * gbufferPreviousModelView * vec4(motion_position, direction_only ? 0.0 : 1.0);
     // The raster sample at screen_uv belongs to the ray at screen_uv - jitter.
     // The resolved history lives on pixel centres. Transport the displacement
     // between two unjittered projections to that grid. Otherwise even a still

@@ -11,7 +11,8 @@ void write_transparent_surface(vec4 tint, vec4 overlay) {
     compute_uv_steps(uv_step_x, uv_step_y);
 
     vec4 base_color = apply_surface_tint(textureGrad(gtexture, texture_uv, uv_step_x, uv_step_y), tint, overlay);
-    if (base_color.a < 0.001 && !is_water_material(material_id)) discard;
+    // In a window alpha describes the printed rim, not a hole in the dielectric.
+    if (base_color.a < 0.001 && !is_water_material(material_id) && !is_window_glass(material_id)) discard;
     transparent_color_out = base_color;
     transparent_surface_out =
         packInterface(octEncode(flat_face_normal), uint(material_id), block_and_sky_light.y, false);
