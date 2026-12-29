@@ -27,7 +27,9 @@ WaterExit trace_water_exit(vec3 grid_origin, vec3 ray_direction, float reach) {
             result.blocked = true;
             return result;
         }
-        if (kind == KV_WATER) {
+        ivec3 crossed = ivec3(lessThanEqual(boundary_distances, vec3(exit_distance)));
+        // A shared side of two water cells is inside the same medium.
+        if (kind == KV_WATER && (crossed.y != 0 || kind_at(cell + crossed * step_direction) != KV_WATER)) {
             result.distance = exit_distance;
             result.extinction = voxel_water_extinction(geometry);
             result.sky_access = captured_sky_light(texelFetch(voxelBounds, cell, 0).r);
@@ -39,7 +41,6 @@ WaterExit trace_water_exit(vec3 grid_origin, vec3 ray_direction, float reach) {
         }
         if (kind == KV_LEAVES) result.tint *= cell_transmission(geometry & geometry_payload);
         if (!(exit_distance < reach)) break;
-        ivec3 crossed = ivec3(lessThanEqual(boundary_distances, vec3(exit_distance)));
         entry_distance = exit_distance;
         cell += step_direction * crossed;
         boundary_distances += vec3(crossed) * abs(inverse_direction);
