@@ -35,7 +35,7 @@ vec3 skyDiscs(vec3 ray_dir, vec3 sun_dir) {
 //   Overworld: physical atmosphere + sun/moon discs + Milky Way & stars + procedural aurora
 //   End:       black-hole accretion disk & void sky (4x supersampled near sharp limbs)
 //   Nether:    ambient cavern fog color
-vec3 skyRadiance(vec3 ray_dir) {
+vec3 skyRadiance(vec3 ray_dir, vec2 pixel_center) {
 #ifdef KV_OVERWORLD
     vec3 sun_dir = sunDir();
     vec3 radiance = skyAir(ray_dir, sun_dir, rainStrength);
@@ -46,7 +46,7 @@ vec3 skyRadiance(vec3 ray_dir) {
         vec3 galaxy = milkyWay(galactic_dir, render_pixel_span(1.0));
         radiance += (galaxy + KV_STARS * foreground_stars(galactic_dir)) * star_visibility;
     }
-    radiance += auroraRadiance(ray_dir);
+    radiance += auroraRadiance(ray_dir, pixel_center);
     return radiance;
 #elif defined(KV_END)
     float pixel_angle = render_pixel_span(1.0);
@@ -60,7 +60,7 @@ vec3 skyRadiance(vec3 ray_dir) {
     vec3 supersampled = vec3(0.0);
     for (int sample_idx = 0; sample_idx < 4; sample_idx++) {
         vec2 subpixel_offset = vec2(sample_idx & 1, sample_idx >> 1) * 2.0 - 1.0;
-        vec3 sub_ray = worldRay((gl_FragCoord.xy + 0.273 * subpixel_offset) * pixelSize());
+        vec3 sub_ray = worldRay((pixel_center + 0.273 * subpixel_offset) * pixelSize());
         supersampled += voidSky(sub_ray, pixel_angle, true);
     }
     return supersampled * 0.25;

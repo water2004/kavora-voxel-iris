@@ -29,7 +29,7 @@ const bool colortex17Clear = false;
 const int colortex18Format = RGBA16F;
 */
 const bool colortex18Clear = false;
-/* Regional lighting until composite, then the refracted endpoint. No history or filtering.
+/* Regional lighting, then window endpoints and resolved water. No history or filtering.
 const int colortex21Format = RGBA32F;
 */
 const bool colortex21Clear = false;

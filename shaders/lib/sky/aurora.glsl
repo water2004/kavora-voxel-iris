@@ -61,7 +61,7 @@ float auroraRidge(vec2 curtain_position, float time, float rise, out float fine)
     return ridge * fine * arc;
 }
 
-vec3 auroraRadiance(vec3 view_direction) {
+vec3 auroraRadiance(vec3 view_direction, vec2 pixel_center) {
     if (KV_AURORA_MODE == 0 || KV_AURORA <= 0.0 || view_direction.y <= 0.015) return vec3(0.0);
     float night = (1.0 - smoothstep(-0.20, -0.04, sunDir().y)) * (1.0 - rainStrength) * (1.0 - rainStrength);
     if (night <= 0.001) return vec3(0.0);
@@ -85,7 +85,7 @@ vec3 auroraRadiance(vec3 view_direction) {
     vec2 seedShift = vec2(2.3, 4.1) + vec2(fract(daySeed * 7.3), fract(daySeed * 17.9)) * 6.0;
 
     // Temporal IGN jitter rotates cleanly under TAA to eliminate slice banding.
-    vec2 jitter_position = gl_FragCoord.xy + float(frameCounter & 63) * vec2(5.588238, 11.176476);
+    vec2 jitter_position = pixel_center + float(frameCounter & 63) * vec2(5.588238, 11.176476);
     float jitter = fract(52.9829189 * fract(dot(jitter_position, vec2(0.06711056, 0.00583715))));
 
     // Spherical-shell ray intersection (R = 6371 km, aurora band 105..235 km).

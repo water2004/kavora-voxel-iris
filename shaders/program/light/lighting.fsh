@@ -32,7 +32,7 @@ void main() {
     SceneHit opaque = opaque_hit(gl_FragCoord.xy * pixelSize());
     if (!opaque.found) {
         // Sky pixel: evaluate sky dome radiance directly.
-        lit_scene_out = vec4(skyRadiance(worldRay(uv)), 0.0);
+        lit_scene_out = vec4(skyRadiance(worldRay(uv), gl_FragCoord.xy), 0.0);
         camera_light_out = KV_DEBUG == 8 ? vec4(0.0) : lit_scene_out;
         sharp_reflection_out = vec4(0.0);
         return;

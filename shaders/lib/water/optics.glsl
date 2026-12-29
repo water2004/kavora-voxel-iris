@@ -29,7 +29,7 @@ OpticalPath blend_paths(OpticalPath fallback, OpticalPath screen, float confiden
                        mix(fallback.travel, screen.travel, confidence));
 }
 
-OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope_deviation) {
+OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope_deviation, vec2 pixel_center) {
     OpticalPath screen;
     float confidence = screen_path(origin, direction, false, screen);
     if (confidence > accepted_screen_confidence) return screen;
@@ -39,7 +39,7 @@ OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope
     if (trace_world_ray(origin, direction, 54.0, hit)) {
         fallback = OpticalPath(hit_radiance(hit, direction, DRY), length(hit.point - origin));
     } else {
-        vec3 sky = reflectedSky(direction, slope_deviation) * smoothstep(0.0, 0.86, sky_access);
+        vec3 sky = reflectedSky(direction, slope_deviation, pixel_center) * smoothstep(0.0, 0.86, sky_access);
         fallback = OpticalPath(sky, sky_path_length);
     }
     return blend_paths(fallback, screen, confidence);
@@ -111,7 +111,7 @@ struct WaterEntry {
 
 // Fresnel partitions energy between the air and water paths. Below the
 // surface their roles swap, and total internal reflection can hide the sky.
-OpticalPath shade_water(OpticalPath background, WaterEntry entry, out float motion_tag) {
+OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_center, out float motion_tag) {
     const float horizontal_threshold = 0.92;
     vec3 surface_position = entry.position;
     vec3 view_ray = entry.direction;
@@ -155,7 +155,7 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, out float moti
     if (trace_above) {
         if (horizontal_surface) air_direction.y = max(0.002, air_direction.y);
         air = trace_air(surface_position + outward_normal * 0.015, normalize(air_direction), sky_access,
-                        slope_deviation);
+                        slope_deviation, pixel_center);
     }
 
     // Reproject the path contributing most of the visible light.

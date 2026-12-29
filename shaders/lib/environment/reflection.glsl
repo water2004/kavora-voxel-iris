@@ -1,6 +1,6 @@
 #include "/lib/environment/incident_sky.glsl"
 
-vec3 reflectedSky(vec3 ray_direction, float slope_deviation) {
+vec3 reflectedSky(vec3 ray_direction, float slope_deviation, vec2 pixel_center) {
 #if defined(KV_CLOUDS) && defined(KV_OVERWORLD)
     vec4 sky_sample = environment_sample(ray_direction);
     vec3 solar = sunDir();
@@ -16,6 +16,6 @@ vec3 reflectedSky(vec3 ray_direction, float slope_deviation) {
 #elif defined(KV_END)
     return environment_sample(ray_direction).rgb;
 #else
-    return skyRadiance(ray_direction);
+    return skyRadiance(ray_direction, pixel_center);
 #endif
 }

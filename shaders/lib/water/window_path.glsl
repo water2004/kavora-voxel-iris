@@ -5,6 +5,9 @@
 //  2.rgb = sqrt(reflectance), 2.a = endpoint type.
 //  1.xy/zw = outgoing direction and water normal at a wet endpoint.
 //  4.rgb = print radiance, 4.a = whether the print owns motion.
+// The water pass replaces a wet endpoint with its shaded radiance,
+// preserving the air distance for fog. At direct water pixels 21 stores
+// radiance and an optical motion tag instead.
 const int window_surface = 0;
 const int window_sky = 1;
 const int window_water = 2;
