@@ -71,7 +71,6 @@ bool in_voxel_window(ivec3 cell) {
     return resident(cell, voxel_extent);
 }
 
-uniform ivec3 previousCameraPositionInt;
 bool voxel_window_moved() {
     return cell_origin_at(previousCameraPositionInt) != voxel_origin();
 }

@@ -15,7 +15,12 @@ void main() {
     // lighting without throwing away still-resident convection templates.
     float elapsed_seconds = reset ? 0.0 : frameTimeCounter - lastTimer;
     if (elapsed_seconds < -1800.0) elapsed_seconds += 3600.0;
-    lastTimer = frameTimeCounter;
+    // One cycle moves the launch sites 80 x 32 metres. After 4096
+    // cycles both offsets wrap exactly in the 16-bit site coordinates.
+    float seconds = reset ? frameTimeCounter : precipitationTime + elapsed_seconds;
+    int cycles = int(floor(seconds / 64.0));
+    precipitationTime = seconds - float(cycles) * 64.0;
+    precipitationCycle = ((reset ? 0 : precipitationCycle) + cycles) & 4095;
     simulationDelta = elapsed_seconds * KV_WIND;
     cloudClock = reset ? frameTimeCounter * KV_WIND : cloudClock + simulationDelta;
     float simulation_time = cloudClock;
@@ -62,6 +67,7 @@ void main() {
         precipitationCeiling = CLOUD_SKY;
     }
     update_discharge(reset, elapsed_seconds, drift);
+    lastTimer = frameTimeCounter;
     validCloudState = 1;
 #endif
 }

@@ -72,35 +72,36 @@ void update_discharge(bool reset, float dt, vec2 drift) {
     int interval = int(floor(cycle));
     float seed = hash12(vec2(interval, int(cloudSeed & 4095u)) + vec2(1.7, 3.13));
     float trigger = 0.15 + 0.64 * fract(seed * 27.31);
-    float age = (fract(cycle) - trigger) * 6.0 / max(0.5, KV_CLOUD_FLASHES);
-    float previous_phase = fract(flashFraction.w * (KV_CLOUD_FLASHES / 6.0));
-    bool crossed = !restart && interval == flashCamera.w && previous_phase < trigger && age >= 0.0;
+    float trigger_time = (float(interval) + trigger) * 6.0 / max(0.5, KV_CLOUD_FLASHES);
+    bool crossed = !restart && lastTimer < trigger_time && clock >= trigger_time;
     if (restart) {
         flashEnd = vec4(0.0, 0.0, 0.0, 1.0);
         flashStart = vec4(0.0);
-        flashTiming = vec4(0.0);
+        flashTiming = vec3(0.0);
+        lastBoltSample = vec4(0.0);
         flashLower = flashUpper = vec4(0.0);
-    } else if (flashEnd.w < 1.0 || flashTiming.w > 0.0) {
-        vec3 movement = vec3(cameraPositionInt - flashCamera.xyz) + (cameraPositionFract - flashFraction.xyz);
+    } else if (flashEnd.w < 1.0 || lastBoltSample.w > 0.0) {
+        vec3 movement = vec3(cameraPositionInt - previousCameraPositionInt)
+                        + (cameraPositionFract - previousCameraPositionFract);
         flashStart.xyz -= movement;
         flashEnd.xyz -= movement;
         flashEnd.w += dt;
     }
-    flashCamera = ivec4(cameraPositionInt, interval);
-    flashFraction = vec4(cameraPositionFract, clock);
     flashTiming.z = flashStart.w;
 
-    // Iris reports one available bolt relative to the eye at
-    // tick cadence. Latch its impact once, even if it lives for many ticks.
+    // Iris holds an eye-relative sample between ticks. Compare positions
+    // only on a fresh sample. Otherwise fast flight looks like a new hit.
     bool bolt = lightningBoltPosition.w > 0.0 && KV_LIGHTNING > 0.0;
-    if (bolt && (flashTiming.w == 0.0 || distance(lightningBoltPosition.xyz, flashEnd.xyz) > 3.0)) {
+    bool fresh_sample = any(notEqual(lastBoltSample, lightningBoltPosition));
+    if (bolt && fresh_sample &&
+        (lastBoltSample.w <= 0.0 || distance(lightningBoltPosition.xyz, flashEnd.xyz) > 0.1)) {
         vec2 site = vec2(cameraPositionInt.xz & 4095) + cameraPositionFract.xz + lightningBoltPosition.xz;
         ground_discharge(lightningBoltPosition.xyz, hash12(floor(site) + floor(clock)), drift);
     } else if (!bolt && crossed && render_clouds && KV_LIGHTNING > 0.0 && KV_CLOUD_FLASHES > 0.0
                && thunderStrength > 0.15 && cloudCover() > 0.0 && flashEnd.w > 0.62) {
-        cloud_discharge(seed, drift, min(age, 0.028));
+        cloud_discharge(seed, drift, min(clock - trigger_time, 0.028));
     }
-    flashTiming.w = float(bolt);
+    lastBoltSample = lightningBoltPosition;
     float pulse = flashEnd.w < 0.62 ? discharge_pulse(flashEnd.w, flashTiming.x) : 0.0;
     float strength = flashTiming.y > 0.5 ? 1.0 : thunderStrength * saturate(cloudCover());
     flashStart.w = pulse * strength * KV_LIGHTNING;

@@ -20,8 +20,8 @@ uniform vec3 fogColor;
 // Smoothed vanilla (block_light, sky_light) at the camera eye, range 0..240.
 uniform ivec2 eyeBrightnessSmooth;
 // Split high-precision camera world position: cameraPositionInt + cameraPositionFract = exact world pos.
-uniform ivec3 cameraPositionInt;
-uniform vec3 cameraPositionFract;
+uniform ivec3 cameraPositionInt, previousCameraPositionInt;
+uniform vec3 cameraPositionFract, previousCameraPositionFract;
 
 uniform float far;
 uniform float nightVision;

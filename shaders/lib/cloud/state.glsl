@@ -38,11 +38,14 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
     // lightning. All positions are relative to the current eye.
     vec4 flashStart;    // cloud origin, current radiance multiplier
     vec4 flashEnd;      // strike point or second cloud, elapsed seconds
-    vec4 flashTiming;   // seed, ground flag, previous intensity, held bolt flag
-    ivec4 flashCamera;  // integer camera position, previous storm interval
-    vec4 flashFraction; // fractional camera position, last game timer
+    vec3 flashTiming;   // seed, ground flag, previous intensity
+    vec4 lastBoltSample; // unmodified Iris input, updated at game tick cadence
     vec4 flashLower;    // first reflected vertex, relative to impact
     vec4 flashUpper;    // second reflected vertex, relative to impact
+
+    // Wind transport of precipitation is independent of cloud speed.
+    float precipitationTime; // seconds within the current 64 s cycle
+    int precipitationCycle;
 };
 uniform float thunderStrength;
 const float CLOUD_SKY = 64000.0;

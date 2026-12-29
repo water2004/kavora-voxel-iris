@@ -127,12 +127,11 @@ void launch_particle(int rain_radius) {
     const vec2 wind = RAIN_WIND;
     // All speeds are half-integers and wrap after 64 s in a 32 m slab.
     // Preserve fractional travel late in a game and at large world x/z.
-    int cycle = int(floor(frameTimeCounter / 64.0));
-    float clock = mod(frameTimeCounter, 64.0);
+    float clock = precipitationTime;
     vec2 frame = eye_in_grid().xz - wind * clock;
     ivec2 offset = ivec2(gl_WorkGroupID.xy) - rain_radius - 2;
     ivec2 patch_origin = ivec2(floor(frame)) + offset;
-    ivec2 site = (voxel_origin().xz + patch_origin - cycle * ivec2(80, 32)) & 65535;
+    ivec2 site = (voxel_origin().xz + patch_origin - precipitationCycle * ivec2(80, 32)) & 65535;
     uint lane = gl_LocalInvocationIndex;
     vec4 seed = weatherNoise(site, lane);
     vec2 launch = vec2(patch_origin) + seed.xy;
