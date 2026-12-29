@@ -2,22 +2,22 @@
 #include "/lib/cloud/cloud_ray.glsl"
 #include "/lib/volume/fog.glsl"
 
-in vec2 uv;
-uniform sampler2D colortex14;
-
-// Low-resolution volumetric cloud raymarch outputs:
-//   colortex14 (cloud_layer_out):  rgb = fog-attenuated cloud radiance, a = cloud opacity
-//   colortex15 (cloud_depths_out): x = effective cloud distance, y = terrain stop distance
-/* RENDERTARGETS: 14,15 */
-layout(location = 0) out vec4 cloud_layer_out;
-layout(location = 1) out vec2 cloud_depths_out;
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(0.33333334, 0.33333334);
+layout(rgba16f) uniform writeonly image2D colorimg14;
+layout(rg16f) uniform writeonly image2D colorimg15;
 
 void main() {
-    vec2 sample_uv = uv + cloudOffset() / vec2(textureSize(colortex14, 0)) + current_jitter_uv();
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(colorimg14);
+    if (!camera_ready() || any(greaterThanEqual(pixel, size))) return;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+    vec4 cloud_layer_out;
+    vec2 sample_uv = uv + cloudOffset() / vec2(size) + current_jitter_uv();
     float max_ray_dist = cloudEndpoint(sample_uv);
     vec3 ray_dir = worldRay(sample_uv);
 
-    float spatial_noise = hash12(floor(gl_FragCoord.xy));
+    float spatial_noise = hash12(vec2(pixel));
     float temporal_noise = fract(spatial_noise + 0.618033989 * float(frameCounter & 63));
     vec2 ray_jitter = temporal_sampling_enabled ? 0.07 + 0.86 * vec2(temporal_noise, spatial_noise) : vec2(0.5);
 
@@ -31,5 +31,6 @@ void main() {
 #else
     cloud_layer_out = vec4(0.0);
 #endif
-    cloud_depths_out = vec2(cloud_dist, max_ray_dist);
+    imageStore(colorimg14, pixel, cloud_layer_out);
+    imageStore(colorimg15, pixel, vec4(cloud_dist, max_ray_dist, 0.0, 0.0));
 }

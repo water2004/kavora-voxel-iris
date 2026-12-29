@@ -1,7 +1,7 @@
 #include "/lib/cloud/screen.glsl"
 #include "/lib/core/frame_history.glsl"
 in vec2 uv;
-// 14/15 hold the sparse rays from clouds.fsh. Read last frame's 9/13
+// 14/15 hold the sparse rays from clouds.glsl. Read last frame's 9/13
 // while writing the reconstructed layer and its depth guide for this frame.
 uniform sampler2D colortex14, colortex15, colortex9, colortex13;
 /* RENDERTARGETS: 9,13,11 */
