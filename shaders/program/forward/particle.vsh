@@ -31,8 +31,19 @@ vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incid
     return vec4(incident_light * transmittance / max(coverage, 0.0001), coverage * opacity);
 }
 
+#ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
+in vec2 mc_Entity;
+#endif
+
 void main() {
     vec4 camera_space_pos = init_forward_vertex();
+#ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
+    // Some game versions spawn rain particles even with weather particles off.
+    if (is_overworld && mc_Entity.x == 1.0 && rainStrength > 0.0) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+#endif
     vec2 block_and_sky_light = vertex_light_levels();
     vec3 pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
 

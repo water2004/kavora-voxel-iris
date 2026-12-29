@@ -2,7 +2,8 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/sky/rain_field.glsl"
 #include "/lib/sky/weather_pixels.glsl"
-uniform sampler2D depthtex0;
+#include "/program/weather/illumination.glsl"
+#include "/program/weather/particles.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(37, 37, 1);
 
@@ -13,46 +14,6 @@ vec4 weatherNoise(ivec2 column_position, uint drop_index) {
     random_bits = (random_bits ^ (random_bits >> 16u)) * 0x7feb352du;
     random_bits = (random_bits ^ (random_bits >> 15u)) * 0x846ca68bu;
     return vec4(random_bits ^ (random_bits >> 16u)) * exp2(-32.0);
-}
-
-void cover(ivec2 pixel, float projected_depth, uint encoded_color, float alpha) {
-    if (alpha < 0.002 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
-    ivec2 scene_pixel = ivec2((vec2(pixel) + 0.5) * sceneScale());
-    if (texelFetch(depthtex0, scene_pixel, 0).r <= projected_depth * 0.5 + 0.5) return;
-    atomicMax(weatherPixels[weather_index(pixel)], precipitation_sample(encoded_color, alpha));
-}
-
-void streak(vec2 start_pixel, vec2 end_pixel, float projected_depth, uint encoded_color, float opacity) {
-    vec2 direction = end_pixel - start_pixel;
-    bool swap_axes = abs(direction.x) > abs(direction.y);
-    vec2 line_start = swap_axes ? start_pixel.yx : start_pixel;
-    vec2 line_end = swap_axes ? end_pixel.yx : end_pixel;
-    if (line_end.y < line_start.y) {
-        vec2 previous_start = line_start;
-        line_start = line_end;
-        line_end = previous_start;
-    }
-    float slope = (line_end.x - line_start.x) / max(0.001, line_end.y - line_start.y);
-    int first_row = int(floor(line_start.y)), last_row = min(first_row + 92, int(ceil(line_end.y)));
-    for (int row = first_row; row < last_row; row++) {
-        float column = line_start.x + slope * (float(row) + 0.5 - line_start.y) - 0.5;
-        float edge_weight = saturate(min(line_end.y - float(row), float(row + 1) - line_start.y));
-        ivec2 pixel = ivec2(floor(column), row);
-        cover(swap_axes ? pixel.yx : pixel, projected_depth, encoded_color,
-              opacity * edge_weight * (1.0 - fract(column)));
-        pixel.x++;
-        cover(swap_axes ? pixel.yx : pixel, projected_depth, encoded_color, opacity * edge_weight * fract(column));
-    }
-}
-
-void flake(vec2 center, float radius_pixels, float projected_depth, uint encoded_color, float opacity) {
-    int extent = int(ceil(radius_pixels));
-    for (int offset_y = -extent; offset_y <= extent; offset_y++)
-        for (int offset_x = -extent; offset_x <= extent; offset_x++) {
-            ivec2 pixel = ivec2(floor(center)) + ivec2(offset_x, offset_y);
-            float falloff = saturate(radius_pixels + 0.5 - length(vec2(pixel) + 0.5 - center));
-            cover(pixel, projected_depth, encoded_color, opacity * falloff);
-        }
 }
 
 // A 16 m square scrolls in whole metres. Rebuild from the current time
@@ -101,12 +62,6 @@ void ripple(vec2 point, float age, float energy) {
         }
 }
 
-vec3 dropLight(ivec3 cell, bool snow) {
-    vec3 sky = skyIrradiance() + 0.23 * atmosphericBeam();
-    vec3 lamps = mean_lamp_radiance(cell);
-    return sky * (snow ? 1.4 : 2.7) + lamps * (snow ? 0.88 : 0.65);
-}
-
 void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     float radius = float(columnRadius);
     float distance_to_camera = length(impact_position - eye_in_grid());
@@ -120,11 +75,13 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     vec3 particle_position = impact_position - eye_in_grid() + vec3(side.x, splash_height + 0.012, side.y);
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(particle_position, 1.0);
     if (clip.w < 0.3 || any(greaterThan(abs(clip.xy), vec2(1.06 * clip.w)))) return;
-    vec3 source = 1.58 * dropLight(ground + ivec3(0, 1, 0), false);
+    vec3 source = 1.85 * skyIrradiance() + 0.66 * atmosphericBeam()
+                  + 1.12 * KV_LAMPS * mean_lamp_radiance(ground + ivec3(0, 1, 0));
     uint encoded_color = encode_precipitation_color(source);
     float alpha = fade * 0.39 * (1.0 - smoothstep(0.094, 0.234, age));
     float size = clamp(0.003 * viewHeight / clip.w, 0.51, 1.4);
-    flake((clip.xy / clip.w * 0.5 + 0.5) * displaySize(), size, clip.z / clip.w, encoded_color, alpha);
+    soft_particle((clip.xy / clip.w * 0.5 + 0.5) * displaySize(), size, 0.5 + 0.5 * clip.z / clip.w,
+                  encoded_color, alpha);
 }
 
 // Follow the trajectory back across the two most recent column edges.
@@ -187,36 +144,51 @@ void main() {
     WeatherColumn column = precipitationAt(cell);
     if (column.kind == NO_PRECIPITATION) return;
     bool snow = column.kind == SNOW_COLUMN;
-    if (snow && lane >= 32u) return;
+    if (snow && (lane >= 32u || KV_SNOW_OPACITY == 0.0)) return;
+    // Tie flutter to the falling seed rather than to the camera. Integer
+    // turns per wind cycle keep both tilt and spin continuous at 64 s.
+    float spin = 0.0;
+    if (snow) {
+        spin = 6.2831853 * (seed.x + clock * (10.0 + 2.0 * floor(seed.y * 13.0)) / 64.0);
+        horizontal_offset += vec2(0.16 * cos(spin), 0.11 * sin(spin));
+        cell = ivec2(floor(eye_in_grid().xz + horizontal_offset));
+        column = precipitationAt(cell);
+        if (column.kind != SNOW_COLUMN) return;
+    }
     float speed = (snow ? 1.0 + floor(seed.w * 3.0) : 19.0 + floor(seed.w * 11.0)) * 0.5;
     float first = 32.0 * seed.z - float(voxel_origin().y & 31);
     float base = first - 32.0 * floor((first - speed * clock - eye_in_grid().y + 16.0) / 32.0);
     float height_offset = base - speed * clock - eye_in_grid().y;
-    float top = float(column.roof_height);
     vec3 start = vec3(horizontal_offset.x, height_offset, horizontal_offset.y);
     if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0))
         impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);
-    if (eye_in_grid().y + height_offset < top) return;
+    if (!snow && KV_RAIN_OPACITY == 0.0) return;
+    float above_roof = eye_in_grid().y + height_offset - float(column.roof_height);
+    if (above_roof < 0.0) return;
     float distance_to_camera = length(start);
     float radius = float(columnRadius);
     if (distance_to_camera >= radius || distance_to_camera < 0.42) return;
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(start, 1.0);
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
     vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
-    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.012, (eye_in_grid().y + height_offset - top) / speed);
+    float fade = smoothstep(0.42, 1.28, distance_to_camera)
+                 * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
+    float pixels_per_block = viewHeight / projected_view_height(clip.w);
+    float depth = 0.5 + 0.5 * clip.z / clip.w;
+    vec3 light = particle_light(start, distance_to_camera, seed, snow, spin);
+    if (snow) {
+        float crystal_size = mix(0.008, 0.021, seed.w);
+        float flake_radius = min(pixels_per_block * crystal_size, 0.012 * viewHeight);
+        float opacity = KV_SNOW_OPACITY * rainStrength * fade * mix(0.68, 0.98, seed.z);
+        snow_crystal(start_pixel, flake_radius, depth, light, opacity, seed, spin);
+        return;
+    }
+
+    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.010, above_roof / speed);
     vec4 end_clip = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
     if (end_clip.w <= 0.12) return;
     vec2 end_pixel = (end_clip.xy / end_clip.w * 0.5 + 0.5) * displaySize();
-    float fade =
-        smoothstep(0.42, 1.5, distance_to_camera) * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
-    float pixel = 0.5 * viewHeight / (clip.w * length(gbufferProjectionInverse[1].xyz));
-    ivec3 light_cell = ivec3(floor(eye_in_grid() + start));
-    vec3 source = dropLight(light_cell, snow);
-    uint encoded_color = encode_precipitation_color(source);
-    float weight = rainStrength * fade * (snow ? KV_SNOW_OPACITY : KV_RAIN_OPACITY);
-    if (snow)
-        flake(start_pixel, clamp(pixel * 0.012, 0.55, 4.0), clip.z / clip.w, encoded_color, 0.7 * weight);
-    else
-        streak(start_pixel, end_pixel, clip.z / clip.w, encoded_color,
-               weight * min(0.54, pixel * (0.00056 + 0.00065 * seed.w)));
+    vec2 depths = vec2(depth, 0.5 + 0.5 * end_clip.z / end_clip.w);
+    float width = pixels_per_block * (0.00062 + 0.00082 * seed.w);
+    rain_streak(start_pixel, end_pixel, depths, light, width, KV_RAIN_OPACITY * rainStrength * fade, seed);
 }

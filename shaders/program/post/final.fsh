@@ -105,10 +105,9 @@ void main() {
     // Redistribute bright flux instead of adding a second highlight.
     hdr_color += KV_BLOOM * (textureLod(colortex12, uv, 0.0).rgb - bloom_flux(hdr_color));
 #ifdef KV_OVERWORLD
-    // Composite procedural raindrops/snowflakes recorded in weatherPixels SSBO.
     if (rainStrength > 0.0) {
-        vec4 precipitation = read_precipitation(ivec2(gl_FragCoord.xy));
-        hdr_color = mix(hdr_color, precipitation.rgb, precipitation.a);
+        uint weather = weatherPixels[weather_index(ivec2(gl_FragCoord.xy))];
+        hdr_color = weather_over_scene(weather, colortex10, uv, hdr_color);
     }
 #endif
     vec3 exposed = expose_scene(hdr_color);
