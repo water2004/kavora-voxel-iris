@@ -19,7 +19,9 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
     ivec4 cloudWindow[cloud_level_count];
     // XY is the remaining camera offset in blocks. Z and W are pitch and inverse pitch.
     vec4 cloudResidual[cloud_level_count];
-    vec4 cloudPhase;
+    vec2 detailOrigin;
+    float updraftTurns;
+    float precipitationCeiling; // metres relative to the eye
     vec4 icePhaseUV;
     vec4 weatherDrift;
     vec4 previousLight;

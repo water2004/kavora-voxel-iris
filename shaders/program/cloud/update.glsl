@@ -43,8 +43,8 @@ void main() {
     previousLight = vec4(beam, 0.0);
     lastWeather = rainStrength;
     lastThunder = thunderStrength;
-    vec2 phase = vec2(origin % 1000) + residual;
-    cloudPhase = vec4(phase.x, mod(5.0 * simulation_time, 2000.0), phase.y, 0.0);
+    detailOrigin = vec2(origin % 1000) + residual;
+    updraftTurns = fract(simulation_time / 384.0);
     // Rotate in integer fifths to preserve the exact phase at the world border.
     ivec2 camera_cell = cameraPositionInt.xz;
     ivec2 axes = ivec2(4 * camera_cell.x + 3 * camera_cell.y, -3 * camera_cell.x + 4 * camera_cell.y);
@@ -53,6 +53,14 @@ void main() {
                             vec2(axes % 491520) * 0.2 + rotated_offset - simulation_time * vec2(18.0, 3.0))
                        / vec4(16384.0, 16384.0, 98304.0, 98304.0));
     weatherDrift = fract(vec4(3.3, -1.4, -2.1, 2.8) * (simulation_time / 32768.0));
+    // One local forecast covers the entire game precipitation field.
+    // Fade falling particles into the rain deck when flying through it.
+    if (rainStrength > 0.0 && render_clouds) {
+        vec4 air = storm_column(vec2(0.0), drift);
+        precipitationCeiling = air.z + 0.36 * air.w - cameraPosition.y;
+    } else {
+        precipitationCeiling = CLOUD_SKY;
+    }
     update_discharge(reset, elapsed_seconds, drift);
     validCloudState = 1;
 #endif

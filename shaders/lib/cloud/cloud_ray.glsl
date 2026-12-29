@@ -21,7 +21,7 @@ vec2 detailDensity(vec4 cloud_material, vec3 sample_position, float sample_dista
     if (profile < 0.001) return vec2(0.0);
     float kind = saturate(cloud_material.b / profile);
     float water = saturate(cloud_material.g / profile);
-    vec3 point = vec3(sample_position.xz + cloudPhase.xz, sample_position.y);
+    vec3 point = vec3(sample_position.xz + detailOrigin, sample_position.y);
     float mip_level = log2(1.0 + sample_distance * 0.00058);
     // The skew tilts filaments with the prevailing shear. Whole turns
     // per kilometre keep the wrapped XZ material phase continuous.
@@ -29,6 +29,10 @@ vec2 detailDensity(vec4 cloud_material, vec3 sample_position, float sample_dista
     vec3 noise_uv = mat3(7.0, -3.0, 1.0, 3.0, 7.0, 2.0, -1.67, -1.42, 7.46) * position_km;
     vec3 large = vec3(cloudGridXZ(0, sample_position.xz) * (1.0 / float(cloud_window_width)), position_km.z);
     vec3 phase = mat3(6.0, -5.0, 2.0, 5.0, 6.0, 5.0, -0.8, 0.8, 2.1) * large;
+    // Move the small billows upward through the advected plume. The
+    // broader curl shears across them. Whole turns wrap without a seam.
+    noise_uv += vec3(1.0, 1.0, -4.0) * updraftTurns;
+    phase += vec3(-1.0, 0.0, 1.0) * updraftTurns;
     vec3 folded_phase = abs(2.0 * fract(phase) - 1.0);
     noise_uv += 0.30 * (folded_phase * folded_phase * (3.0 - 2.0 * folded_phase) - 0.5);
     vec4 noise_channels = billow(noise_uv, max(0.0, mip_level - 0.39));

@@ -161,14 +161,15 @@ void launch_particle(int rain_radius) {
         impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);
     if (!snow && KV_RAIN_OPACITY == 0.0) return;
     float above_roof = eye_in_grid().y + height_offset - float(column.roof_height);
-    if (above_roof < 0.0) return;
+    if (above_roof < 0.0 || height_offset >= precipitationCeiling) return;
     float distance_to_camera = length(start);
     float radius = float(columnRadius);
     if (distance_to_camera >= radius || distance_to_camera < 0.42) return;
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(start, 1.0);
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
     vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
-    float fade = smoothstep(0.42, 1.28, distance_to_camera)
+    float fade = smoothstep(0.0, 80.0, precipitationCeiling - height_offset)
+                 * smoothstep(0.42, 1.28, distance_to_camera)
                  * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
     float pixels_per_block = viewHeight / projected_view_height(clip.w);
     float depth = 0.5 + 0.5 * clip.z / clip.w;
@@ -193,7 +194,8 @@ void launch_particle(int rain_radius) {
 void main() {
     if (rainStrength <= 0.0 || !camera_ready()) return;
     int rain_radius = int(columnRadius);
-    if (rain_radius == 0 || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
+    if (rain_radius == 0 || precipitationCeiling <= -float(rain_radius)
+        || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
     if (gl_LocalInvocationIndex == 0u) crystal_mask = 0u;
     barrier();
     launch_particle(rain_radius);
