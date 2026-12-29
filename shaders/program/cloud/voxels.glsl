@@ -39,6 +39,11 @@ vec4 random4(uint key) {
     return vec4((uvec4(key) >> uvec4(0, 8, 16, 24)) & 255u) / 255.0;
 }
 
+uint plume_key(ivec2 cell, int shift) {
+    uvec2 id = uvec2(cell);
+    return randomBits(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloudSeed);
+}
+
 // One globally deterministic placement per power-of-two cell, with
 // independent seed streams for each family. The full horizontal diagonal
 // plus centre jitter fits inside the explicitly visited 3 by 3 patch.
@@ -53,9 +58,9 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[c
     if (family == 0 && bottom > 560.0 + KV_CUMULUS_ALTITUDE) return;
     if (family == 1 && bottom > 1500.0 + KV_CUMULUS_ALTITUDE) return;
     if (family == 2 && bottom > 2200.0 + KV_CUMULUS_ALTITUDE) return;
-    // A single uniform scale in world space leaves overhangs, pockets
-    // and shear from the fluid simulation intact. XZ rotation and an
-    // optional reflection in the cross-wind direction add variation.
+    // The kilometre-scale cumulus population forms streets along the
+    // wind. Taller towers retain the aspect ratio of the fluid templates.
+    bool street = family == 1;
     const vec4 minScale = vec4(0.81, 0.88, 0.86, 0.80);
     const vec4 maxScale = vec4(1.04, 1.31, 1.16, 1.11);
     const vec4 minBase = vec4(151.0, 238.0, 264.0, 232.0);
@@ -65,21 +70,45 @@ void bank(ivec2 column_cell, int shift, int first, int level, inout vec4 field[c
     for (int offset_y = -1; offset_y <= 1; offset_y++)
         for (int offset_x = -1; offset_x <= 1; offset_x++) {
             ivec2 offset = ivec2(offset_x, offset_y);
-            uvec2 id = uvec2(cell + offset);
-            uint key = randomBits(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloudSeed);
+            ivec2 location = cell + offset;
+            uint key = plume_key(location, shift);
             vec4 placement_random = random4(key);
-            vec2 local_position = point - float(period) * (vec2(offset) + 0.73 * (placement_random.xy - 0.5));
+            vec2 jitter = (street ? 255.0 / 256.0 : 0.73) * (placement_random.xy - 0.5);
+            vec2 local_position = point - float(period) * (vec2(offset) + jitter);
             if (dot(local_position, local_position) > 1.24 * float(period * period)) continue;
             vec4 shape_random = random4(randomBits(key ^ 0x3c6ef372u));
+            float angle = 0.34906585 + (shape_random.y - 0.5) * (family == 3 ? 1.31 : 4.73);
+            float spread = 0.0;
+            if (street) {
+                // Share the local inversion and wind with the parent
+                // cell, but not its position. Pulling the centres together
+                // would imprint a coarser square grid on the cloud field.
+                uint parent_key = plume_key(location >> 1, shift + 1);
+                vec4 parent = random4(parent_key);
+                vec4 parent_shape = random4(randomBits(parent_key ^ 0x3c6ef372u));
+                placement_random.z = mix(placement_random.z, parent.z, 0.23);
+                shape_random.x = mix(shape_random.x, parent_shape.x, 0.49);
+                angle = 0.34906585 + (shape_random.y - 0.5) + 1.24 * (parent_shape.y - 0.5);
+                spread = parent.w;
+            }
             float base = mix(minBase[family], maxBase[family], shape_random.x) + KV_CUMULUS_ALTITUDE;
             int asset = family * 8 + int(randomBits(key ^ 0xb3f661d9u) >> 29);
             vec4 box = CLOUD_BOX[asset];
             float scale = mix(minScale[family], maxScale[family], placement_random.w);
             scale = min(scale, (CLOUD_BASE + CLOUD_EXTENT - base - 16.0) / (box.z - box.w));
             box *= scale;
+            if (street) {
+                box.xy *= vec2(1.27 + 0.57 * spread, 0.91 + 0.23 * shape_random.z);
+                // Keep the diagonal inside the search radius, even at
+                // maximal jitter and for oblique orientations.
+                float room = min(1.11, 1.495 - max(abs(jitter.x), abs(jitter.y)));
+                box.xy *= min(1.0, 2.0 * room * float(period) * inversesqrt(dot(box.xy, box.xy)));
+                float thickness = 0.90 - 0.13 * spread;
+                box.zw *= thickness;
+                scale *= thickness;
+            }
             float floorY = base - box.w;
             if (top <= floorY || bottom >= floorY + box.z) continue;
-            float angle = 0.34906585 + (shape_random.y - 0.5) * (family == 3 ? 1.31 : 4.73);
             vec2 axis = vec2(cos(angle), sin(angle));
             vec2 uv = mat2(axis.x, -axis.y, axis.y, axis.x) * local_position / box.xy;
             if (max(abs(uv.x), abs(uv.y)) >= 0.5) continue;

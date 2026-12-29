@@ -29,8 +29,12 @@ vec4 columnClimate(ivec2 column_cell) {
     // A dry air mass suppresses the whole column. Without this coupling a
     // missing low cloud is usually filled in by a different tower above it.
     // Rain closes those gaps gradually, before the continuous deck forms.
-    float front_humidity = mix(region.x, air.x, 0.35);
-    float drying = (1.0 - rain) * mix(0.365, 0.045, smoothstep(0.28, 0.75, front_humidity));
+    // Recover broad humidity from the FFT before applying the dry front.
+    // Fine cells remain in moisture, but cannot break up an entire bank
+    // or grow an isolated tower in the middle of a dry air mass.
+    const float fine_mode = 0.094 / 0.32;
+    float front_humidity = mix(region.x - fine_mode * region.z, air.x - fine_mode * air.z, 0.45);
+    float drying = (1.0 - rain) * mix(0.38, 0.037, smoothstep(0.27, 0.69, front_humidity));
     moisture += 0.22 * rain + 0.23 * storm - drying;
     convection += 0.11 * rain + 0.39 * storm - drying;
     return vec4(cloud_availability(moisture), cloud_availability(convection), base, span);
