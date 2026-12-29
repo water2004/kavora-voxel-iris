@@ -78,13 +78,8 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
         vec3 through;
         bool found = trace_world_ray(leaving.position, leaving.direction, reach, query, hit, through);
         path.transmission *= through;
-        if (!found) {
-            if (visible) {
-                vec4 receiver = screen_hit_radiance(screen.position, vec3(0.0), colortex0);
-                path.endpoint = receiver.a > 0.0 ? receiver.rgb : texelFetch(colortex0, ivec2(screen.uv * renderSize()), 0).rgb;
-                path.apparent_distance += screen.travel;
-                path.air_distance += screen.travel;
-            } else if (opaque.found && dot(incoming, leaving.direction) > 0.999999) {
+        if (!found && !visible) {
+            if (opaque.found && dot(incoming, leaving.direction) > 0.999999) {
                 float untracked = length(opaque.position - leaving.position);
                 path.apparent_distance += untracked;
                 path.air_distance += untracked;
@@ -96,32 +91,40 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
             break;
         }
 
-        float gap = length(hit.point - leaving.position);
+        vec3 receiver_position = found ? hit.point : screen.position;
+        float gap = found ? length(receiver_position - leaving.position) : screen.travel;
         path.apparent_distance += gap;
         path.air_distance += gap;
-        int material = cell_material(hit.cell.x);
-        if (is_window_glass(material)) {
-            position = hit.point;
-            incoming = leaving.direction;
-            normal = hit.face;
-            layer.material = material;
-            layer.sky = voxel_sky_access(hit.cell);
-            sprite = vec4(hit.base, hit.opacity);
-            wet = false;
-            continue;
-        }
-        if (is_water_material(material)) {
-            path.target = window_water;
-            path.endpoint = hit.point;
-            path.direction = leaving.direction;
-            path.boundary = hit.face;
-            break;
+        if (found) {
+            int material = cell_material(hit.cell.x);
+            if (is_window_glass(material)) {
+                position = hit.point;
+                incoming = leaving.direction;
+                normal = hit.face;
+                layer.material = material;
+                layer.sky = voxel_sky_access(hit.cell);
+                sprite = vec4(hit.base, hit.opacity);
+                wet = false;
+                continue;
+            }
+            if (is_water_material(material)) {
+                path.target = window_water;
+                path.endpoint = hit.point;
+                path.direction = leaving.direction;
+                path.boundary = hit.face;
+                break;
+            }
         }
 
-        vec4 receiver = screen_hit_radiance(hit.point, hit.face, colortex0);
+        // Both kinds of hit use the same footprint. Only a voxel hit
+        // knows the receiver plane and can shade missing samples.
+        vec3 receiver_face = found ? hit.face : vec3(0.0);
+        vec4 receiver = screen_hit_radiance(receiver_position, receiver_face, colortex0);
         path.endpoint = receiver.rgb;
-        if (receiver.a < 0.999)
+        if (found && receiver.a < 0.999)
             path.endpoint = mix(shade_hit(hit, leaving.direction, DRY).camera, receiver.rgb, receiver.a);
+        else if (!found && receiver.a <= 0.0)
+            path.endpoint = texelFetch(colortex0, ivec2(screen.uv * renderSize()), 0).rgb;
         break;
     }
     path.on_print = print_distance > 0.0;
