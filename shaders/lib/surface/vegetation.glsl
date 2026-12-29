@@ -12,7 +12,7 @@ bool sways_in_wind(int block_class) {
 // actual time and rain of each draw in the coefficients of the two waves.
 // sin(space + time) = sin(space) * cos(time) + cos(space) * sin(time).
 vec4 current_wind_basis() {
-    vec2 phase = frameTimeCounter * vec2(2.1, 1.46);
+    vec2 phase = wind_phase(vec2(2.1, 1.46));
     float amplitude = (0.026 + 0.042 * rainStrength) * KV_WAVING;
     return amplitude * vec4(cos(phase), sin(phase));
 }

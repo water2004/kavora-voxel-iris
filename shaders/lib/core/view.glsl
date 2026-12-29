@@ -31,6 +31,13 @@ vec3 camera_displacement() {
     return cameraPosition - previousCameraPosition;
 }
 
+// Water gusts and swaying plants must return to the same phase when
+// Iris rolls its one-hour timer over. Round only the constant rates.
+vec2 wind_phase(vec2 radians_per_second) {
+    const float fundamental = 6.28318530718 / 3600.0;
+    return frameTimeCounter * (round(radians_per_second / fundamental) * fundamental);
+}
+
 // Projected height in blocks at the given distance along the view axis.
 float projected_view_height(float distance_to_eye) {
     return 2.0 * length(gbufferProjectionInverse[1].xyz) * distance_to_eye;

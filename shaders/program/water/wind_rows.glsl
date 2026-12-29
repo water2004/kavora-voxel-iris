@@ -28,13 +28,14 @@ vec4 coefficient(ivec2 index, int band) {
     float log_frequency = log(frequency / peak) / (band == 0 ? 0.56 : 0.55);
     float scale = band == 0 ? 0.00195691 : 0.00197461;
     float amount = scale * exp(-0.25 * log_frequency * log_frequency) * (0.24 + 0.76 * wind * wind) / frequency;
-    // One random phase per conjugate pair. Advect the modes in the wind
-    // direction, quantizing dispersion to a seamless 256-second loop.
+    // Fifteen complete wave cycles per Iris timer period. Quantize the
+    // dispersion and evaluate the phase on the same seamless loop.
+    const float period = 3600.0 / 15.0;
     float signK = wind < 0.0 ? -1.0 : 1.0;
     uvec2 canonical = uvec2(mode * int(signK) + 64 + band * 128);
     float phase = float(waveSeed(canonical) >> 8) * (tauWave / 16777216.0);
-    float speed = signK * round(sqrt(9.81 * frequency) * (256.0 / tauWave)) * (tauWave / 256.0);
-    float angle = signK * phase - speed * mod(frameTimeCounter, 256.0);
+    float speed = signK * round(sqrt(9.81 * frequency) * (period / tauWave)) * (tauWave / period);
+    float angle = signK * phase - speed * mod(frameTimeCounter, period);
     vec2 complex_amplitude = amount * vec2(cos(angle), sin(angle));
     return vec4((1.0 + speed) * complex_amplitude,
                 multiply(complex_amplitude, vec2(-wave_vector.y, wave_vector.x)));
