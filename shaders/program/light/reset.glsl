@@ -8,7 +8,9 @@ layout(local_size_x = 64) in;
 const ivec3 workGroups = ivec3(16384, 1, 1);
 uniform sampler2D blockSpecular;
 uniform sampler2D blockAtlas;
-shared float emissive_area[gl_WorkGroupSize.x];
+shared vec4 emitted_light[gl_WorkGroupSize.x];
+shared vec4 spatial_moments[gl_WorkGroupSize.x];
+shared vec2 mask_range[gl_WorkGroupSize.x];
 
 // The previous frame's terrain and shadow streams identify the atlas tile.
 // Inspect a tile once on discovery. A single emissive texel makes its entire
@@ -17,7 +19,9 @@ void inspect_emission_mask(uint index) {
     uint lane = gl_LocalInvocationIndex;
     uvec4 entry = emission_masks[index];
     if (entry.x == 0u || entry.y == 0u || entry.z != 0u) return;
-    float lane_area = 0.0;
+    vec4 flux = vec4(0.0);
+    vec4 moments = vec4(0.0);
+    vec2 limits = vec2(1.0);
     ivec2 atlas_size = textureSize(blockSpecular, 0);
     vec2 lower, upper;
     sprite_texel_bounds(entry.xy, vec2(atlas_size), lower, upper);
@@ -28,19 +32,42 @@ void inspect_emission_mask(uint index) {
     for (int texel_index = int(lane); texel_index < pixel_count; texel_index += int(gl_WorkGroupSize.x)) {
         ivec2 atlas_pixel = first_pixel + ivec2(texel_index % sprite_size.x, texel_index / sprite_size.x);
         float specular_alpha = texelFetch(blockSpecular, atlas_pixel, 0).a;
-        if (specular_alpha > 0.0 && specular_alpha < 1.0) {
-            vec2 uv = (vec2(atlas_pixel) + 0.5) / atlas_size;
-            lane_area += specular_alpha * lab_pbr_emission_scale * textureLod(blockAtlas, uv, 0.0).a;
-        }
+        float mask = emission_mask(specular_alpha);
+        limits = min(limits, vec2(mask, -mask));
+        if (mask <= 0.0) continue;
+        vec2 uv = (vec2(atlas_pixel) + 0.5) / atlas_size;
+        vec4 paint = textureLod(blockAtlas, uv, 0.0);
+        float weight = paint.a * mask * lab_pbr_emission_scale;
+        vec3 radiance = paint.rgb * paint.rgb * weight;
+        flux += vec4(radiance, weight);
+        vec2 local_uv = (vec2(atlas_pixel - first_pixel) + 0.5) / sprite_size;
+        // Each texel has finite area even for a one-pixel filament.
+        vec2 second = local_uv * local_uv + (1.0 / 12.0) / (vec2(sprite_size) * sprite_size);
+        moments += luminance(radiance) * vec4(local_uv, second);
     }
-    emissive_area[lane] = lane_area;
+    emitted_light[lane] = flux;
+    spatial_moments[lane] = moments;
+    mask_range[lane] = limits;
     for (uint stride = gl_WorkGroupSize.x / 2u; stride > 0u; stride >>= 1u) {
         barrier();
-        if (lane < stride) emissive_area[lane] += emissive_area[lane + stride];
+        if (lane < stride) {
+            emitted_light[lane] += emitted_light[lane + stride];
+            spatial_moments[lane] += spatial_moments[lane + stride];
+            mask_range[lane] = min(mask_range[lane], mask_range[lane + stride]);
+        }
     }
     if (lane == 0u) {
-        float coverage = emissive_area[0] / max(1.0, float(pixel_count));
-        emission_masks[index].zw = uvec2(1u, floatBitsToUint(coverage));
+        vec4 total = emitted_light[0];
+        float coverage = total.a / max(1.0, float(pixel_count));
+        vec3 paint = sqrt(total.rgb / max(total.a, 1e-10));
+        vec4 mean = spatial_moments[0] / max(luminance(total.rgb), 1e-10);
+        // A uniform strip of width w has variance w²/12.
+        vec2 width = sqrt(max(vec2(0.0), 12.0 * (mean.zw - mean.xy * mean.xy)));
+        emission_apertures[index] = packUnorm4x8(vec4(mean.xy, width));
+        bool varying_mask = mask_range[0].x < -mask_range[0].y;
+        uint flags = varying_mask ? 2u : 1u;
+        uint profile = packUnorm4x8(vec4(paint, 0.0)) | (flags << 24u);
+        emission_masks[index].zw = uvec2(profile, floatBitsToUint(coverage));
     }
 }
 

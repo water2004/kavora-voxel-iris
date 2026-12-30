@@ -6,6 +6,10 @@
 const uint lab_pbr_first_metal = 230u;
 const float lab_pbr_emission_scale = 255.0 / 254.0;
 
+float emission_mask(float alpha) {
+    return alpha < 1.0 ? alpha : 0.0;
+}
+
 // A specular texel can encode an integer metal ID or the no-emission
 // sentinel. Fetch one texel at the requested mip to preserve those bytes.
 vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, float mip) {
@@ -14,14 +18,37 @@ vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, float mip) {
     return texelFetch(atlas, clamp(ivec2(texture_uv * size), ivec2(0), size - 1), level);
 }
 
-// Raster hits carry UV gradients, while a voxel ray already has a mip.
-// Size the footprint in the specular atlas, independently of normal-map
-// resolution. Both paths then use the same discrete texel lookup.
-vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, vec2 uv_step_x, vec2 uv_step_y) {
-    vec2 specular_size = vec2(textureSize(atlas, 0));
-    float texels_per_pixel = max(length(uv_step_x * specular_size), length(uv_step_y * specular_size));
-    float specular_mip = log2(max(texels_per_pixel, 1.0));
-    return sample_specular_map(atlas, texture_uv, specular_mip);
+// Integrate the covered paint in linear light. The G-buffer holds only
+// one emission factor, so preserve the luminance of paint times mask.
+// Keep the point-sampled finish bytes even at a metal boundary.
+float painted_emission(sampler2D specular_atlas, sampler2D albedo_atlas, vec2 uv, vec2 span,
+                       vec2 center, vec2 half_extent, int level, float point_alpha) {
+    ivec2 size = textureSize(specular_atlas, level);
+    vec2 pixel = uv * size;
+    vec2 offset = fract(pixel - 0.5) - 0.5;
+    vec2 width = clamp(span * size, 1e-6, 1.0);
+    if (all(greaterThanEqual(abs(offset), 0.5 * width))) return point_alpha;
+    ivec2 first = clamp(ivec2(round((center - half_extent) * size)), ivec2(0), size - 1);
+    ivec2 last = clamp(ivec2(round((center + half_extent) * size)) - 1, first, size - 1);
+    ivec2 corner = ivec2(floor(pixel - 0.5));
+    vec2 upper = clamp(0.5 + offset / width, 0.0, 1.0);
+    vec4 weights = vec4(1.0 - upper.x, upper.x, 1.0 - upper.x, upper.x)
+                 * vec4(1.0 - upper.yy, upper.yy);
+    bool paired = level < textureQueryLevels(albedo_atlas) && textureSize(albedo_atlas, level) == size;
+    float energy = 0.0, paint_sum = 0.0;
+    for (int sample_index = 0; sample_index < 4; ++sample_index) {
+        float weight = weights[sample_index];
+        if (weight == 0.0) continue;
+        ivec2 delta = ivec2(sample_index & 1, sample_index >> 1);
+        ivec2 texel = clamp(corner + delta, first, last);
+        if (paired) {
+            vec4 paint = texelFetch(albedo_atlas, texel, level);
+            weight *= paint.a * dot(paint.rgb * paint.rgb, vec3(0.2126, 0.7152, 0.0722));
+        }
+        energy += weight * emission_mask(texelFetch(specular_atlas, texel, level).a);
+        paint_sum += weight;
+    }
+    return min(254.0 / 255.0, energy / max(1e-10, paint_sum));
 }
 
 // The red and green bytes are slopes along the texture's U and V axes.

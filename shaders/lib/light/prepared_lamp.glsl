@@ -39,18 +39,20 @@ struct PreparedLamp {
     float extended;
 };
 
-// Only cells named by the current emitter masks are ever read. A direct
-// cell address avoids a second lookup and needs no fixed light limit.
+// Keep each aperture in the same world slot across camera scrolls.
+// A newly inspected mask can change lighting without changing the block.
 int lamp_record(ivec3 cell) {
-    return prepared_lamp_base + pairs_per_lamp * flatten(cell.xzy, voxel_extent.xz);
+    return prepared_lamp_base + pairs_per_lamp * world_slot_index(cell);
 }
 
-float prepare_lamp(ivec3 cell, BlockLamp lamp) {
+float prepare_lamp(ivec3 cell, BlockLamp lamp, out bool aperture_changed) {
     DiffuseSupport support = diffuse_support(lamp.normalized_level, lamp.shape.radius, lamp.tint);
     float extended = extended_share(lamp.normalized_level, lamp.shape.radius, lamp.tint);
     int address = lamp_record(cell);
-    lamp_data[address] = floatBitsToUint(lamp.shape.center.xy);
-    lamp_data[address + 1] = floatBitsToUint(vec2(lamp.shape.center.z, lamp.shape.radius));
+    uvec4 shape = floatBitsToUint(vec4(lamp.shape.center, lamp.shape.radius));
+    aperture_changed = shape != uvec4(lamp_data[address], lamp_data[address + 1]);
+    lamp_data[address] = shape.xy;
+    lamp_data[address + 1] = shape.zw;
     lamp_data[address + 2] = floatBitsToUint(lamp.tint.xy);
     lamp_data[address + 3] = floatBitsToUint(vec2(lamp.tint.z, lamp.normalized_level));
     lamp_data[address + 4] = floatBitsToUint(vec2(support.outer_squared, support.inverse_width));

@@ -5,6 +5,7 @@ const ivec3 workGroups = ivec3(32, 16, 32);
 #include "/lib/light/prepared_lamp.glsl"
 #include "/program/light/build_shapes.glsl"
 #include "/lib/light/cell_items.glsl"
+#include "/lib/light/painted_lamp.glsl"
 
 shared uint emitter_mask[2];
 shared uint extended_mask[2];
@@ -68,16 +69,19 @@ void main() {
         item_changed = item != lamp_data[address].y;
         if (item_changed) lamp_data[address].y = item;
     }
+    bool aperture_changed = false;
     if (placed || item != 0u) {
         uint bit = 1u << (lane & 31u);
         atomicOr(emitter_mask[lane >> 5u], bit);
         BlockLamp source = placed ? block_lamp(voxel) : item_lamp(item);
-        if (prepare_lamp(cell, source) > 0.0)
+        if (placed && !is_foliage(cell_material(voxel.x)) && !coral(cell_material(voxel.x)))
+            source.shape = painted_aperture(cell, voxel.y, source.shape);
+        if (prepare_lamp(cell, source, aperture_changed) > 0.0)
             atomicOr(extended_mask[lane >> 5u], bit);
     }
 
     uvec2 previous = directory_pair(index);
-    uint cell_flags = item_changed ? brick_light_changed : 0u;
+    uint cell_flags = item_changed || aperture_changed ? brick_light_changed : 0u;
     if (frameCounter <= 1 || shape_changed || voxel != previous) {
         cell_flags |= brick_edited;
         if (frameCounter <= 1 || shape_changed || changes_light(previous, voxel)) cell_flags |= brick_light_changed;

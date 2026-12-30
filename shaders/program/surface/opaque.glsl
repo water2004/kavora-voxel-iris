@@ -49,7 +49,15 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     if (base_color.a < max(0.01, alphaTestRef)) discard;
 
     vec4 normal_map_sample = textureGrad(normals, relief.uv, uv_step_x, uv_step_y);
-    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, uv_step_x, uv_step_y);
+    vec2 atlas_size = textureSize(specular, 0);
+    float pixel_width = max(length(uv_step_x * atlas_size), length(uv_step_y * atlas_size));
+    float mip = clamp(log2(max(1.0, pixel_width)), 0.0, float(textureQueryLevels(specular) - 1));
+    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, mip);
+    if (filter_emission != 0) {
+        vec2 span = abs(uv_step_x) + abs(uv_step_y);
+        pbr_texture_sample.a = painted_emission(specular, gtexture, relief.uv, span,
+            block_texture_center_uv, block_texture_half_size_uv, int(round(mip)), pbr_texture_sample.a);
+    }
     float material_ao;
     vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, material_ao);
     // The filtered wall vector already includes its subpixel coverage.
@@ -64,6 +72,6 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     material_pbr_out = pbr_texture_sample;
     float emission = surface_glow(item_mapping, base_color.rgb, pbr_texture_sample);
     vec2 metadata = pack_surface_meta(surface_class, relief.displacement, relief.sun_visibility,
-                                      emission, glowing_area_ratio_of_texture, wind_motion);
+                                      emission, emission_coverage, wind_motion);
     extra_surface_data_out = vec4(octEncode(flat_face_normal), metadata);
 }

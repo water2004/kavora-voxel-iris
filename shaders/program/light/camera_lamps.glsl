@@ -73,10 +73,13 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
     vec3 albedo = response.material.albedo;
     vec3 broad_fraction = 1.0 - min(vec3(1.0), response.mirror / max(response.reflected, vec3(1e-5)));
     Highlight tail = lamp_highlight_tail(highlight, broad_fraction);
-    float isolated = isolated_share(receiver_tile_index(receiver), receiver);
+    int tile = receiver_tile_index(receiver);
+    float isolated = isolated_share(tile, receiver);
     vec3 broad = response.reflected * highlight.coherent_area;
-    vec3 projected_specular;
-    vec3 projected = projected_response(pixel, normal, tail, broad, projected_specular);
+    vec3 projected_specular = vec3(0.0);
+    vec3 projected = vec3(0.0);
+    if (isolated < 1.0 && lamp_tiles[tile].projected_pages != 0u)
+        projected = projected_response(pixel, normal, tail, broad, projected_specular);
     vec3 direct = (probes.lamps + projected) * (1.0 - isolated);
     vec3 specular;
     float background = 0.01 + peak(probes.indirect * albedo);

@@ -16,7 +16,8 @@ void main() {
     CapturedLamp lamp = capture_lamp(surface_class, model, at_midBlock.w, block_center_relative, gtexture,
                                      mc_midTexCoord, texture_uv, vertex_color.rgb);
     glow_strength = lamp.level / 15.0;
-    glowing_area_ratio_of_texture = lamp.mask_coverage;
+    emission_coverage = lamp.mask_coverage;
+    filter_emission = int(lamp.varying_mask);
 
     block_texture_center_uv = mc_midTexCoord;
     block_texture_half_size_uv = abs(texture_uv - block_texture_center_uv);

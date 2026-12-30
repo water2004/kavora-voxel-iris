@@ -25,14 +25,15 @@ void sprite_texel_bounds(uvec2 rect, vec2 atlas_size, out vec2 lower, out vec2 u
 
 const uint mask_probe_limit = 8u;
 
-float sprite_mask_coverage(uvec2 rect) {
+uint emission_slot(uvec2 rect) {
     uint first = sprite_bucket(rect, emission_mask_capacity);
     for (uint slot_index = 0u; slot_index < mask_probe_limit; slot_index++) {
-        uvec4 entry = emission_masks[(first + slot_index) & (emission_mask_capacity - 1u)];
+        uint slot = (first + slot_index) & (emission_mask_capacity - 1u);
+        uvec4 entry = emission_masks[slot];
         if (entry.x == 0u) break;
-        if (entry.xy == rect) return uintBitsToFloat(entry.w);
+        if (entry.xy == rect) return slot;
     }
-    return 0.0;
+    return emission_mask_capacity;
 }
 
 // Ties use the same axis in the capture and the optical trace.
@@ -44,10 +45,13 @@ int dominant_face_axis(vec3 direction) {
 
 // The same unmodified atlas rectangle can be shared by many blocks.
 // A reference also carries that face's tint and its tangent frame.
+uint face_address(ivec3 cell, int side) {
+    return face_table_base + uint(flatten(cell.xzy, voxel_extent.xz) + voxel_count * side);
+}
+
 uint face_address(ivec3 cell, vec3 face_normal) {
     int axis = dominant_face_axis(face_normal);
-    int side = axis * 2 + int(face_normal[axis] > 0.0);
-    return face_table_base + uint(flatten(cell.xzy, voxel_extent.xz) + voxel_count * side);
+    return face_address(cell, axis * 2 + int(face_normal[axis] > 0.0));
 }
 
 // The sprite slot occupies the low 16 bits. Store the signed tangent axis

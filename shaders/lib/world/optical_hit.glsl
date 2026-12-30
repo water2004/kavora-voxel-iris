@@ -23,6 +23,7 @@ struct OpticalHit {
     uvec2 cell;           // captured material and model words
     ivec3 cell_position;  // integer address in the voxel window
     float mask_coverage;
+    uvec2 emission_rect; // nonzero only for a varying mask
     float opacity;        // atlas alpha, including decoration on a window
 };
 
@@ -64,7 +65,7 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
     // a crossed or attached sheet would become a solid rectangle.
     if (face_reference == 0u) {
         surface_hit = OpticalHit(point, face_normal, cell_color(voxel.x), vec2(0.0), -1.0,
-                                 vec3(0.0), vec3(0.0), voxel, cell, 0.0, 0.0);
+                                 vec3(0.0), vec3(0.0), voxel, cell, 0.0, uvec2(0u), 0.0);
         return !crossed_plane && face_mapping != ATTACHED_SHEET;
     }
     uvec2 sprite_region = directory_pair(sprite_address(face_reference & (sprite_slot_count - 1u)));
@@ -107,9 +108,18 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
                                   || cell_material(voxel.x) == MAT_LEAVES || emissive))
         return false;
     vec3 color = mix(cell_color(voxel.x), albedo_sample.rgb * tint, smoothstep(0.08, 0.6, albedo_sample.a));
-    float mask_coverage = emissive ? sprite_mask_coverage(sprite_region) : 0.0;
+    float mask_coverage = 0.0;
+    uvec2 emission_rect = uvec2(0u);
+    if (emissive) {
+        uint slot = emission_slot(sprite_region);
+        if (slot < emission_mask_capacity) {
+            uvec2 profile = emission_masks[slot].zw;
+            mask_coverage = uintBitsToFloat(profile.y);
+            if ((profile.x >> 24u) == 2u) emission_rect = sprite_region;
+        }
+    }
     surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent,
-                             voxel, cell, mask_coverage, albedo_sample.a);
+                             voxel, cell, mask_coverage, emission_rect, albedo_sample.a);
     return true;
 }
 

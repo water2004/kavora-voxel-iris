@@ -33,7 +33,10 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     // A mixed brick appears in both sets. Each mask is published independently.
     uvec2 vanilla_lamp_bricks[regional_section_count];
     uvec2 glow_lamp_bricks[regional_section_count];
-    uvec4 emission_masks[emission_mask_capacity]; // centre, extent, inspected, mean emissive mask
+    // Rectangle, emitted RGB + flags, mean coverage. A zero flag byte
+    // means the matching aperture has not yet been measured.
+    uvec4 emission_masks[emission_mask_capacity];
+    uint emission_apertures[emission_mask_capacity]; // centroid and RMS widths in face UVs
     uint corner_count, shape_mask_count, panel_count;
     uint directory[];
 };

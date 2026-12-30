@@ -4,20 +4,20 @@
 // Terrain and shadow vertices may request the same sprite concurrently.
 // The next frame inspects newly claimed rectangles. Until then a filament
 // keeps its authored emission without area compensation.
-float request_emission_mask(uvec2 rect) {
-    if (any(equal(rect, uvec2(0u)))) return 0.0;
+uvec2 request_emission_mask(uvec2 rect) {
+    if (any(equal(rect, uvec2(0u)))) return uvec2(0u);
     uint first = sprite_bucket(rect, emission_mask_capacity);
     for (uint slot_index = 0u; slot_index < mask_probe_limit; slot_index++) {
         uint slot = (first + slot_index) & (emission_mask_capacity - 1u);
         uvec4 entry = emission_masks[slot];
-        if (entry.xy == rect) return uintBitsToFloat(entry.w);
+        if (entry.xy == rect) return entry.zw;
         if (entry.x != 0u && entry.x != rect.x) continue;
         uint previous_x = atomicCompSwap(emission_masks[slot].x, 0u, rect.x);
         if (previous_x != 0u && previous_x != rect.x) continue;
         uint previous_y = atomicCompSwap(emission_masks[slot].y, 0u, rect.y);
-        if (previous_y == 0u || previous_y == rect.y) return 0.0;
+        if (previous_y == 0u || previous_y == rect.y) return uvec2(0u);
     }
-    return 0.0;
+    return uvec2(0u);
 }
 
 // Sample inside the face, at a level no coarser than its shorter side.
@@ -68,6 +68,7 @@ void record_regional_lamp(ivec3 block, int block_class, uint model, uint level, 
 struct CapturedLamp {
     float level;  // Block light units (0..15), before normalizing for shading.
     float mask_coverage;
+    bool varying_mask;
     vec3 sprite_color;
     bool uses_sprite_color;
 };
@@ -78,13 +79,21 @@ CapturedLamp capture_lamp(int block_class, uint model, float vanilla_level, vec3
                           vec2 sprite_center, vec2 vertex_uv, vec3 tint) {
     int material_id = block_material(block_class);
     float level = emitted_light_level(material_id, vanilla_level);
-    CapturedLamp lamp = CapturedLamp(level, 0.0, vec3(0.0), false);
+    CapturedLamp lamp = CapturedLamp(level, 0.0, false, vec3(0.0), false);
     if (level <= 0.5) return lamp;
 
     uvec2 rect = sprite_rectangle(sprite_center, 2.0 * abs(sprite_center - vertex_uv));
-    lamp.mask_coverage = request_emission_mask(rect);
+    uvec2 profile = request_emission_mask(rect);
+    lamp.mask_coverage = uintBitsToFloat(profile.y);
+    lamp.varying_mask = (profile.x >> 24u) == 2u;
     lamp.uses_sprite_color = uses_sprite_tint(material_id);
-    if (lamp.uses_sprite_color) lamp.sprite_color = sample_lamp_color(atlas, sprite_center, vertex_uv, tint);
+    if (lamp.uses_sprite_color) {
+        // A dark casing must not tint a painted filament. Keep authored
+        // material palettes and the game's light level independent.
+        vec3 paint = unpackUnorm4x8(profile.x).rgb;
+        lamp.sprite_color = peak(paint) > 0.0 ? paint * tint
+                                             : sample_lamp_color(atlas, sprite_center, vertex_uv, tint);
+    }
     ivec3 block = cameraPositionInt + ivec3(floor(block_center + cameraPositionFract));
     record_regional_lamp(block, block_class, model, uint(round(level)), lamp.sprite_color);
     return lamp;

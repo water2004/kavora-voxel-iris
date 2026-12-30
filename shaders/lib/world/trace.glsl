@@ -5,7 +5,7 @@
 // water cell, not the opaque face atlas.
 OpticalHit water_hit(OpticalRay ray, ivec3 cell, float travel, vec3 normal, uvec2 voxel) {
     vec3 point = ray.camera_relative_origin + travel * ray.direction;
-    return OpticalHit(point, normal, cell_color(voxel.x), vec2(0.0), -1.0, vec3(0.0), vec3(0.0), voxel, cell, 0.0, 0.0);
+    return OpticalHit(point, normal, cell_color(voxel.x), vec2(0.0), -1.0, vec3(0.0), vec3(0.0), voxel, cell, 0.0, uvec2(0u), 0.0);
 }
 
 // Optical queries either look for a surface or resume on the far side

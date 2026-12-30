@@ -22,7 +22,8 @@ flat out vec2 block_texture_center_uv, block_texture_half_size_uv;
 // lookups strip them with block_material().
 flat out int surface_class;
 flat out float glow_strength;
-flat out float glowing_area_ratio_of_texture;
+flat out float emission_coverage;
+flat out int filter_emission;
 
 // Return the view position for projection. Terrain first captures the
 // undeformed block, then updates both positions for wind. Hand and actor
@@ -43,6 +44,7 @@ vec4 init_surface_vertex(vec3 local_pos) {
     block_texture_center_uv = vec2(0.0);
     block_texture_half_size_uv = vec2(0.0);
     glow_strength = 0.0;
-    glowing_area_ratio_of_texture = 0.0;
+    emission_coverage = 0.0;
+    filter_emission = 0;
     return camera_space_pos;
 }
