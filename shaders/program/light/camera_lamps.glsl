@@ -29,7 +29,7 @@ vec3 projected_irradiance(ivec2 pixel, out vec3 moment) {
 
 // The grid has already applied the geometric cosine. Replace it only
 // for the directional part, retaining the plane's energy at grazing angles.
-vec3 projected_response(ivec2 pixel, vec3 face, Highlight lobe, vec3 broad, out vec3 specular) {
+vec3 projected_response(ivec2 pixel, Surface surface, Highlight lobe, vec3 broad, out vec3 specular) {
     vec3 moment;
     vec3 irradiance = projected_irradiance(pixel, moment);
     float magnitude = length(moment);
@@ -37,13 +37,17 @@ vec3 projected_response(ivec2 pixel, vec3 face, Highlight lobe, vec3 broad, out 
     specular = broad * irradiance;
     if (rim_cosine <= 0.0) return irradiance;
     vec3 direction = moment / magnitude;
-    float plane = max(0.0, dot(face, direction));
-    float relief = direct_cosine(face, lobe.normal, direction);
-    float correction = (relief - plane) / max(plane, 1.0 / 2047.0);
-    vec3 diffuse = irradiance * (1.0 + rim_cosine * correction);
-    vec3 highlight = ggx(lobe, direction, 1.0 - rim_cosine * rim_cosine);
-    specular = mix(specular, diffuse * highlight, rim_cosine);
-    return diffuse;
+    float plane = max(0.0, dot(surface.face_normal, direction));
+    float angular_radius_squared = 1.0 - rim_cosine * rim_cosine;
+    float diffuse_gain = lamp_diffuse_gain(surface, direction, plane, angular_radius_squared);
+
+    // The highlight still resolves the full relief normal. Limit the
+    // division by the angular precision of the stored direction.
+    float relief = direct_cosine(surface.face_normal, lobe.normal, direction);
+    float specular_gain = 1.0 + rim_cosine * (relief - plane) / max(plane, 1.0 / 2047.0);
+    vec3 highlight = ggx(lobe, direction, angular_radius_squared);
+    specular = mix(specular, irradiance * specular_gain * highlight, rim_cosine);
+    return irradiance * mix(1.0, diffuse_gain, rim_cosine);
 }
 
 vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, float radius) {
@@ -79,11 +83,11 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
     vec3 projected_specular = vec3(0.0);
     vec3 projected = vec3(0.0);
     if (isolated < 1.0 && lamp_tiles[tile].projected_pages != 0u)
-        projected = projected_response(pixel, normal, tail, broad, projected_specular);
+        projected = projected_response(pixel, surface, tail, broad, projected_specular);
     vec3 direct = (probes.lamps + projected) * (1.0 - isolated);
     vec3 specular;
     float background = 0.01 + peak(probes.indirect * albedo);
-    shade_near_lamps(receiver, owner, normal, direct, isolated, probes.footprint, tail, albedo, background, specular);
+    shade_near_lamps(receiver, owner, surface, direct, isolated, probes.footprint, tail, albedo, background, specular);
     specular += (probes.lamps * broad + projected_specular) * (1.0 - isolated);
     // Static lamps also appear in traced reflections. Held lights have no
     // matching world geometry, so retain their entire highlight.
@@ -92,15 +96,17 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
     for (int hand = 0; hand < 2; hand++) {
         HeldLight light;
         if (!held_light_at(hand, receiver, light)) continue;
-        float cosine = direct_cosine(normal, highlight.normal, light.direction);
-        if (cosine <= 0.0) continue;
+        float plane_cosine = dot(normal, light.direction);
+        if (plane_cosine <= 0.0) continue;
         vec3 visibility = held_visibility(receiver, light.to_light, light.direction, HELD_LIGHT_RADIUS);
         vec3 incoming = light.radiance * visibility;
-        held_diffuse += incoming * cosine;
+        float radius_squared = HELD_LIGHT_RADIUS * HELD_LIGHT_RADIUS;
+        float angular_radius_squared = radius_squared / (light.distance_squared + radius_squared);
+        float gain = lamp_diffuse_gain(surface, light.direction, plane_cosine, angular_radius_squared);
+        held_diffuse += incoming * (plane_cosine * gain);
         if (highlight.alpha2 > 0.0) {
-            float radius_squared = HELD_LIGHT_RADIUS * HELD_LIGHT_RADIUS;
-            float angular_radius_squared = radius_squared / (light.distance_squared + radius_squared);
-            specular += incoming * cosine * ggx(highlight, light.direction, angular_radius_squared);
+            float specular_cosine = direct_cosine(normal, highlight.normal, light.direction);
+            specular += incoming * specular_cosine * ggx(highlight, light.direction, angular_radius_squared);
         }
     }
     direct += held_diffuse;
