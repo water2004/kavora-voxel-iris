@@ -25,7 +25,7 @@ const int colortex17Format = R32F;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
-/* Regional lighting until composite, then window throughput and apparent distance.
+/* Regional lighting until composite, then window transport or opaque gloss rows.
 const int colortex18Format = RGBA16F;
 */
 const bool colortex18Clear = false;
@@ -33,7 +33,7 @@ const bool colortex18Clear = false;
 const int colortex21Format = RGBA32F;
 */
 const bool colortex21Clear = false;
-/* Solar transmission until lighting, then weighted reflection and its travel distance.
+/* Solar transmission until lighting, then reflection and signed optical footprint.
 const int colortex22Format = RGBA32F;
 */
 const bool colortex22Clear = false;

@@ -50,8 +50,11 @@ vec4 reflected_light(ivec2 pixel) {
     vec3 view_ray = worldRay(uv);
     Reflection reflection;
     float sky_access = layer.sky;
+    float spread = 0.006;
     if (layer.material == MAT_NONE) {
-        if (texelFetch(colortex0, pixel, 0).a >= mirror_roughness_limit || !opaque_hit(uv).found) return vec4(0.0);
+        float roughness = texelFetch(colortex0, pixel, 0).a;
+        if (roughness >= mirror_roughness_limit || !opaque_hit(uv).found) return vec4(0.0);
+        spread = gloss_core(roughness);
         vec4 response = texelFetch(colortex2, pixel, 0);
         if (peak(response.rgb) <= 0.0) return vec4(0.0);
         vec4 surface = texelFetch(colortex1, pixel, 0);
@@ -71,8 +74,13 @@ vec4 reflected_light(ivec2 pixel) {
         }
         reflection = Reflection(front.position + normal * 0.015, direction, weight);
     }
-    OpticalPath reflected = trace_air(reflection.origin, reflection.direction, sky_access, 0.006, pixel_center);
-    return vec4(reflection.weight * reflected.radiance, reflected.travel);
+    OpticalPath reflected = trace_air(reflection.origin, reflection.direction, sky_access, spread, pixel_center);
+    if (layer.material != MAT_NONE) return vec4(reflection.weight * reflected.radiance, reflected.travel);
+
+    // Negative alpha identifies unweighted incident light. The same
+    // rough surface can show both a sharp contact and a soft distant image.
+    float fraction = reflected.travel / max(1e-6, length(front.position) + reflected.travel);
+    return vec4(reflected.radiance, -max(1e-6, spread * fraction));
 }
 
 void main() {

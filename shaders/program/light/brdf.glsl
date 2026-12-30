@@ -39,7 +39,7 @@ void main() {
         // Projection onto a narrow lobe around the mirror direction.
         // Split both the total and the sharp part into Fresnel coefficients.
         vec2 fresnel = weight * vec2(1.0 - edge, edge);
-        float sharp = pow(saturate(dot(light_direction, mirror)), 64.0);
+        float sharp = pow(saturate(dot(light_direction, mirror)), sharp_lobe_exponent);
         sum += vec4(fresnel, fresnel * sharp);
     }
     vec4 result = sum / float(count);

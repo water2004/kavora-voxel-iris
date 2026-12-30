@@ -2,6 +2,7 @@
 #define KV_LOBE
 #include "/lib/core/bindings.glsl"
 // Persistent optics data shares binding 1 with the exposure meter.
+const float sharp_lobe_exponent = 64.0;
 const ivec2 brdf_lut_size = ivec2(128, 96);
 #ifdef BUILD_LOBES
 layout(std430, binding = KV_BIND_OPTICAL_LUT) buffer OpticalResponse {
@@ -34,6 +35,13 @@ vec3 reflected_fraction(vec4 integral, vec3 f0) {
 }
 
 const float mirror_roughness_limit = 0.56;
+
+// Reflection doubles the GGX slope. Combining that angular width with
+// the sharp lobe used by the BRDF integral leaves the tail in lighting.
+float gloss_core(float roughness) {
+    float slope = 2.0 * roughness * roughness;
+    return 0.5 * slope * inversesqrt(1.0 + sharp_lobe_exponent * slope * slope);
+}
 
 // A rough highlight still has a preferred direction. At grazing angles a
 // surface reflects a larger part of the environment into a narrow strip.
