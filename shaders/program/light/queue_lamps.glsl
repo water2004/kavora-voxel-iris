@@ -33,7 +33,7 @@ void classify_pixel(ivec2 tile_base, ivec2 offset) {
     if (any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
     ProjectionReceiver receiver;
     if (!read_receiver(pixel, receiver)) {
-        store_projection(pixel, vec3(0.0));
+        store_projection(pixel, vec3(0.0), vec3(0.0));
         return;
     }
 
@@ -48,7 +48,7 @@ void classify_pixel(ivec2 tile_base, ivec2 offset) {
         if (!same_receiver_plane(sample_plane[corners[corner]], receiver)) weights[corner] = 0.0;
     if (dot(weights, vec4(1.0)) > 0.0) {
         // The unnormalised weights are exact multiples of 1/16.
-        imageStore(colorimg18, pixel, weights);
+        imageStore(colorimg21, pixel, weights);
         return;
     }
     schedule_sample(pixel);
@@ -76,7 +76,7 @@ void main() {
         if (valid)
             schedule_sample(pixel);
         else if (all(lessThan(pixel, ivec2(renderSize()))))
-            store_projection(pixel, vec3(0.0));
+            store_projection(pixel, vec3(0.0), vec3(0.0));
     }
     barrier();
     // Keep extra edge jobs after the regular grid. A later wave only

@@ -17,19 +17,17 @@ float aperture_budget(vec3 unoccluded, float background, float field_radiance) {
     return mix(1.0, samples, smoothstep(0.0, 1.0, share * samples));
 }
 
-vec3 shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_normal, vec3 cached_diffuse,
-                      LampFootprint footprint, Highlight specular_lobe, vec3 albedo, float background,
+void shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_normal, inout vec3 diffuse_light,
+                      float isolated, LampFootprint footprint, Highlight specular_lobe, vec3 albedo, float background,
                       out vec3 specular) {
     specular = vec3(0.0);
     int tile = receiver_tile_index(receiver_position);
     ivec3 receiver = ivec3(floor(receiver_position));
     int source_count = int(lamp_tiles[tile].source_count);
-    if (source_count == 0) return cached_diffuse;
+    if (source_count == 0) return;
     LampCursor cursor = begin_lamps(receiver, tile, source_count);
     LampCandidates candidates = select_lamps(cursor, surface_normal);
 
-    float isolated = isolated_share(tile, receiver_position);
-    vec3 diffuse_light = cached_diffuse * (1.0 - isolated);
     float field_radiance = peak(albedo * diffuse_light * KV_LAMPS);
     ivec3 cell;
     bool clear_path;
@@ -54,30 +52,27 @@ vec3 shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_norm
         if (light_cosine <= minimum_lamp_cosine) continue;
         float intensity = lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
         if (intensity <= 0.0) continue;
-        float diffuse_share = 1.0;
+        float detail_share = 1.0;
         if (isolated < 1.0) {
-            diffuse_share = mix(near_diffuse_share(footprint, cell, support), 1.0, isolated);
+            detail_share = mix(near_diffuse_share(footprint, cell, support), 1.0, isolated);
         }
-        float specular_share = mix(near_lamp_weight(distance_squared), 1.0, isolated);
-        if (diffuse_share <= 0.0 && (specular_lobe.alpha2 <= 0.0 || specular_share <= 0.0)) continue;
+        // The projected lobe and the residual field own the complement
+        // of this exact share, for both diffuse and specular light.
+        if (detail_share <= 0.0) continue;
         vec3 incoming = lamp.tint * intensity;
         vec3 highlight = vec3(0.0);
-        if (specular_share > 0.0 && specular_lobe.alpha2 > 0.0) {
+        if (specular_lobe.alpha2 > 0.0) {
             float radius_squared = shape.radius * shape.radius;
             float angular_radius_squared = radius_squared / (distance_squared + radius_squared);
             highlight = light_cosine * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
-        // Sharp highlights retain their own range even when this lamp's
-        // diffuse term has been integrated entirely into the field.
-        highlight *= specular_share;
-        if (diffuse_share <= 0.0 && peak(highlight) <= 0.0) continue;
+        incoming *= detail_share;
         if (cell != receiver && !clear_path) {
-            vec3 unoccluded = (light_cosine * diffuse_share * albedo + highlight) * incoming;
+            vec3 unoccluded = (light_cosine * albedo + highlight) * incoming;
             float samples = aperture_budget(unoccluded, background, field_radiance);
             incoming *= lamp_visibility(receiver_position, to_light, cell, shape, samples);
         }
-        if (diffuse_share > 0.0) diffuse_light += incoming * (light_cosine * diffuse_share);
+        diffuse_light += incoming * light_cosine;
         specular += incoming * highlight;
     }
-    return diffuse_light;
 }

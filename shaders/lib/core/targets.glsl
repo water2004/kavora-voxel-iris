@@ -25,11 +25,11 @@ const int colortex17Format = R32F;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
-/* Projected diffuse lighting until composite, then window throughput and apparent distance.
+/* Regional lighting until composite, then window throughput and apparent distance.
 const int colortex18Format = RGBA16F;
 */
 const bool colortex18Clear = false;
-/* Regional lighting, then window endpoints and resolved water. No history or filtering.
+/* Projected irradiance and angular moment, then window endpoints and resolved water. No history or filtering.
 const int colortex21Format = RGBA32F;
 */
 const bool colortex21Clear = false;

@@ -5,7 +5,8 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
 
-vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint footprint) {
+vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint footprint, out vec3 moment) {
+    moment = vec3(0.0);
     vec3 irradiance = vec3(0.0);
     ivec3 cell = ivec3(floor(receiver));
     int tile = receiver_tile_index(cell);
@@ -60,11 +61,15 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
                          * lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
         if (strength <= 0.0) continue;
         vec3 visible = lamp_visibility(receiver, delta, emitter_cell, shape, float(LAMP_SAMPLES));
-        irradiance += visible * lamp.tint * (strength * facing * inversesqrt(distance_squared));
+        float inverse_distance = inversesqrt(distance_squared);
+        vec3 contribution = visible * lamp.tint * (strength * facing * inverse_distance);
+        irradiance += contribution;
+        float rim_cosine = sqrt(distance_squared / (distance_squared + shape.radius * shape.radius));
+        moment += delta * (inverse_distance * luminance(contribution) * (0.5 + 0.5 * rim_cosine));
     }
 }
 
-vec3 evaluate_receiver(ProjectionReceiver hit) {
+vec3 evaluate_receiver(ProjectionReceiver hit, out vec3 moment) {
     vec3 normal = hit.normal;
     vec3 position = camera_to_grid(hit.camera_relative);
     vec3 receiver = position + normal * lamp_receiver_bias;
@@ -77,7 +82,7 @@ vec3 evaluate_receiver(ProjectionReceiver hit) {
     }
     normalize_footprint(footprint, valid_weight);
     LampOwner owner = emitter_owner(position, normal, hit.emitter_class);
-    return project_sources(receiver, owner, normal, footprint);
+    return project_sources(receiver, owner, normal, footprint, moment);
 }
 
 // Groups consume contiguous spans, so dense geometry can use more
@@ -90,6 +95,7 @@ void main() {
     uint width = uint(renderSize().x);
     ivec2 pixel = ivec2(index % width, index / width);
     ProjectionReceiver receiver;
-    vec3 irradiance = read_receiver(pixel, receiver) ? evaluate_receiver(receiver) : vec3(0.0);
-    store_projection(pixel, irradiance);
+    vec3 irradiance = vec3(0.0), moment = vec3(0.0);
+    if (read_receiver(pixel, receiver)) irradiance = evaluate_receiver(receiver, moment);
+    store_projection(pixel, irradiance, moment);
 }

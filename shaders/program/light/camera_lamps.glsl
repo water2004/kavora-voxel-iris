@@ -2,20 +2,48 @@
 #include "/lib/light/projection_grid.glsl"
 uniform sampler2D colortex18, colortex21;
 
-// Grid points and uncovered edges store irradiance directly. A receiver
-// with support on the same plane instead stores four interpolation weights.
-vec3 projected_irradiance(ivec2 pixel) {
-    vec4 sample_or_weights = texelFetch(colortex18, pixel, 0);
-    if (sample_or_weights.w == irradiance_marker) return sample_or_weights.rgb;
+// Interpolate the energy and its first moment before recovering the
+// direction. Opposing lights broaden the highlight instead of producing
+// a sharp specular peak along their bisector.
+vec3 projected_irradiance(ivec2 pixel, out vec3 moment) {
+    vec4 data = texelFetch(colortex21, pixel, 0);
+    if (data.w < 0.0) {
+        moment = decode_lamp_moment(data);
+        return data.rgb;
+    }
     ivec2 first = pixel - projection_offset(pixel);
     vec3 total = vec3(0.0);
+    moment = vec3(0.0);
     for (int corner = 0; corner < 4; ++corner) {
-        float weight = sample_or_weights[corner];
+        float weight = data[corner];
         if (weight <= 0.0) continue;
         ivec2 offset = ivec2(corner & 1, corner >> 1) * projection_step;
-        total += weight * texelFetch(colortex18, first + offset, 0).rgb;
+        vec4 anchor = texelFetch(colortex21, first + offset, 0);
+        total += weight * anchor.rgb;
+        moment += weight * decode_lamp_moment(anchor);
     }
-    return total / dot(sample_or_weights, vec4(1.0));
+    float scale = 1.0 / max(dot(data, vec4(1.0)), 1.0 / 16.0);
+    moment *= scale;
+    return total * scale;
+}
+
+// The grid has already applied the geometric cosine. Replace it only
+// for the directional part, retaining the plane's energy at grazing angles.
+vec3 projected_response(ivec2 pixel, vec3 face, Highlight lobe, vec3 broad, out vec3 specular) {
+    vec3 moment;
+    vec3 irradiance = projected_irradiance(pixel, moment);
+    float magnitude = length(moment);
+    float rim_cosine = saturate(2.0 * magnitude / max(1e-12, luminance(irradiance)) - 1.0);
+    specular = broad * irradiance;
+    if (rim_cosine <= 0.0) return irradiance;
+    vec3 direction = moment / magnitude;
+    float plane = max(0.0, dot(face, direction));
+    float relief = direct_cosine(face, lobe.normal, direction);
+    float correction = (relief - plane) / max(plane, 1.0 / 2047.0);
+    vec3 diffuse = irradiance * (1.0 + rim_cosine * correction);
+    vec3 highlight = ggx(lobe, direction, 1.0 - rim_cosine * rim_cosine);
+    specular = mix(specular, diffuse * highlight, rim_cosine);
+    return diffuse;
 }
 
 vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, float radius) {
@@ -36,7 +64,7 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
 LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, SurfaceResponse response) {
     ProbeLighting probes = sample_probes(surface, RESIDUAL_LAMP_FIELD);
     vec3 regional = vec3(0.0);
-    if (probes.near_weight < 1.0) regional = texelFetch(colortex21, pixel, 0).rgb;
+    if (probes.near_weight < 1.0) regional = texelFetch(colortex18, pixel, 0).rgb;
     if (probes.near_weight <= 0.0) return LocalLighting(probes.indirect, regional * KV_LAMPS, vec3(0.0));
 
     vec3 normal = surface.face_normal;
@@ -44,11 +72,16 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
     Highlight highlight = response.highlight;
     vec3 albedo = response.material.albedo;
     vec3 broad_fraction = 1.0 - min(vec3(1.0), response.mirror / max(response.reflected, vec3(1e-5)));
+    Highlight tail = lamp_highlight_tail(highlight, broad_fraction);
+    float isolated = isolated_share(receiver_tile_index(receiver), receiver);
+    vec3 broad = response.reflected * highlight.coherent_area;
+    vec3 projected_specular;
+    vec3 projected = projected_response(pixel, normal, tail, broad, projected_specular);
+    vec3 direct = (probes.lamps + projected) * (1.0 - isolated);
     vec3 specular;
-    probes.lamps += projected_irradiance(pixel);
     float background = 0.01 + peak(probes.indirect * albedo);
-    vec3 direct = shade_near_lamps(receiver, owner, normal, probes.lamps, probes.footprint,
-                                   lamp_highlight_tail(highlight, broad_fraction), albedo, background, specular);
+    shade_near_lamps(receiver, owner, normal, direct, isolated, probes.footprint, tail, albedo, background, specular);
+    specular += (probes.lamps * broad + projected_specular) * (1.0 - isolated);
     // Static lamps also appear in traced reflections. Held lights have no
     // matching world geometry, so retain their entire highlight.
     specular *= broad_fraction;

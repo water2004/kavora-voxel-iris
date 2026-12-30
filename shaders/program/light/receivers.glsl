@@ -4,7 +4,7 @@
 #include "/lib/light/crowding.glsl"
 #include "/lib/light/projection_grid.glsl"
 
-layout(rgba16f) uniform writeonly image2D colorimg18;
+layout(rgba32f) uniform writeonly image2D colorimg21;
 uniform sampler2D colortex3;
 
 // Each pixel owns at most one job. Flatten against the active viewport,
@@ -13,8 +13,8 @@ layout(std430, binding = KV_BIND_LAMP_JOBS) buffer LampJobs {
     uint projection_pixel[];
 };
 
-void store_projection(ivec2 pixel, vec3 irradiance) {
-    imageStore(colorimg18, pixel, vec4(irradiance, irradiance_marker));
+void store_projection(ivec2 pixel, vec3 irradiance, vec3 moment) {
+    imageStore(colorimg21, pixel, vec4(irradiance, encode_lamp_moment(moment, luminance(irradiance))));
 }
 
 struct ProjectionReceiver {
