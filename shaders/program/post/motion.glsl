@@ -26,7 +26,7 @@ Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, 
     // Transparent hand draws write colortex5. The opaque metadata at
     // the same pixel belongs to the world behind the held item.
     bool is_hand = surface_tag == HAND_TAG || surface_tag == TRANSLUCENT_HAND_TAG;
-    bool is_actor = is_hand || surface_tag == ACTOR_TAG;
+    bool is_actor = is_hand || surface_tag == ACTOR_TAG || surface_tag >= GLASS_ACTOR_TAG;
     bool is_liquid = is_water_tag(surface_tag);
     if (!has_view_history())
         return Reprojection(current_position, current_position, screen_uv, vec2(0.0),
@@ -69,9 +69,9 @@ Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, 
     // the physical window at a different point. Reject history using
     // that intersection, not the depth of the original front pixel.
     vec3 motion_position = previous_position;
-    if (surface_tag > GLASS_TAG) {
+    if (surface_tag >= GLASS_TAG) {
         vec3 displacement = camera_displacement();
-        motion_position -= (surface_tag - GLASS_TAG) * displacement;
+        motion_position -= glass_displacement(surface_tag) * displacement;
         vec3 normal = octDecode(visible_interface(pixel_xy, front.near_depth).normal);
         float denominator = dot(motion_position, normal);
         if (abs(denominator) > 1e-5) {

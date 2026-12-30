@@ -12,6 +12,7 @@ const int window_surface = 0;
 const int window_sky = 1;
 const int window_water = 2;
 const int window_submerged = 3;
+const int window_actor = 4;
 
 struct WindowPath {
     vec3 transmission;

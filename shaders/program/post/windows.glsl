@@ -26,13 +26,15 @@ void main() {
     if (!is_window_glass(layer.material)) return;
 
     SceneHit front = front_hit(uv, depth);
-    if (!front.found || unpack_surface_id(texelFetch(colortex3, pixel, 0)) == MAT_HAND) return;
+    int background_material = unpack_surface_id(texelFetch(colortex3, pixel, 0));
+    if (!front.found || background_material == MAT_HAND) return;
     vec3 ray = worldRay(uv);
     vec3 normal = octDecode(layer.normal);
     if (max(max(abs(normal.x), abs(normal.y)), abs(normal.z)) > 0.99999) normal = round(normal);
     vec4 sprite = imageLoad(colorimg4, pixel);
     vec3 background = texelFetch(colortex0, pixel, 0).rgb;
-    WindowPath path = trace_window(front.position, ray, normal, layer, sprite, opaque_hit(uv), background);
+    WindowPath path = trace_window(front.position, ray, normal, layer, sprite, opaque_hit(uv), background,
+                                   background_material);
     if (reaches_water(path.target)) {
         vec2 boundary = path.target == window_water ? octEncode(path.boundary) : vec2(0.5);
         imageStore(colorimg1, pixel, vec4(octEncode(path.direction), boundary));

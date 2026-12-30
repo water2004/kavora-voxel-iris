@@ -138,7 +138,7 @@ void main() {
                     hdr_color = background_behind_glass(hdr_color, dist_to_front, cloud_layer);
             }
             hdr_color = window.transmission * hdr_color + window.print_light;
-            motion_tag = glass_tag(dist_to_front, window.apparent_distance);
+            motion_tag = glass_tag(dist_to_front, window.apparent_distance, window.target == window_actor);
         } else {
             if (render_layer) hdr_color = background_behind_glass(hdr_color, dist_to_front, cloud_layer);
             hdr_color = tinted_overlay(hdr_color, front.position, ray_dir, normal, transparent_layer,
@@ -151,7 +151,7 @@ void main() {
 
     vec4 reflected = texelFetch(colortex22, pixel_xy, 0);
     if (window_glass && luminance(reflected.rgb) > luminance(hdr_color))
-        motion_tag = glass_tag(dist_to_front, dist_to_front + reflected.a);
+        motion_tag = glass_tag(dist_to_front, dist_to_front + reflected.a, motion_tag >= GLASS_ACTOR_TAG);
     hdr_color += reflected.rgb;
 
     // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
