@@ -50,7 +50,7 @@ vec3 shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_norm
         vec3 to_light = vec3(cell) + shape.center - receiver_position;
         float distance_squared = dot(to_light, to_light);
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
-        float light_cosine = dot(surface_normal, light_direction);
+        float light_cosine = direct_cosine(surface_normal, specular_lobe.normal, light_direction);
         if (light_cosine <= minimum_lamp_cosine) continue;
         float intensity = lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
         if (intensity <= 0.0) continue;
@@ -65,8 +65,7 @@ vec3 shade_near_lamps(vec3 receiver_position, LampOwner owner, vec3 surface_norm
         if (specular_share > 0.0 && specular_lobe.alpha2 > 0.0) {
             float radius_squared = shape.radius * shape.radius;
             float angular_radius_squared = radius_squared / (distance_squared + radius_squared);
-            highlight = max(0.0, dot(specular_lobe.normal, light_direction))
-                        * ggx(specular_lobe, light_direction, angular_radius_squared);
+            highlight = light_cosine * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
         // Sharp highlights retain their own range even when this lamp's
         // diffuse term has been integrated entirely into the field.

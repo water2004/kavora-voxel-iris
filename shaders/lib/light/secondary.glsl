@@ -4,7 +4,7 @@
 
 // The voxel trace returns the face and sprite coordinates. Evaluate
 // normal and specular maps only after the closest visible texel is known.
-Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, bool transient_light) {
+Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, int view_path) {
     vec4 specular_map = vec4(0.0);
     float ambient_occlusion = 1.0;
     vec3 shading_normal = hit.face;
@@ -29,13 +29,15 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, bool tr
     }
     vec3 diffuse = mix(regional, probes.lamps, probes.near_weight) * KV_LAMPS;
     LocalLighting local = LocalLighting(probes.indirect, diffuse, vec3(0.0));
-    // The outgoing term has no next specular bounce.
-    SurfaceResponse response = surface_response(surface, source, -ray_direction, false);
+    // Refraction sees a camera-facing bed. GI and reflection queries
+    // consume outgoing radiance and never spawn a second mirror ray.
+    bool submerged = water.depth > 0.0;
+    SurfaceResponse response = surface_response(surface, source, -ray_direction, submerged, view_path);
     SolarVisibility visibility = trace_sunlight(surface.position, surface.face_normal, source.id,
                                                 surface.height_visibility, surface.sky_access, water, 1);
-    return shade_surface(surface, source.id, response, local, visibility, vec4(0.0), transient_light);
+    return shade_surface(surface, source.id, response, local, visibility, vec4(0.0), view_path != diffuse_return);
 }
 
-vec3 hit_radiance(OpticalHit hit, vec3 ray_direction, WaterColumn water) {
-    return shade_hit(hit, ray_direction, water, true).outgoing;
+vec3 reflected_hit_radiance(OpticalHit hit, vec3 ray_direction) {
+    return shade_hit(hit, ray_direction, DRY, reflected_return).outgoing;
 }

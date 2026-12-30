@@ -62,26 +62,36 @@ struct SurfaceResponse {
     vec3 mirror;
 };
 
-SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to_viewer, bool resolve_specular) {
-    SurfaceMaterial material = evaluate_material(surface, source);
+// Only an unobstructed camera pixel owns a subsequent reflection ray.
+const int diffuse_return = 0;
+const int transmitted_view = 1;
+const int camera_view = 2;
+const int reflected_return = 3;
+
+SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to_viewer, bool submerged, int view_path) {
+    SurfaceMaterial material = evaluate_material(surface, source, submerged);
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visible_normal(face_normal, surface.shading_normal, to_viewer);
     float roughness = max(0.045, material.finish.roughness);
     float facing = dot(face_normal, to_viewer);
     float coherent_area = coherent_specular_area(source.id, material, facing);
     float alpha = roughness * roughness;
+    bool direct_highlights = view_path == transmitted_view || view_path == camera_view;
     Highlight highlight = Highlight(shading_normal, to_viewer, material.finish.f0,
-                                    resolve_specular ? alpha * alpha : 0.0, coherent_area);
+                                    direct_highlights ? alpha * alpha : 0.0, coherent_area);
     vec3 base_reflectance = film_fresnel(material.finish, material.wet_film);
     vec4 integrated_lobe = sample_brdf_integral(dot(shading_normal, to_viewer), roughness);
     vec3 reflected = reflected_fraction(integrated_lobe, base_reflectance);
     vec3 mirror_energy = vec3(0.0);
     bool matte = (is_foliage(source.id) || source.id == MAT_ENTITY) && !material.has_specular_map;
-    if (resolve_specular && !matte)
+    if (view_path == camera_view && !matte)
         mirror_energy = mirror_fraction(integrated_lobe, base_reflectance, reflected,
                                         length(surface.position), roughness);
-    vec3 dielectric_reflection =
-        material.finish.metallic > 0.0 ? reflected_fraction(integrated_lobe, vec3(0.043)) : reflected;
+    vec3 dielectric_reflection = reflected;
+    if (material.finish.metallic > 0.0) {
+        float substrate = submerged ? submerged_reflectance(0.043) : 0.043;
+        dielectric_reflection = reflected_fraction(integrated_lobe, vec3(substrate));
+    }
     vec3 diffuse = (1.0 - dielectric_reflection) * (1.0 - material.finish.metallic) * material.albedo;
     return SurfaceResponse(material, highlight, roughness, diffuse, reflected, mirror_energy);
 }

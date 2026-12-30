@@ -122,7 +122,7 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
         vec4 receiver = screen_hit_radiance(receiver_position, receiver_face, colortex0);
         path.endpoint = receiver.rgb;
         if (found && receiver.a < 0.999)
-            path.endpoint = mix(shade_hit(hit, leaving.direction, DRY, true).camera, receiver.rgb, receiver.a);
+            path.endpoint = mix(shade_hit(hit, leaving.direction, DRY, transmitted_view).camera, receiver.rgb, receiver.a);
         else if (!found && receiver.a <= 0.0)
             path.endpoint = texelFetch(colortex0, ivec2(screen.uv * renderSize()), 0).rgb;
         break;

@@ -10,19 +10,19 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPa
     WaterMedium medium = sample_water_medium(direction, skyIrradiance() * sky_access, interpolated_lamp_flux(origin),
                                              sun, to_light, extinction);
     OpticalPath screen;
-    float confidence = screen_path(origin, direction, true, screen);
+    float confidence = screen_path(origin, direction, true, colortex0, screen);
     if (confidence > 0.0) screen.radiance = apply_water_medium(screen.radiance, screen.travel, medium);
     if (confidence > accepted_screen_confidence) return screen;
 
     OpticalHit hit;
     OpticalPath fallback = background;
     if (trace_world_ray(origin, direction, 36.0, hit)) {
-        vec4 screen_bed = screen_hit_radiance(hit.point, hit.face, colortex6);
+        vec4 screen_bed = screen_hit_radiance(hit.point, hit.face, colortex0);
         fallback = OpticalPath(screen_bed.rgb, length(hit.point - origin));
         if (screen_bed.a < 0.999) {
             float vertical_depth = max(0.01, origin.y - hit.point.y);
             WaterColumn column = WaterColumn(vertical_depth, extinction, sky_access);
-            vec3 world_bed = hit_radiance(hit, direction, column);
+            vec3 world_bed = shade_hit(hit, direction, column, transmitted_view).camera;
             fallback.radiance = mix(world_bed, screen_bed.rgb, screen_bed.a);
         }
     } else if (background.travel <= 0.0) {

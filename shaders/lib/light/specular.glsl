@@ -6,6 +6,12 @@ struct Highlight {
     float coherent_area;
 };
 
+// Relief can face away from a lamp, but cannot expose the back of
+// the supporting plane. Fade both lobes at its geometric horizon.
+float direct_cosine(vec3 face, vec3 shading, vec3 direction) {
+    return clamp(dot(shading, direction), 0.0, 2.0 * max(0.0, dot(face, direction)));
+}
+
 // The reflected image integrates the narrow peak. Represent only the
 // unresolved tail analytically, using the same roughness boundary as
 // mirror_fraction so the proxy cannot create a second image of the light.

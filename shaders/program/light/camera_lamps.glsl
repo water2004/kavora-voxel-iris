@@ -32,7 +32,7 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
 }
 
 // Only the camera resolves individual emitters and the projected shadow
-// buffer. A foreground water interface suppresses specular, not these lamps.
+// buffer. The incident direction is evaluated at the receiving surface.
 LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, SurfaceResponse response) {
     ProbeLighting probes = sample_probes(surface, RESIDUAL_LAMP_FIELD);
     vec3 regional = vec3(0.0);
@@ -56,7 +56,7 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
     for (int hand = 0; hand < 2; hand++) {
         HeldLight light;
         if (!held_light_at(hand, receiver, light)) continue;
-        float cosine = dot(normal, light.direction);
+        float cosine = direct_cosine(normal, highlight.normal, light.direction);
         if (cosine <= 0.0) continue;
         vec3 visibility = held_visibility(receiver, light.to_light, light.direction, HELD_LIGHT_RADIUS);
         vec3 incoming = light.radiance * visibility;
@@ -64,8 +64,7 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
         if (highlight.alpha2 > 0.0) {
             float radius_squared = HELD_LIGHT_RADIUS * HELD_LIGHT_RADIUS;
             float angular_radius_squared = radius_squared / (light.distance_squared + radius_squared);
-            specular += incoming * max(0.0, dot(highlight.normal, light.direction))
-                        * ggx(highlight, light.direction, angular_radius_squared);
+            specular += incoming * cosine * ggx(highlight, light.direction, angular_radius_squared);
         }
     }
     direct += held_diffuse;

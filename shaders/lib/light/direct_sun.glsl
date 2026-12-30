@@ -21,19 +21,15 @@ float foliage_response(int material_id, float cosine, float sun_height) {
 SunLighting sunlight(Surface surface, int material_id, float scattering, SolarVisibility visibility, Highlight highlight) {
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
-    vec3 light_direction = keyDir();
+    vec3 light_direction = visibility.submerged ? refracted_sun_direction(keyDir()) : keyDir();
     vec3 beam = keyLight();
     bool leaves = is_foliage(material_id);
     float cosine = dot(face_normal, light_direction);
     vec3 transmission = visibility.transmission;
     float canopy_light = visibility.canopy;
     vec3 specular = vec3(0.0);
-    if (visibility.submerged) {
-        cosine = dot(face_normal, refracted_sun_direction(light_direction));
-    } else if (cosine > 0.0 || leaves) {
-        float shading = max(0.0, dot(highlight.normal, light_direction));
-        // Apply the geometric horizon to specular and diffuse together.
-        shading = min(shading, 2.0 * max(0.0, cosine));
+    if (cosine > 0.0 || leaves) {
+        float shading = direct_cosine(face_normal, highlight.normal, light_direction);
         if (!leaves) cosine = shading;
         if (highlight.alpha2 > 0.0) {
             float angular_radius_squared = is_end ? 0.096 : SUN_RADIUS * SUN_RADIUS;

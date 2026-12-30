@@ -1,4 +1,5 @@
 #include "/lib/surface/finish.glsl"
+#include "/lib/water/medium.glsl"
 #include "/lib/surface/lab_pbr.glsl"
 
 // The rasterizer and the voxel tracer supply the same inputs. Normals
@@ -46,7 +47,17 @@ vec3 surface_emission(MaterialSample source, vec3 albedo) {
     return default_emission_gain(source.id, albedo, source.emission_level) * albedo;
 }
 
-SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {
+// LabPBR quotes dielectric F0 in air. The built-in alloys also retain a
+// dielectric fraction. Their conductor component has no recoverable IOR.
+float submerged_reflectance(float in_air) {
+    if (in_air <= 0.0) return 0.0;
+    const float water_amplitude = (1.0 - WATER_ETA) / (1.0 + WATER_ETA);
+    float amplitude = sqrt(in_air);
+    float relative = (amplitude - water_amplitude) / (1.0 - amplitude * water_amplitude);
+    return relative * relative;
+}
+
+SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool submerged) {
     vec3 albedo = source.base_color * source.base_color;
     SurfaceFinish finish = default_finish(source.id, albedo);
     vec4 specular = source.specular_map;
@@ -75,8 +86,12 @@ SurfaceMaterial evaluate_material(Surface surface, MaterialSample source) {
     finish.roughness = saturate(KV_ROUGHNESS * finish.roughness);
 
     // Wetting affects both reflected and emitted colour. Evaluate emission last.
-    float wet_film = saturate(wetness * KV_WET * smoothstep(0.8, 0.99, surface.sky_access)
+    float wet_film = submerged ? 0.0 : saturate(wetness * KV_WET * smoothstep(0.8, 0.99, surface.sky_access)
                               * max(0.0, surface.face_normal.y));
+    if (submerged && finish.metallic < 1.0) {
+        float in_air = finish.metallic > 0.0 ? 0.043 : finish.f0.x;
+        finish.f0 += (submerged_reflectance(in_air) - in_air) * (1.0 - finish.metallic);
+    }
     albedo *= 1.0 - 0.46 * wet_film * finish.porosity;
     finish.roughness = mix(finish.roughness, 0.08, wet_film * (1.0 - 0.7 * finish.porosity));
     float scattering = max(0.0, (specular.b * 255.0 - 65.0) / 190.0);

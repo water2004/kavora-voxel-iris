@@ -66,7 +66,13 @@ void main() {
                               block_and_corner.y, lighting.parallax_visibility, sky_light, block_and_corner.x);
     MaterialSample source =
         MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
-    SurfaceResponse response = surface_response(surface, source, dir_to_camera, !behind_water);
+    // A refracted camera path still has direct highlights. Reserve a
+    // mirror lobe only when the reflection pass can actually return it.
+    if (visibility.submerged && isEyeInWater == 0)
+        dir_to_camera = vec3(dir_to_camera.x * WATER_ETA, underwater_cosine(dir_to_camera.y),
+                             dir_to_camera.z * WATER_ETA);
+    int view_path = behind_water ? transmitted_view : camera_view;
+    SurfaceResponse response = surface_response(surface, source, dir_to_camera, visibility.submerged, view_path);
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND)
         irradiance = upsample_irradiance(pixel, opaque.position, flat_face_normal, response.highlight.normal);

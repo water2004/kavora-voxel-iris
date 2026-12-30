@@ -7,7 +7,7 @@
 
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
-uniform sampler2D colortex1, colortex2, colortex4, colortex6;
+uniform sampler2D colortex0, colortex1, colortex2, colortex4, colortex6;
 layout(rgba32f) uniform image2D colorimg21;
 layout(rgba16f) uniform image2D colorimg18;
 
@@ -49,7 +49,7 @@ void main() {
     SceneHit opaque = opaque_hit(uv);
     vec3 to_bed = opaque.position - water.position;
     bool behind = opaque.found && dot(to_bed, water.direction) > 0.0 && dot(to_bed, water.normal) <= 0.0;
-    vec3 bed_radiance = texelFetch(colortex6, pixel, 0).rgb;
+    vec3 bed_radiance = texelFetch(colortex0, pixel, 0).rgb;
     OpticalPath background = OpticalPath(bed_radiance, behind ? length(to_bed) : 0.0);
     float motion_tag;
     OpticalPath liquid = shade_water(background, water, vec2(pixel) + 0.5, motion_tag);
