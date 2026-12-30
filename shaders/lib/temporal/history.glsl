@@ -33,8 +33,7 @@ struct HistorySurface {
     float distance_to_eye;
 };
 
-HistorySurface previous_surface(sampler2D history_color, vec2 previous_uv) {
-    float tag = nearest_history(history_color, previous_uv).a;
+HistorySurface previous_surface(float tag) {
     bool actor = tag < FORWARD_HISTORY;
     bool sky = tag == SKY_HISTORY || tag == FORWARD_HISTORY;
     bool foliage = tag > SKY_HISTORY && tag < 0.0;

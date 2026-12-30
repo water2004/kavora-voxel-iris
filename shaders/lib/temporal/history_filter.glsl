@@ -1,7 +1,16 @@
 #include "/lib/temporal/cubic_kernel.glsl"
 
-vec3 sample_cubic_history(sampler2D history_color, vec2 previous_uv) {
+vec4 sample_cubic_history(sampler2D history_color, vec2 previous_uv) {
     CubicKernel kernel = cubic_kernel(previous_uv, vec2(textureSize(history_color, 0)));
+    // A cubic footprint crossing an actor silhouette would feed its
+    // colour into a stationary neighbour, even if the nearest tag agrees.
+    // Gather order is upper left, upper right, lower right, lower left.
+    vec4 tags = textureGather(history_color, kernel.gather_uv, 3);
+    bvec4 actors = lessThan(tags, vec4(FORWARD_HISTORY));
+    if (any(actors) && !all(actors)) return nearest_history(history_color, previous_uv);
+    bool right = kernel.inner_fraction.x >= 0.5;
+    float nearest_tag = kernel.inner_fraction.y >= 0.5 ? (right ? tags.y : tags.x) : (right ? tags.z : tags.w);
+
     // Gather the central four texels in OpenGL order. Take square roots
     // before blending so an intense highlight spreads less into dark pixels.
     vec2 opposite_fraction = 1.0 - kernel.inner_fraction;
@@ -30,5 +39,5 @@ vec3 sample_cubic_history(sampler2D history_color, vec2 previous_uv) {
 
     // Renormalize the remaining taps, then return to linear HDR.
     vec3 filtered_color = max(vec3(0.0), weighted_color / kernel.retained_weight);
-    return filtered_color * filtered_color;
+    return vec4(filtered_color * filtered_color, nearest_tag);
 }

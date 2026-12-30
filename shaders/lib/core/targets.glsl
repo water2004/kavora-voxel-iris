@@ -1,7 +1,7 @@
 // All scene inputs stay unlit until composite. Only layer 8 uses hardware blending.
 /* Iris reads the symbolic buffer formats before GLSL compilation.
 const int colortex0Format = RGBA16F;  // albedo and material AO, then camera radiance and roughness
-const int colortex1Format = RGBA16;   // shading normal and light, then water entry at window pixels
+const int colortex1Format = RGBA16;   // shading normal and light, then optical receiver at interfaces
 const int colortex2Format = RGBA8;    // LabPBR, then sharp energy and film or window reflectance
 const int colortex3Format = RGBA16;   // face normal, surface class, emission
 const int colortex4Format = RGBA8;    // interface color, then window print
@@ -37,6 +37,10 @@ const bool colortex21Clear = false;
 const int colortex22Format = RGBA32F;
 */
 const bool colortex22Clear = false;
+/* Opaque receiver motion, history class and changing sunlight at the hit pixel.
+const int colortex23Format = RGBA8;
+*/
+const bool colortex23Clear = false;
 #ifdef KV_DIFFUSE_TRACE
 /* Half-resolution diffuse histories:
    19 = incident RGB and estimated standard error.

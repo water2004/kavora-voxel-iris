@@ -7,12 +7,14 @@ struct SolarVisibility {
     vec3 transmission;
     float canopy;
     bool submerged;
+    float caustic_change; // fractional change in focused sunlight
 };
 
 // Refracted sunlight enters at the water surface. Outside the voxel
 // window the vertical water depth supplies the flat-interface path.
 vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec3 light_direction,
-                            vec3 underwater_direction, WaterColumn water) {
+                            vec3 underwater_direction, WaterColumn water, out float change) {
+    change = 0.0;
     float flat_distance = water.depth / underwater_direction.y;
     float water_distance = flat_distance;
     vec3 receiver_in_grid = camera_to_grid(camera_relative_position) + 0.025 * face_normal;
@@ -38,8 +40,13 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     }
     float footprint = render_pixel_span(length(camera_relative_position));
     if (footprint < 0.35) {
-        float gain = bed_caustic_gain(receiver_in_grid, light_direction, underwater_direction, water_distance);
-        transmission *= mix(1.0, gain, 1.0 - smoothstep(0.08, 0.35, footprint));
+        vec2 gain = bed_caustic_gain(receiver_in_grid, light_direction, underwater_direction, water_distance);
+        gain = mix(gain, vec2(1.0), smoothstep(0.08, 0.35, footprint));
+        // Carry the brighter beam and a signed relative delta. The ratio
+        // stays bounded even when the current caustic vanishes entirely.
+        float peak_gain = max(gain.x, gain.y);
+        transmission *= peak_gain;
+        change = peak_gain > 0.0 ? (gain.x - gain.y) / peak_gain : 0.0;
     }
     return transmission;
 }
@@ -51,17 +58,18 @@ SolarVisibility trace_sunlight(vec3 position, vec3 face, int material_id, float 
     vec3 light_direction = keyDir();
     if (water.depth > 0.0) {
         vec3 underwater_direction = refracted_sun_direction(light_direction);
-        vec3 transmission = submerged_transmission(position, face, light_direction, underwater_direction, water);
-        return SolarVisibility(transmission, 0.0, true);
+        float change;
+        vec3 transmission = submerged_transmission(position, face, light_direction, underwater_direction, water, change);
+        return SolarVisibility(transmission, 0.0, true, change);
     }
     bool leaves = is_foliage(material_id);
-    if (!leaves && dot(face, light_direction) <= 0.0) return SolarVisibility(vec3(0.0), 0.0, false);
+    if (!leaves && dot(face, light_direction) <= 0.0) return SolarVisibility(vec3(0.0), 0.0, false, 0.0);
     if (material_id == MAT_HAND) {
         float beam = height_visibility * smoothstep(0.0, 0.64, sky_access);
-        return SolarVisibility(vec3(beam), 0.0, false);
+        return SolarVisibility(vec3(beam), 0.0, false, 0.0);
     }
     SunShadow shadow = sample_sun_shadow(position, leaves ? light_direction : face, shadow_samples);
     float incident = height_visibility * cloudShadow(position);
     return SolarVisibility(incident * solar_visibility(shadow, position, sky_access),
-                           incident * shadow.coverage * shadow.canopy, false);
+                           incident * shadow.coverage * shadow.canopy, false, 0.0);
 }

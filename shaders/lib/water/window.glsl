@@ -26,7 +26,7 @@ bool window_screen_hit(GlassExit leaving, SceneHit opaque, out ScreenHit hit) {
 }
 
 WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLayer layer,
-                        vec4 sprite, SceneHit opaque, vec3 background, int background_material) {
+                        vec4 sprite, SceneHit opaque, vec3 background, inout vec4 receiver) {
     float front_distance = length(position);
     WindowPath path = unobstructed_window(background, front_distance);
     bool wet = isEyeInWater == 1;
@@ -80,11 +80,11 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
         path.transmission *= through;
         if (!found && !visible) {
             if (opaque.found && dot(incoming, leaving.direction) > 0.999999) {
-                if (background_material == MAT_ENTITY) path.target = window_actor;
                 float untracked = length(opaque.position - leaving.position);
                 path.apparent_distance += untracked;
                 path.air_distance += untracked;
             } else {
+                receiver = static_receiver;
                 path.target = window_sky;
                 path.endpoint = leaving.direction;
                 path.apparent_distance += 1e4;
@@ -122,17 +122,18 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
         vec3 receiver_face = found ? hit.face : vec3(0.0);
         // Motion follows the same taps that supplied transmitted light.
         // The opaque pixel directly behind the pane can be a different object.
-        bool actor;
-        vec4 receiver = screen_hit_radiance(receiver_position, receiver_face, colortex0, actor);
-        path.endpoint = receiver.rgb;
-        if (found && receiver.a < 0.999)
-            path.endpoint = mix(shade_hit(hit, leaving.direction, DRY, transmitted_view).camera, receiver.rgb, receiver.a);
-        else if (!found && receiver.a <= 0.0) {
+        vec4 sampled = screen_hit_radiance(receiver_position, receiver_face, colortex0, receiver);
+        path.endpoint = sampled.rgb;
+        if (found && sampled.a < 0.999) {
+            Shading world = shade_hit(hit, leaving.direction, DRY, transmitted_view);
+            path.endpoint = mix(world.camera, sampled.rgb, sampled.a);
+            vec4 world_receiver = receiver_motion(cell_material(hit.cell.x), vec2(0.0), world.light_change);
+            receiver = combine_receivers(world_receiver, receiver, sampled.a);
+        } else if (!found && sampled.a <= 0.0) {
             ivec2 source_pixel = ivec2(screen.uv * renderSize());
             path.endpoint = texelFetch(colortex0, source_pixel, 0).rgb;
-            actor = unpack_surface_id(texelFetch(colortex3, source_pixel, 0)) == MAT_ENTITY;
+            receiver = texelFetch(colortex23, source_pixel, 0);
         }
-        if (actor) path.target = window_actor;
         break;
     }
     path.on_print = print_distance > 0.0;

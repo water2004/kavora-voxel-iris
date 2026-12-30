@@ -7,7 +7,8 @@
 
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
-uniform sampler2D colortex0, colortex1, colortex2, colortex4, colortex6;
+layout(rgba16) uniform image2D colorimg1;
+uniform sampler2D colortex0, colortex2, colortex4, colortex6;
 layout(rgba32f) uniform image2D colorimg21;
 layout(rgba16f) uniform image2D colorimg18;
 
@@ -33,7 +34,7 @@ void main() {
         if (!reaches_water(target)) return;
         vec4 endpoint = imageLoad(colorimg21, pixel);
         air_distance = endpoint.a;
-        vec4 axes = texelFetch(colortex1, pixel, 0);
+        vec4 axes = imageLoad(colorimg1, pixel);
         vec3 direction = octDecode(axes.xy);
         vec3 normal = target == window_water ? octDecode(axes.zw) : vec3(0.0);
         ivec3 cell = ivec3(floor(camera_to_grid(endpoint.xyz) + 0.0005 * direction));
@@ -50,7 +51,8 @@ void main() {
     vec3 to_bed = opaque.position - water.position;
     bool behind = opaque.found && dot(to_bed, water.direction) > 0.0 && dot(to_bed, water.normal) <= 0.0;
     vec3 bed_radiance = texelFetch(colortex0, pixel, 0).rgb;
-    OpticalPath background = OpticalPath(bed_radiance, behind ? length(to_bed) : 0.0);
+    vec4 receiver = behind ? texelFetch(colortex23, pixel, 0) : static_receiver;
+    OpticalPath background = OpticalPath(bed_radiance, behind ? length(to_bed) : 0.0, receiver);
     float motion_tag;
     OpticalPath liquid = shade_water(background, water, vec2(pixel) + 0.5, motion_tag);
     if (through_glass) {
@@ -62,5 +64,6 @@ void main() {
             imageStore(colorimg18, pixel, transmission);
         }
     }
+    imageStore(colorimg1, pixel, liquid.receiver);
     imageStore(colorimg21, pixel, vec4(liquid.radiance, through_glass ? air_distance : motion_tag));
 }

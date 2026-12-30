@@ -133,7 +133,10 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, vec
     bool receiver_edited = receiver_was_edited(motion, previous, face, expected_distance, distance_error);
     if (receiver_edited && distance_error > edited_depth_break) history_weight = 0.0;
 
-    float light_change = motion.sky ? 0.0 : held_light_change(motion.position);
+    // Focused sunlight slides over otherwise fixed surfaces. Compare
+    // both light fields at the same point, independent of camera motion.
+    float light_change = motion.sky ? 0.0 : max(held_light_change(motion.position),
+                                               1.0 - exp2(-8.0 * motion.light_change));
     history_weight *= 1.0 - light_change;
     if (motion.actor != previous.actor)
         history_weight = 0.0;
@@ -165,10 +168,11 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     bool inside_screen = all(lessThan(abs(previous_uv - 0.5), vec2(0.5)));
     if (camera_travel >= 12.0 || !motion.in_front || !inside_screen) return color;
 
-    vec3 previous_color = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
-                                               : textureLod(colortex10, previous_uv, 0.0).rgb;
+    vec4 history = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
+                                        : nearest_history(colortex10, previous_uv);
+    vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
-    HistorySurface previous = previous_surface(colortex10, previous_uv);
+    HistorySurface previous = previous_surface(history.a);
     vec3 face = current_sample.w >= GLASS_TAG ? octDecode(texelFetch(colortex5, pixel, 0).xy)
                                                : octDecode(texelFetch(colortex3, pixel, 0).xy);
     HistoryValidity validity = assess_history(motion, previous, face, camera_travel, float(render_size.y));
@@ -184,6 +188,8 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // The clipping decision is separate. Thin edges can miss the whole
     // current 3x3 footprint at one jitter phase and still be valid.
     vec3 clamped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
+    bool moving_interface = (motion.liquid || current_sample.w >= GLASS_TAG) && (motion.foliage || previous.foliage);
+    if (moving_interface && motion.foliage != previous.foliage) history_weight = 0.0;
     bool stable_geometry =
         !motion.actor && !previous.actor && !motion.liquid && (!neighborhood.only_sky || !previous.sky);
     // A glass edit can affect only a fraction of the lamp as seen from
@@ -210,6 +216,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
                                 * (1.0 - smoothstep(0.005, 0.025, validity.distance_error));
     }
     unclipped_weight = max(unclipped_weight, water_history_support);
+    if (moving_interface) unclipped_weight = 0.0;
     unclipped_weight *= 1.0 - validity.light_change;
     vec3 history_to_blend = mix(clamped_history, previous_color, unclipped_weight);
 

@@ -8,9 +8,6 @@ const float ACTOR_TAG = 0.5;
 const float OPAQUE_TAG = 1.0;
 const float WATER_TAG = 2.0;
 const float GLASS_TAG = 4.0;
-// The optical depth ratio includes both endpoints. Leave a full unit
-// between ranges so half-float rounding never changes the receiver class.
-const float GLASS_ACTOR_TAG = 6.0;
 const float CLOUD_DISTANCE_SCALE = 4096.0;
 bool is_water_tag(float tag) {
     return tag > 1.5 && tag < GLASS_TAG;
@@ -44,11 +41,10 @@ float water_distance_ratio(float tag) {
 
 // A frame or overlay stays at the front depth (4). A transmitted
 // background moves progressively less as its apparent depth increases.
-float glass_tag(float front_distance, float apparent_distance, bool actor) {
-    float base = actor ? GLASS_ACTOR_TAG : GLASS_TAG;
-    return base + 1.0 - clamp(front_distance / max(0.001, apparent_distance), 0.0, 1.0);
+float glass_tag(float front_distance, float apparent_distance) {
+    return GLASS_TAG + 1.0 - clamp(front_distance / max(0.001, apparent_distance), 0.0, 1.0);
 }
 
 float glass_displacement(float tag) {
-    return tag - (tag >= GLASS_ACTOR_TAG ? GLASS_ACTOR_TAG : GLASS_TAG);
+    return tag - GLASS_TAG;
 }

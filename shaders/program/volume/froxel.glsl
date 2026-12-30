@@ -103,7 +103,7 @@ float underwater_shaft_gain(vec3 receiver_in_grid, vec3 to_light, vec3 to_surfac
     float strength = caustic_strength(to_light.y, vertical_depth);
     float gain = 1.0;
     if (strength != 0.0)
-        gain = min(2.6, caustic_gain(entry_xz, swell_slope, to_light, to_surface, vertical_depth, strength));
+        gain = min(2.6, caustic_gain(entry_xz, swell_slope, to_light, to_surface, vertical_depth, strength).x);
     float detail = 1.0 - smoothstep(0.17, 0.8, length(footprint));
     float coherence = smoothstep(0.2, 3.0, water_distance) * (1.0 - smoothstep(29.0, 49.0, water_distance));
     return mix(1.0, shafts * mix(1.0, gain, 0.82 * detail), coherence);

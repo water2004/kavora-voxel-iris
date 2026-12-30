@@ -3,11 +3,15 @@
 #include "/lib/light/secondary.glsl"
 #include "/lib/world/screen_trace.glsl"
 
+#include "/lib/temporal/receiver.glsl"
+uniform sampler2D colortex23;
+
 // Paths start at the interface in camera-relative world coordinates.
 // Travel is in blocks along the outgoing ray, independent of camera range.
 struct OpticalPath {
     vec3 radiance;
     float travel;
+    vec4 receiver;
 };
 
 // A sky miss carries a finite distance for optical reprojection.
@@ -19,13 +23,15 @@ float screen_path(vec3 origin, vec3 direction, bool underwater, sampler2D radian
     float confidence =
         trace_screen_ray(origin, direction, underwater ? 40.0 : 96.0, glossy_trace, underwater, hit);
     path.travel = hit.travel;
+    path.receiver = confidence > 0.0 ? texelFetch(colortex23, ivec2(hit.uv * renderSize()), 0) : static_receiver;
     path.radiance = confidence > 0.0 ? textureLod(radiance, sceneUV(hit.uv), 0.0).rgb : vec3(0.0);
     return confidence;
 }
 
 OpticalPath blend_paths(OpticalPath fallback, OpticalPath screen, float confidence) {
     return OpticalPath(mix(fallback.radiance, screen.radiance, confidence),
-                       mix(fallback.travel, screen.travel, confidence));
+                       mix(fallback.travel, screen.travel, confidence),
+                       combine_receivers(fallback.receiver, screen.receiver, confidence));
 }
 
 // Find the closest point on a short channel as seen along the reflected
@@ -65,10 +71,10 @@ OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope
     OpticalHit hit;
     OpticalPath fallback;
     if (trace_world_ray(origin, direction, 54.0, hit)) {
-        fallback = OpticalPath(reflected_hit_radiance(hit, direction), length(hit.point - origin));
+        fallback = OpticalPath(reflected_hit_radiance(hit, direction), length(hit.point - origin), static_receiver);
     } else {
         vec3 sky = reflectedSky(direction, slope_deviation, pixel_center) * smoothstep(0.0, 0.86, sky_access);
-        fallback = OpticalPath(sky, sky_path_length);
+        fallback = OpticalPath(sky, sky_path_length, static_receiver);
     }
     if (lit) fallback.radiance += reflected_channel(origin, direction, fallback.travel, slope_deviation);
     return blend_paths(fallback, screen, confidence);

@@ -12,11 +12,11 @@ vec2 entry_swell_slope(vec2 entry_xz) {
     return textureLod(swellTex, fract(entry_xz / swell_period), 0.0).zw;
 }
 
-float sample_caustic_volume(vec3 uvw) {
+vec2 sample_caustic_volume(vec3 uvw) {
     vec3 texel_position = vec3(fract(uvw.xy) * float(caustic_resolution), uvw.z * float(caustic_layers)) - 0.5;
     ivec3 base_texel = ivec3(floor(texel_position));
     vec3 fraction = fract(texel_position);
-    float gain = 0.0;
+    vec2 gain = vec2(0.0);
     // Trilinear interpolation visits the eight corners of one cell.
     for (int corner = 0; corner < 8; corner++) {
         ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
@@ -36,24 +36,24 @@ float caustic_strength(float sun_height, float vertical_depth) {
 
 // Swell displaces the entry point over its own longer period. The shorter
 // chop band supplies the focused light, scaled to the local wind strength.
-float caustic_gain(vec2 entry_xz, vec2 swell_slope, vec3 to_light, vec3 to_surface,
+vec2 caustic_gain(vec2 entry_xz, vec2 swell_slope, vec3 to_light, vec3 to_surface,
                    float vertical_depth, float strength) {
     float wind = waveStrength(entry_xz);
     vec2 tilt = swell_slope * wind * KV_SWELL;
     vec2 chop_origin = entry_xz - vertical_depth * caustic_deflection(tilt, to_light, to_surface);
     float depth_in_layers = vertical_depth * wind * KV_CHOP / (caustic_layer_spacing * caustic_reference_wind);
     float layer_center = clamp(depth_in_layers - 0.5, 0.5, float(caustic_layers) - 0.5);
-    float gain = sample_caustic_volume(vec3(chop_origin / caustic_period, layer_center / float(caustic_layers)));
-    return max(0.0, mix(1.0, gain, strength * min(1.0, depth_in_layers)));
+    vec2 gain = sample_caustic_volume(vec3(chop_origin / caustic_period, layer_center / float(caustic_layers)));
+    return max(vec2(0.0), mix(vec2(1.0), gain, strength * min(1.0, depth_in_layers)));
 }
 
 // On the bed, skip the swell lookup when the caustic is not visible.
 // In the water column the broad shafts need that same lookup regardless.
-float bed_caustic_gain(vec3 receiver_in_grid, vec3 to_light, vec3 to_surface, float water_distance) {
-    if (water_distance <= 0.0) return 1.0;
+vec2 bed_caustic_gain(vec3 receiver_in_grid, vec3 to_light, vec3 to_surface, float water_distance) {
+    if (water_distance <= 0.0) return vec2(1.0);
     float vertical_depth = water_distance * to_surface.y;
     float strength = caustic_strength(to_light.y, vertical_depth);
-    if (strength == 0.0) return 1.0;
+    if (strength == 0.0) return vec2(1.0);
     vec2 entry_xz = water_entry_xz(receiver_in_grid, to_surface, water_distance);
     return caustic_gain(entry_xz, entry_swell_slope(entry_xz), to_light, to_surface, vertical_depth, strength);
 }

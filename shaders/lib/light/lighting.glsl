@@ -26,6 +26,7 @@ struct Shading {
     vec3 transmittance;
     float roughness;
     float film;
+    float light_change;
 };
 
 // Crossed plants have no actual volume at the root. Approximate its
@@ -100,6 +101,16 @@ Shading shade_surface(Surface surface, int material_id, SurfaceResponse response
                       SolarVisibility visibility, vec4 traced_irradiance, bool transient_light) {
     SurfaceMaterial material = response.material;
     SunLighting sun = sunlight(surface, material_id, material.scattering, visibility, response.highlight);
+    // Recover current sunlight before mixing in unrelated light sources.
+    // Only a change in visible direct light should invalidate history.
+    float changed_sunlight = 0.0;
+    if (visibility.caustic_change != 0.0) {
+        changed_sunlight = abs(visibility.caustic_change) * luminance(response.diffuse * sun.diffuse + sun.specular);
+        float current_fraction = 1.0 + min(0.0, visibility.caustic_change);
+        sun.diffuse *= current_fraction;
+        sun.specular *= current_fraction;
+        sun.transmission *= current_fraction;
+    }
     if (transient_light && flash_active()) {
         vec3 direction;
         vec3 incident = storm_irradiance(surface.position, surface.sky_access, direction);
@@ -141,7 +152,8 @@ Shading shade_surface(Surface surface, int material_id, SurfaceResponse response
         camera = outgoing;
         response.mirror = vec3(0.0);
     }
+    float light_change = changed_sunlight > 0.0 ? saturate(changed_sunlight / max(0.001, luminance(camera))) : 0.0;
     return Shading(ambient * KV_BOUNCE, outgoing, emitted, camera, response.mirror, sun.transmission,
-                  response.roughness, material.wet_film);
+                  response.roughness, material.wet_film, light_change);
 }
 #endif

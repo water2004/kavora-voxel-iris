@@ -17,16 +17,19 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPa
     OpticalHit hit;
     OpticalPath fallback = background;
     if (trace_world_ray(origin, direction, 36.0, hit)) {
-        vec4 screen_bed = screen_hit_radiance(hit.point, hit.face, colortex0);
-        fallback = OpticalPath(screen_bed.rgb, length(hit.point - origin));
+        vec4 bed_receiver;
+        vec4 screen_bed = screen_hit_radiance(hit.point, hit.face, colortex0, bed_receiver);
+        fallback = OpticalPath(screen_bed.rgb, length(hit.point - origin), bed_receiver);
         if (screen_bed.a < 0.999) {
             float vertical_depth = max(0.01, origin.y - hit.point.y);
             WaterColumn column = WaterColumn(vertical_depth, extinction, sky_access);
-            vec3 world_bed = shade_hit(hit, direction, column, transmitted_view).camera;
-            fallback.radiance = mix(world_bed, screen_bed.rgb, screen_bed.a);
+            Shading world_bed = shade_hit(hit, direction, column, transmitted_view);
+            vec4 world_receiver = receiver_motion(cell_material(hit.cell.x), vec2(0.0), world_bed.light_change);
+            fallback.receiver = combine_receivers(world_receiver, bed_receiver, screen_bed.a);
+            fallback.radiance = mix(world_bed.camera, screen_bed.rgb, screen_bed.a);
         }
     } else if (background.travel <= 0.0) {
-        fallback = OpticalPath(vec3(0.0), 32.0);
+        fallback = OpticalPath(vec3(0.0), 32.0, static_receiver);
     }
     fallback.radiance = apply_water_medium(fallback.radiance, fallback.travel, medium);
     return blend_paths(fallback, screen, confidence);
@@ -84,7 +87,7 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_cen
     if (submerged) water_direction = view_ray;
     OpticalPath water = trace_water(surface_position - 0.01 * outward_normal, normalize(water_direction),
                                     sky_access, background, entry.extinction);
-    OpticalPath air = OpticalPath(vec3(0.0), sky_path_length);
+    OpticalPath air = OpticalPath(vec3(0.0), sky_path_length, static_receiver);
     if (trace_above) {
         if (horizontal_surface) air_direction.y = max(0.002, air_direction.y);
         air = trace_air(surface_position + outward_normal * 0.015, normalize(air_direction), sky_access,
@@ -92,9 +95,15 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_cen
     }
 
     // Reproject the path contributing most of the visible light.
-    bool water_dominates = luminance(water.radiance) * (1.0 - air_weight) > luminance(air.radiance) * air_weight;
+    float water_light = luminance(water.radiance) * (1.0 - air_weight);
+    float air_light = luminance(air.radiance) * air_weight;
+    bool water_dominates = water_light > air_light;
     bool transmitted = water_dominates != view_from_below;
     float travel = water_dominates ? water.travel : air.travel;
     motion_tag = water_tag(transmitted, camera_distance / max(0.001, camera_distance + travel));
-    return OpticalPath(mix(water.radiance, air.radiance, air_weight), travel);
+    // The wind vector must belong to the same path as the optical depth.
+    vec4 receiver = water_dominates ? water.receiver : air.receiver;
+    float air_share = air_light / max(1e-6, water_light + air_light);
+    receiver.w = mix(water.receiver.w, air.receiver.w, air_share);
+    return OpticalPath(mix(water.radiance, air.radiance, air_weight), travel, receiver);
 }

@@ -3,7 +3,7 @@
 // 18.rgb = transmission, 18.a = apparent depth for motion.
 // 21.rgb = camera light, sky direction or water point, 21.a = distance for fog.
 //  2.rgb = sqrt(reflectance), 2.a = endpoint type.
-//  1.xy/zw = outgoing direction and water normal at a wet endpoint.
+//  1 = receiver motion. Wet endpoints temporarily store direction and water normal.
 //  4.rgb = print radiance, 4.a = whether the print owns motion.
 // The water pass replaces a wet endpoint with its shaded radiance,
 // preserving the air distance for fog. At direct water pixels 21 stores
@@ -12,7 +12,6 @@ const int window_surface = 0;
 const int window_sky = 1;
 const int window_water = 2;
 const int window_submerged = 3;
-const int window_actor = 4;
 
 struct WindowPath {
     vec3 transmission;

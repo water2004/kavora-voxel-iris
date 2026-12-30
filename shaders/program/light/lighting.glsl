@@ -4,6 +4,7 @@
 #include "/program/light/camera_lamps.glsl"
 #include "/lib/sky/sky.glsl"
 #include "/lib/sky/weather.glsl"
+#include "/lib/temporal/receiver.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
@@ -13,6 +14,7 @@ uniform sampler2D colortex1, colortex3, colortex12, colortex22;
 // The neighbouring normal samples for GI stay read-only in colortex1.
 // After shading, 0 holds camera light and roughness, 2 holds sqrt(mirror)
 // and wet film, and 6 supplies outgoing radiance to other rays.
+layout(rgba8) uniform writeonly image2D colorimg23;
 layout(rgba16f) uniform image2D colorimg0;
 layout(rgba8) uniform image2D colorimg2;
 layout(rgba16f) uniform writeonly image2D colorimg6;
@@ -27,6 +29,7 @@ void main() {
     SceneHit opaque = opaque_hit(uv);
     if (!opaque.found) {
         vec4 sky = vec4(skyRadiance(worldRay(uv), vec2(pixel) + 0.5), 0.0);
+        imageStore(colorimg23, pixel, static_receiver);
         imageStore(colorimg6, pixel, sky);
         imageStore(colorimg0, pixel, KV_DEBUG == 8 ? vec4(0.0) : sky);
         imageStore(colorimg2, pixel, vec4(0.0));
@@ -54,7 +57,7 @@ void main() {
     bool behind_water = material_id != MAT_HAND && is_water_material(interface_id);
     if (is_overworld) {
         vec4 beam = texelFetch(colortex22, pixel, 0);
-        visibility = SolarVisibility(beam.rgb, max(0.0, beam.a), beam.a < 0.0);
+        visibility = SolarVisibility(beam.rgb, max(0.0, beam.a), beam.a < 0.0, beam.a < 0.0 ? beam.a + 2.0 : 0.0);
         // A lake bed seen through glass has the window's front depth.
         if (isEyeInWater == 0 && is_window_glass(interface_id)) behind_water = visibility.submerged;
     } else {
@@ -85,6 +88,8 @@ void main() {
     // rays to resolve this lamp in the world, where emission is separable.
     float range = material_id == MAT_HAND ? 0.0 : length(opaque.position);
     if (owner.present) range = -range;
+    imageStore(colorimg23, pixel, receiver_motion(material_id, unpack_wind_motion(extra_surface_data),
+                                               shaded.light_change));
     imageStore(colorimg6, pixel, vec4(shaded.outgoing, range));
     imageStore(colorimg0, pixel, vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness));
     imageStore(colorimg2, pixel, vec4(sqrt(shaded.sharp), shaded.film));

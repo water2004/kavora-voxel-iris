@@ -2,7 +2,7 @@
 #include "/lib/world/directory.glsl"
 #include "/lib/light/held_lights.glsl"
 #include "/lib/sky/lightning.glsl"
-uniform sampler2D colortex3, colortex7, colortex8, colortex9, colortex10, colortex11;
+uniform sampler2D colortex1, colortex23, colortex3, colortex7, colortex8, colortex9, colortex10, colortex11;
 #include "/program/post/motion.glsl"
 #include "/lib/temporal/history.glsl"
 in vec2 uv;

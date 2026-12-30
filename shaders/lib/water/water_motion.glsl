@@ -39,7 +39,7 @@ vec3 lobeSlope(vec3 view_direction, vec3 wave_normal, float eta, float normal_sc
 // Find the horizontal displacement of the water point whose outgoing ray
 // still intersects the same object from the previous camera. Minimize the
 // angular residual in the tangent plane with damping for folded highlights.
-vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
+vec2 opticalOffset(vec3 eye_offset, float surface_tag, vec3 receiver_delta, out float confidence) {
     bool transmitted = water_transmitted(surface_tag);
     float distance_ratio = water_distance_ratio(surface_tag);
     float view_distance = length(eye_offset);
@@ -71,6 +71,8 @@ vec2 opticalOffset(vec3 eye_offset, float surface_tag, out float confidence) {
     vec3 angular_error = (1.0 - distance_ratio)
                          * lobeSlope(view_direction, wave_normal, eta, normal_scale, scale_derivative,
                                      orthogonal(camera_displacement(), view_direction), wave_motion);
+    // Match the moving endpoint as well as the changing wave slope.
+    angular_error -= distance_ratio * orthogonal(receiver_delta, outgoing_direction);
     vec3 jacobian[2];
     for (int axis_index = 0; axis_index < 2; axis_index++) {
         vec3 axis_step = axis_index == 0 ? vec3(1, 0, 0) : vec3(0, 0, 1);

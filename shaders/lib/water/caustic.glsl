@@ -24,10 +24,15 @@ int caustic_index(ivec3 texel) {
     return wrapped.x + caustic_resolution * (wrapped.y + caustic_resolution * texel.z);
 }
 
-float filtered_caustic(int index) {
-    return uintBitsToFloat(caustic_data[caustic_texel_count + index]);
+// Both gains follow the same parcel of water. Comparing them here
+// separates changing illumination from a moving eye or jittered receiver.
+vec2 filtered_caustic(int index) {
+    return unpackHalf2x16(caustic_data[caustic_texel_count + index]);
 }
 
 void store_filtered_caustic(int index, float gain) {
-    caustic_data[caustic_texel_count + index] = floatBitsToUint(gain);
+    float previous_gain = filtered_caustic(index).x;
+    // The first dispatch can see uninitialized storage.
+    if (!(previous_gain >= 0.0 && previous_gain <= 65504.0)) previous_gain = gain;
+    caustic_data[caustic_texel_count + index] = packHalf2x16(vec2(gain, previous_gain));
 }

@@ -6,7 +6,8 @@
 
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
-uniform sampler2D colortex0;
+uniform sampler2D colortex0, colortex23;
+#include "/lib/temporal/receiver.glsl"
 layout(rgba8) uniform image2D colorimg4;
 layout(rgba16f) uniform writeonly image2D colorimg18;
 layout(rgba32f) uniform writeonly image2D colorimg21;
@@ -33,11 +34,14 @@ void main() {
     if (max(max(abs(normal.x), abs(normal.y)), abs(normal.z)) > 0.99999) normal = round(normal);
     vec4 sprite = imageLoad(colorimg4, pixel);
     vec3 background = texelFetch(colortex0, pixel, 0).rgb;
+    vec4 receiver = texelFetch(colortex23, pixel, 0);
     WindowPath path = trace_window(front.position, ray, normal, layer, sprite, opaque_hit(uv), background,
-                                   background_material);
+                                   receiver);
     if (reaches_water(path.target)) {
         vec2 boundary = path.target == window_water ? octEncode(path.boundary) : vec2(0.5);
         imageStore(colorimg1, pixel, vec4(octEncode(path.direction), boundary));
+    } else {
+        imageStore(colorimg1, pixel, receiver);
     }
     // All five stores are private to this pixel. No neighbor samples its
     // original sprite after this point. Store the print in bounded RGB.
