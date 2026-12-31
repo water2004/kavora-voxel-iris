@@ -92,6 +92,20 @@ int receiver_tile_index(vec3 receiver_position) {
     return receiver_tile_index(clamp(ivec3(floor(receiver_position)), ivec3(0), voxel_extent - 1));
 }
 
+// A pixel can lie on a tile boundary. Locate its biased receiver once,
+// but keep the emitting block on its original side of the face.
+struct LampReceiver {
+    vec3 position;
+    ivec3 cell;
+    int tile;
+    LampOwner owner;
+};
+
+LampReceiver locate_lamp_receiver(vec3 grid_position, vec3 normal, LampOwner owner) {
+    vec3 position = grid_position + normal * lamp_receiver_bias;
+    return LampReceiver(position, ivec3(floor(position)), receiver_tile_index(position), owner);
+}
+
 // Use the same XZY order for the 27-bit neighborhood here and in prepare6.
 ivec3 neighbor_tile_offset(int index) {
     return ivec3(index % 3, index / 9, (index / 3) % 3) - 1;

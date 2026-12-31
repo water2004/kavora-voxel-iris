@@ -29,14 +29,15 @@ float aperture_budget(vec3 unoccluded, float background, float field_radiance) {
     return mix(1.0, samples, smoothstep(0.0, 1.0, share * samples));
 }
 
-void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, inout vec3 diffuse_light,
-                      float isolated, LampFootprint footprint, Highlight specular_lobe, vec3 albedo, float background,
-                      out vec3 specular) {
-    specular = vec3(0.0);
+// Start with the directional field and the projection grid. The aperture
+// budget compares a lamp against this baseline before any direct additions,
+// so the order in which candidates arrive cannot change its sample count.
+void accumulate_near_lamps(LampReceiver receiver, Surface surface, LampFootprint footprint, float isolated,
+                           Highlight specular_lobe, vec3 albedo, inout LocalLighting lighting) {
     LampCandidates candidates;
-    if (!select_lamps(receiver_position, surface.face_normal, footprint.base, candidates)) return;
-    ivec3 receiver = ivec3(floor(receiver_position));
-    float field_radiance = peak(albedo * diffuse_light * KV_LAMPS);
+    if (!select_lamps(receiver, surface.face_normal, footprint.base, candidates)) return;
+    float background = 0.01 + peak(lighting.ambient * albedo);
+    float field_radiance = peak(albedo * lighting.diffuse * KV_LAMPS);
     ivec3 cell;
     bool clear_path;
     BlockLamp lamp;
@@ -47,7 +48,7 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
     for (;;) {
         if (lamp.parts == 0u) {
             if (!next_candidate(candidates, cell, clear_path)) break;
-            if (owner.present && cell == owner.cell) continue;
+            if (receiver.owner.present && cell == receiver.owner.cell) continue;
             PreparedLamp record = prepared_lamp(cell);
             // Every part of an emitter has the same probe footprint.
             // Reject the whole source before decoding any of its faces.
@@ -58,7 +59,7 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
             lamp = record.source;
         }
         LampGeometry shape = take_lamp_part(lamp);
-        vec3 to_light = vec3(cell) + shape.center - receiver_position;
+        vec3 to_light = vec3(cell) + shape.center - receiver.position;
         float distance_squared = dot(to_light, to_light);
         vec3 light_direction = to_light * inversesqrt(max(0.0001, distance_squared));
         float plane_cosine = dot(surface.face_normal, light_direction);
@@ -75,12 +76,12 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
             highlight = specular_cosine * ggx(specular_lobe, light_direction, angular_radius_squared);
         }
         incoming *= detail_share;
-        if (cell != receiver && !clear_path) {
+        if (cell != receiver.cell && !clear_path) {
             vec3 unoccluded = (diffuse_cosine * albedo + highlight) * incoming;
             float samples = aperture_budget(unoccluded, background, field_radiance);
-            incoming *= lamp_visibility(receiver_position, to_light, cell, shape, samples);
+            incoming *= lamp_visibility(receiver.position, to_light, cell, shape, samples);
         }
-        diffuse_light += incoming * diffuse_cosine;
-        specular += incoming * highlight;
+        lighting.diffuse += incoming * diffuse_cosine;
+        lighting.specular += incoming * highlight;
     }
 }

@@ -10,6 +10,19 @@ struct SolarVisibility {
     float caustic_change; // fractional change in focused sunlight
 };
 
+// Colortex22 carries the result from camera visibility to surface lighting.
+// A submerged receiver has no canopy term. Its signed caustic delta
+// occupies [-3,-1], leaving zero and positive values for dry surfaces.
+vec4 pack_solar_visibility(SolarVisibility visibility) {
+    float tag = visibility.submerged ? visibility.caustic_change - 2.0 : visibility.canopy;
+    return vec4(visibility.transmission, tag);
+}
+
+SolarVisibility unpack_solar_visibility(vec4 beam) {
+    bool submerged = beam.a < 0.0;
+    return SolarVisibility(beam.rgb, max(0.0, beam.a), submerged, submerged ? beam.a + 2.0 : 0.0);
+}
+
 // Refracted sunlight enters at the water surface. Outside the voxel
 // window the vertical water depth supplies the flat-interface path.
 vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec3 light_direction,

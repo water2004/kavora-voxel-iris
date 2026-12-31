@@ -57,8 +57,7 @@ void main() {
     int interface_id = visible_interface(pixel, front_depth(uv)).material;
     bool behind_water = material_id != MAT_HAND && is_water_material(interface_id);
     if (is_overworld) {
-        vec4 beam = texelFetch(colortex22, pixel, 0);
-        visibility = SolarVisibility(beam.rgb, max(0.0, beam.a), beam.a < 0.0, beam.a < 0.0 ? beam.a + 2.0 : 0.0);
+        visibility = unpack_solar_visibility(texelFetch(colortex22, pixel, 0));
         // A lake bed seen through glass has the window's front depth.
         if (isEyeInWater == 0 && is_window_glass(interface_id)) behind_water = visibility.submerged;
     } else {

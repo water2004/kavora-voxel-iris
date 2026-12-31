@@ -5,11 +5,11 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
 
-vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint footprint, out vec3 moment) {
+vec3 project_sources(LampReceiver receiver, vec3 normal, LampFootprint footprint, out vec3 moment) {
     moment = vec3(0.0);
     vec3 irradiance = vec3(0.0);
-    ivec3 cell = ivec3(floor(receiver));
-    int tile = receiver_tile_index(cell);
+    ivec3 cell = receiver.cell;
+    int tile = receiver.tile;
     uint remaining_pages = lamp_tiles[tile].projected_pages;
     int page = 0;
     uint remaining_bricks = 0u;
@@ -36,7 +36,7 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
             int address = 32 * page + findLSB(remaining_bricks);
             remaining_bricks &= remaining_bricks - 1u;
             brick_origin = source_brick_origin(receiver_tile_origin(cell), address);
-            vec3 center = vec3(brick_origin) + 2.0 - receiver;
+            vec3 center = vec3(brick_origin) + 2.0 - receiver.position;
             vec3 gap = max(abs(center) - 2.0, vec3(0.0));
             if (dot(gap, gap) >= LAMP_RADIUS * LAMP_RADIUS ||
                 dot(center, normal) + 2.0 * dot(abs(normal), vec3(1.0)) <= 0.0) continue;
@@ -45,14 +45,14 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
 
         if (lamp.parts == 0u) {
             emitter_cell = take_lamp_cell(remaining_sources, brick_origin);
-            if (emitter_cell == cell || (owner.present && emitter_cell == owner.cell)) continue;
+            if (emitter_cell == cell || (receiver.owner.present && emitter_cell == receiver.owner.cell)) continue;
             PreparedLamp record = prepared_lamp(emitter_cell);
             lamp = record.source;
             support = record.support;
             projected_share = record.extended;
         }
         LampGeometry shape = take_lamp_part(lamp);
-        vec3 delta = vec3(emitter_cell) + shape.center - receiver;
+        vec3 delta = vec3(emitter_cell) + shape.center - receiver.position;
         float distance_squared = dot(delta, delta);
         float facing = dot(normal, delta);
         if (facing <= 0.0 || distance_squared >= LAMP_RADIUS * LAMP_RADIUS) continue;
@@ -60,7 +60,7 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
         float strength = (1.0 - near_share) * projected_share
                          * lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
         if (strength <= 0.0) continue;
-        vec3 visible = lamp_visibility(receiver, delta, emitter_cell, shape, float(LAMP_SAMPLES));
+        vec3 visible = lamp_visibility(receiver.position, delta, emitter_cell, shape, float(LAMP_SAMPLES));
         float inverse_distance = inversesqrt(distance_squared);
         vec3 contribution = visible * lamp.tint * (strength * facing * inverse_distance);
         irradiance += contribution;
@@ -72,7 +72,6 @@ vec3 project_sources(vec3 receiver, LampOwner owner, vec3 normal, LampFootprint 
 vec3 evaluate_receiver(ProjectionReceiver hit, out vec3 moment) {
     vec3 normal = hit.normal;
     vec3 position = camera_to_grid(hit.camera_relative);
-    vec3 receiver = position + normal * lamp_receiver_bias;
     vec3 grid = surface_probe_grid(position, normal);
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
     float valid_weight = 0.0;
@@ -82,7 +81,8 @@ vec3 evaluate_receiver(ProjectionReceiver hit, out vec3 moment) {
     }
     normalize_footprint(footprint, valid_weight);
     LampOwner owner = emitter_owner(position, normal, hit.emitter_class);
-    return project_sources(receiver, owner, normal, footprint, moment);
+    LampReceiver receiver = locate_lamp_receiver(position, normal, owner);
+    return project_sources(receiver, normal, footprint, moment);
 }
 
 // Groups consume contiguous spans, so dense geometry can use more

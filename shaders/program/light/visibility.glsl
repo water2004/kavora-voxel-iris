@@ -40,7 +40,5 @@ void main() {
     if (lighting.material != MAT_HAND) water = receiver_water(pixel, uv, opaque.position, face, sky_light);
     SolarVisibility visibility = trace_sunlight(opaque.position, face, lighting.material, lighting.parallax_visibility,
                                                 sky_light, water, KV_SHADOW_TAPS);
-    // Submerged pixels have no canopy term. Map their signed delta to [-3, -1].
-    float coverage = visibility.submerged ? visibility.caustic_change - 2.0 : visibility.canopy;
-    imageStore(colorimg22, pixel, vec4(visibility.transmission, coverage));
+    imageStore(colorimg22, pixel, pack_solar_visibility(visibility));
 }

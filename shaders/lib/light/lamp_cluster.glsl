@@ -134,12 +134,12 @@ struct LampCandidates {
     uvec2 remaining;
 };
 
-bool select_lamps(vec3 position, vec3 normal, ivec3 probe_base, out LampCandidates selection) {
-    int tile = receiver_tile_index(position);
+bool select_lamps(LampReceiver target, vec3 normal, ivec3 probe_base, out LampCandidates selection) {
+    int tile = target.tile;
     int count = int(lamp_tiles[tile].source_count);
     if (count == 0) return false;
 
-    ivec3 receiver = ivec3(floor(position));
+    ivec3 receiver = target.cell;
     selection.cursor = begin_lamps(receiver, tile, count);
     selection.visibility = BeamMasks(0u, 0u);
     selection.cluster = -1;

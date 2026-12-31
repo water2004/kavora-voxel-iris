@@ -63,35 +63,10 @@ vec3 held_visibility(vec3 receiver_position, vec3 delta, vec3 light_direction, f
     return transmittance * 0.25;
 }
 
-// Only the camera resolves individual emitters and the projected shadow
-// buffer. The incident direction is evaluated at the receiving surface.
-LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, SurfaceResponse response) {
-    ProbeLighting probes = sample_probes(surface, RESIDUAL_LAMP_FIELD);
-    vec3 regional = vec3(0.0);
-    if (probes.near_weight < 1.0) regional = texelFetch(colortex18, pixel, 0).rgb;
-    if (probes.near_weight <= 0.0) return LocalLighting(probes.indirect, regional * KV_LAMPS, vec3(0.0));
-
+// Static emitters also appear in world reflections. A held light has
+// no matching emitter there and must keep its full specular lobe.
+void accumulate_held_lights(vec3 receiver, Surface surface, Highlight highlight, inout LocalLighting lighting) {
     vec3 normal = surface.face_normal;
-    vec3 receiver = camera_to_grid(surface.position) + normal * lamp_receiver_bias;
-    Highlight highlight = response.highlight;
-    vec3 albedo = response.material.albedo;
-    vec3 broad_fraction = 1.0 - min(vec3(1.0), response.mirror / max(response.reflected, vec3(1e-5)));
-    Highlight tail = lamp_highlight_tail(highlight, broad_fraction);
-    int tile = receiver_tile_index(receiver);
-    float isolated = isolated_share(tile, receiver);
-    vec3 broad = response.reflected * highlight.coherent_area;
-    vec3 projected_specular = vec3(0.0);
-    vec3 projected = vec3(0.0);
-    if (isolated < 1.0 && lamp_tiles[tile].projected_pages != 0u)
-        projected = projected_response(pixel, surface, tail, broad, projected_specular);
-    vec3 direct = (probes.lamps + projected) * (1.0 - isolated);
-    vec3 specular;
-    float background = 0.01 + peak(probes.indirect * albedo);
-    shade_near_lamps(receiver, owner, surface, direct, isolated, probes.footprint, tail, albedo, background, specular);
-    specular += (probes.lamps * broad + projected_specular) * (1.0 - isolated);
-    // Static lamps also appear in traced reflections. Held lights have no
-    // matching world geometry, so retain their entire highlight.
-    specular *= broad_fraction;
     vec3 held_diffuse = vec3(0.0);
     for (int hand = 0; hand < 2; hand++) {
         HeldLight light;
@@ -106,10 +81,37 @@ LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, Surfac
         held_diffuse += incoming * (plane_cosine * gain);
         if (highlight.alpha2 > 0.0) {
             float specular_cosine = direct_cosine(normal, highlight.normal, light.direction);
-            specular += incoming * specular_cosine * ggx(highlight, light.direction, angular_radius_squared);
+            lighting.specular += incoming * specular_cosine * ggx(highlight, light.direction, angular_radius_squared);
         }
     }
-    direct += held_diffuse;
-    return LocalLighting(probes.indirect, mix(regional, direct, probes.near_weight) * KV_LAMPS,
-                         specular * (probes.near_weight * KV_LAMPS));
+    lighting.diffuse += held_diffuse;
+}
+
+// Only the camera resolves individual emitters and the projected shadow
+// buffer. The incident direction is evaluated at the receiving surface.
+LocalLighting camera_lamps(ivec2 pixel, Surface surface, LampOwner owner, SurfaceResponse response) {
+    ProbeLighting probes = sample_probes(surface, RESIDUAL_LAMP_FIELD);
+    vec3 regional = vec3(0.0);
+    if (probes.near_weight < 1.0) regional = texelFetch(colortex18, pixel, 0).rgb;
+    if (probes.near_weight <= 0.0) return LocalLighting(probes.indirect, regional * KV_LAMPS, vec3(0.0));
+
+    LampReceiver receiver = locate_lamp_receiver(camera_to_grid(surface.position), surface.face_normal, owner);
+    Highlight highlight = response.highlight;
+    vec3 broad_fraction = 1.0 - min(vec3(1.0), response.mirror / max(response.reflected, vec3(1e-5)));
+    Highlight tail = lamp_highlight_tail(highlight, broad_fraction);
+    float isolated = isolated_share(receiver.tile, receiver.position);
+    vec3 broad = response.reflected * highlight.coherent_area;
+    vec3 projected_specular = vec3(0.0);
+    vec3 projected = vec3(0.0);
+    if (isolated < 1.0 && lamp_tiles[receiver.tile].projected_pages != 0u)
+        projected = projected_response(pixel, surface, tail, broad, projected_specular);
+    LocalLighting lighting = LocalLighting(probes.indirect, (probes.lamps + projected) * (1.0 - isolated), vec3(0.0));
+    accumulate_near_lamps(receiver, surface, probes.footprint, isolated, tail, response.material.albedo, lighting);
+    lighting.specular += (probes.lamps * broad + projected_specular) * (1.0 - isolated);
+    lighting.specular *= broad_fraction;
+    accumulate_held_lights(receiver.position, surface, highlight, lighting);
+
+    lighting.diffuse = mix(regional, lighting.diffuse, probes.near_weight) * KV_LAMPS;
+    lighting.specular *= probes.near_weight * KV_LAMPS;
+    return lighting;
 }
