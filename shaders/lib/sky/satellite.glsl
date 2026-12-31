@@ -10,9 +10,9 @@ float ringDensity(float ring_radius, float span) {
                  * (1.0 - smoothstep(2.62 - filter_width, 2.78 + filter_width, ring_radius));
     float gap = smoothstep(1.67 - filter_width, 1.72 + filter_width, ring_radius)
                 * (1.0 - smoothstep(1.8 - filter_width, 1.83 + filter_width, ring_radius));
-    float broad_noise = cloudNoise(vec3(ring_radius * 6.0, 0.0, 77.0), 256, false);
-    float medium_noise = cloudNoise(vec3(ring_radius * 33.0, 0.0, 51.0), 256, false) - 0.5;
-    float fine_noise = cloudNoise(vec3(ring_radius * 145.0, 0.0, 19.0), 512, false) - 0.5;
+    float broad_noise = lattice_value_noise(vec3(ring_radius * 6.0, 0.0, 77.0), 256, false);
+    float medium_noise = lattice_value_noise(vec3(ring_radius * 33.0, 0.0, 51.0), 256, false) - 0.5;
+    float fine_noise = lattice_value_noise(vec3(ring_radius * 145.0, 0.0, 19.0), 512, false) - 0.5;
     float depth = mix(broad_noise, 0.5, smoothstep(0.05, 0.22, filter_width));
     depth += 0.62 * medium_noise * (1.0 - smoothstep(0.009, 0.04, filter_width));
     depth += 0.42 * fine_noise * (1.0 - smoothstep(0.001, 0.012, filter_width));
@@ -42,8 +42,8 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
         float latitude_sine = dot(north, surface_normal);
         float weight = smoothstep(-footprint, footprint, discriminant);
         vec3 ring_position = (hit_distance * view_direction - centre) / RADIUS;
-        float warp = cloudBody(ring_position * 0.41).x - 0.5;
-        float band = cloudNoise(vec3(latitude_sine * 25.0 + warp, 1.0, 7.0), 256, false);
+        float warp = sample_noise_volume(ring_position * 0.41).x - 0.5;
+        float band = lattice_value_noise(vec3(latitude_sine * 25.0 + warp, 1.0, 7.0), 256, false);
         vec3 albedo = mix(vec3(0.55, 0.3, 0.24), vec3(0.97, 0.78, 0.61), band);
         float shadow = 1.0;
         float ring_dot_light = dot(north, light);

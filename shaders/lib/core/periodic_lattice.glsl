@@ -1,6 +1,6 @@
 #include "/lib/core/procedural_seed.glsl"
 // Periodic integer lattice, used only during procedural field generation.
-uint lattice(ivec3 cell, int count, uint salt) {
+uint lattice_seed(ivec3 cell, int count, uint salt) {
     ivec3 wrapped = (cell + count) % count;
     uvec3 wrapped_cell = uvec3(wrapped);
     uint hash_bits =
@@ -8,6 +8,6 @@ uint lattice(ivec3 cell, int count, uint salt) {
     return mix_seed(hash_bits);
 }
 
-vec3 randomVector(uint hash_bits) {
+vec3 lattice_random_vector(uint hash_bits) {
     return vec3(uvec3(hash_bits, hash_bits >> 10, hash_bits >> 20) & 1023u) * (1.0 / 1024.0) + 0.5 / 1024.0;
 }

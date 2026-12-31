@@ -1,4 +1,4 @@
-#include "/lib/water/body.glsl"
+#include "/lib/volume/noise_volume.glsl"
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 const ivec3 workGroups = ivec3(24, 24, 24);
 #include "/lib/core/periodic_lattice.glsl"
@@ -13,7 +13,7 @@ float swirl(vec3 noise_position, int count, uint salt) {
     for (int corner_index = 0; corner_index < 8; ++corner_index) {
         ivec3 cell_offset = ivec3(corner_index, corner_index >> 1, corner_index >> 2) & 1;
         vec3 weight = mix(1.0 - axis_weights, axis_weights, vec3(cell_offset));
-        vec3 gradient = randomVector(lattice(cell + cell_offset, count, salt)) - 0.5;
+        vec3 gradient = lattice_random_vector(lattice_seed(cell + cell_offset, count, salt)) - 0.5;
         sum += dot(gradient, cell_fraction - vec3(cell_offset)) * weight.x * weight.y * weight.z;
     }
     return sum;
@@ -30,7 +30,7 @@ float billows(vec3 noise_position, int count, uint salt) {
         for (int offset_y = -1; offset_y <= 1; ++offset_y)
             for (int offset_z = -1; offset_z <= 1; ++offset_z) {
                 ivec3 cell_offset = ivec3(offset_x, offset_y, offset_z);
-                vec3 center = 0.05 + 0.90 * randomVector(lattice(cell + cell_offset, count, salt));
+                vec3 center = 0.05 + 0.90 * lattice_random_vector(lattice_seed(cell + cell_offset, count, salt));
                 vec3 delta = cell_fraction - vec3(cell_offset) - center;
                 float distance_squared = dot(delta, delta);
                 float overlap = max(0.10 - abs(nearest_distance_squared - distance_squared), 0.0);
@@ -42,12 +42,12 @@ float billows(vec3 noise_position, int count, uint salt) {
 
 void main() {
     ivec3 output_cell = ivec3(gl_GlobalInvocationID);
-    ivec3 volume_size = ivec3(96);
+    ivec3 volume_size = ivec3(noise_volume_size);
     if (any(greaterThanEqual(output_cell, volume_size))) return;
     vec3 volume_uv = (vec3(output_cell) + 0.5) / vec3(volume_size);
     vec3 warp = vec3(swirl(volume_uv, 4, 371u), swirl(volume_uv, 5, 504u), swirl(volume_uv, 4, 791u));
     vec3 warped_uv = volume_uv + 0.089 * warp;
     vec4 field = vec4(billows(warped_uv, 4, 521u), billows(warped_uv, 8, 1932u), billows(warped_uv, 16, 827u),
                       billows(warped_uv, 32, 672u));
-    samples3D[bodyIndex(output_cell)] = uvec2(packHalf2x16(field.xy), packHalf2x16(field.zw));
+    noise_volume[noise_voxel_index(output_cell)] = storeHalf4(field);
 }

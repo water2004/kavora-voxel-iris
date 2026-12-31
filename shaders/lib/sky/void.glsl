@@ -1,5 +1,5 @@
 #include "/lib/core/view.glsl"
-#include "/lib/water/body.glsl"
+#include "/lib/volume/noise_volume.glsl"
 #include "/lib/core/noise.glsl"
 #include "/lib/sky/satellite.glsl"
 #include "/lib/post/lens.glsl"
@@ -8,7 +8,7 @@
 // three-dimensional lattice cell, so there are no polar or longitude seams.
 vec3 pinlights(vec3 view_direction, float footprint) {
     vec3 noise_position = view_direction * 139.0;
-    vec4 seed = cloudHash(ivec3(floor(noise_position)), 512);
+    vec4 seed = noise_corner_values(ivec3(floor(noise_position)), 512);
     float strength = smoothstep(0.921, 1.0, seed.x);
     if (strength <= 0.0) return vec3(0.0);
     vec3 offset = fract(noise_position) - 0.5 - 0.42 * (seed.yzw - 0.5);
@@ -21,10 +21,10 @@ vec3 pinlights(vec3 view_direction, float footprint) {
 }
 
 vec3 nebula(vec3 view_direction) {
-    vec3 warp = cloudBody(0.39 * view_direction + 0.64).xyz - 0.5;
+    vec3 warp = sample_noise_volume(0.39 * view_direction + 0.64).xyz - 0.5;
     vec3 warped_direction = view_direction + 0.23 * warp;
-    vec4 coarse_noise = cloudBody(warped_direction * 0.77 + 0.34);
-    vec4 fine_noise = cloudBody(warped_direction * 3.1 + 0.17 * coarse_noise.xyz);
+    vec4 coarse_noise = sample_noise_volume(warped_direction * 0.77 + 0.34);
+    vec4 fine_noise = sample_noise_volume(warped_direction * 3.1 + 0.17 * coarse_noise.xyz);
     float gas = dot(coarse_noise, vec4(0.47, 0.29, 0.17, 0.07));
     float filaments = dot(fine_noise, vec4(0.54, 0.26, 0.13, 0.07));
     float plane = dot(warped_direction, vec3(0.54, 0.64, -0.54)) + 0.23 * (coarse_noise.y - 0.5);
@@ -50,9 +50,9 @@ vec4 stream(float inverse_radius, vec3 radial, float moment, float footprint) {
     float band = radius * 4.5;
     // The position on a circle is periodic, unlike a wrapped azimuth.
     vec3 noise_position = radial + vec3(0.21, 0.14, -0.42) * radius;
-    float arms = cloudNoise(2.0 * noise_position, 64, true);
-    float lanes = cloudNoise(vec3(band + arms, 0.0, 6.0 * arms), 256, false);
-    float grain = cloudNoise(radial * 7.0 + radius * 14.0, 256, true);
+    float arms = lattice_value_noise(2.0 * noise_position, 64, true);
+    float lanes = lattice_value_noise(vec3(band + arms, 0.0, 6.0 * arms), 256, false);
+    float grain = lattice_value_noise(radial * 7.0 + radius * 14.0, 256, true);
     float signal = mix(0.065 + 1.78 * lanes, 0.98, smoothstep(0.003, 0.015, footprint));
     float temperature = shift * sqrt(sqrt(max(0.0, flux)));
     vec3 metal = mix(vec3(1.0, 0.123, 0.022), vec3(1.0, 0.73, 0.52), smoothstep(0.31, 0.86, temperature));

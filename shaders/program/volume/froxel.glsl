@@ -3,7 +3,7 @@
 #include "/lib/sky/lightning.glsl"
 #include "/lib/light/water_sun.glsl"
 #include "/lib/water/caustic_sample.glsl"
-#include "/lib/water/body.glsl"
+#include "/lib/volume/noise_volume.glsl"
 #include "/lib/core/noise.glsl"
 #define KV_FOG_COMPUTE
 #include "/lib/volume/fog.glsl"
@@ -32,8 +32,8 @@ vec4 cinderAir(vec3 world) {
                   + kvBasalt * (basalt - wastes);
     medium = mix(wastes, medium, KV_BIOMES);
     vec3 drift = world - vec3(0.25, 0.34, -0.5) * secondsNow;
-    float ash = cloudNoise(drift / 32.0, 2048, true);
-    float dust = cloudNoise((drift + ash * 5.0) / 8.0, 8192, true);
+    float ash = lattice_value_noise(drift / 32.0, 2048, true);
+    float dust = lattice_value_noise((drift + ash * 5.0) / 8.0, 8192, true);
     medium.w *= 0.36 + 0.83 * ash + 0.43 * dust;
     return medium;
 }
@@ -51,8 +51,8 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access, out float dry_air
     float mist = 0.0;
     if (mist_strength > 0.01) {
         vec2 wind_offset = world.xz - vec2(0.3125, 0.125) * secondsNow;
-        float fogbank = cloudNoise(vec3(wind_offset.x, 0, wind_offset.y) / 128.0, 512, false);
-        float curl = cloudNoise(vec3(wind_offset.x, height_above_sea * 1.4, wind_offset.y) / 32.0, 2048, true);
+        float fogbank = lattice_value_noise(vec3(wind_offset.x, 0, wind_offset.y) / 128.0, 512, false);
+        float curl = lattice_value_noise(vec3(wind_offset.x, height_above_sea * 1.4, wind_offset.y) / 32.0, 2048, true);
         float mask = smoothstep(0.12, 0.86, mix(fogbank, curl, 0.27));
         float height = exp(-abs(height_above_sea) / (height_above_sea > 0.0 ? 18.0 : 8.0));
         float woodland = smoothstep(0.46, 0.68, humidity) * smoothstep(2.0, 11.0, height_above_sea);
@@ -62,7 +62,7 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access, out float dry_air
         // dissolves into smaller filaments of mist among the tree trunks.
         if (height_above_sea < 52.0 && height_above_sea > -7.0) {
             vec3 phase = vec3(wind_offset / 128.0, height_above_sea / 31.0);
-            vec4 low = cloudBody(phase);
+            vec4 low = sample_noise_volume(phase);
             float strand = smoothstep(0.43, 0.78, dot(low.xyz, vec3(0.56, 0.32, 0.12)));
             float layer = height_above_sea - 1.8 - (low.g - 0.5) * 3.0 - (fogbank - 0.5) * 6.0;
             float bank = exp(-0.50 * layer * layer) * (0.085 + strand);
@@ -104,7 +104,7 @@ vec3 lamp_scattering(vec3 lamps, vec3 position, float extinction, float dry_air)
 // caustics in suspension. Integrate along the projected ray footprint
 // so thin shafts don't break up at the logarithmic shell boundaries.
 float shaft_convergence(vec2 entry) {
-    vec4 wave_noise = cloudBody(vec3(entry, secondsNow * (164.0 / 65536.0)));
+    vec4 wave_noise = sample_noise_volume(vec3(entry, secondsNow * (164.0 / 65536.0)));
     float broad = smoothstep(0.52, 0.735, 0.57 * wave_noise.r + 0.43 * wave_noise.g);
     float narrow = smoothstep(0.53, 0.75, 0.41 * wave_noise.g + 0.59 * wave_noise.b);
     return 0.1 + 3.9 * broad * broad + 2.8 * narrow * narrow;
@@ -164,9 +164,9 @@ vec4 endDust(vec3 world_position, vec3 ray, float width) {
     float background = 0.000095 + 0.00098 * band;
     if (abs(world_position.y - 34.0) > 68.0) return vec4(0.0, 0.0, 0.0, background);
     vec2 xz = (world_position.xz - vec2(0.625, 0.125) * secondsNow) / vec2(1024.0, 512.0);
-    vec4 field = cloudBody(vec3(xz, 0.19));
+    vec4 field = sample_noise_volume(vec3(xz, 0.19));
     vec3 curl_position = vec3(1.5 * xz, world_position.y / 192.0 - secondsNow / 8192.0) + 0.23 * field.yxz;
-    vec4 curl = cloudBody(curl_position);
+    vec4 curl = sample_noise_volume(curl_position);
     float offset = 43.0 * (field.x - 0.52) + 21.0 * (field.y - 0.49) + 8.0 * (curl.z - 0.47);
     float sheet_offset = world_position.y - 33.0 - offset;
     float slope = dot(ray, vec3(0.095, 1.0, 0.15));

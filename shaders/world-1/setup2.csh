@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_NETHER
-#include "/program/volume/body.glsl"
+#include "/program/volume/noise_volume.glsl"
