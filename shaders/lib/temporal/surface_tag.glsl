@@ -22,8 +22,11 @@ bool is_sky_tag(float tag) {
     return tag < 0.0;
 }
 
-float cloud_tag(float distance_metres, float contribution) {
-    return SKY_TAG - CLOUD_DISTANCE_SCALE * contribution / max(distance_metres, 1.0);
+// A delta below half a binary16 step at -1 would decode as clear sky.
+// Keep the original surface in that case, especially over terrain.
+float cloud_tag(float distance_metres, float contribution, float surface_tag) {
+    float tag = SKY_TAG - CLOUD_DISTANCE_SCALE * contribution / max(distance_metres, 1.0);
+    return SKY_TAG - tag > 0.0005 ? tag : surface_tag;
 }
 
 float cloud_distance(float tag) {

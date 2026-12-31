@@ -1,16 +1,12 @@
-#include "/lib/core/scene_depth.glsl"
-#include "/lib/world/directory.glsl"
-#include "/lib/light/held_lights.glsl"
-#include "/lib/sky/lightning.glsl"
-uniform sampler2D colortex1, colortex23, colortex3, colortex7, colortex8, colortex9, colortex10, colortex11;
 #include "/program/post/motion.glsl"
-#include "/lib/temporal/history.glsl"
+uniform sampler2D colortex7;
 in vec2 uv;
 #ifdef KV_SR
 #include "/program/post/sr_export.glsl"
 #endif
 
-// Only the attachment list depends on who owns temporal reconstruction.
+// Upscaling consumes reprojection directly. Only a native-resolution
+// draw writes the pack history in colortex10.
 #ifdef KV_UPSCALE
 /* RENDERTARGETS: 16,17 */
 #elif defined(KV_SR)
@@ -22,9 +18,12 @@ layout(location = 2) out vec4 resolved;
 layout(location = 0) out vec4 resolved;
 #endif
 
-// The output contract stays the same when the temporal filter is off.
+#ifndef KV_UPSCALE
+uniform sampler2D colortex8;
+#include "/lib/temporal/history.glsl"
 #if defined(KV_PACK_TAA) && KV_DEBUG == 0
 #include "/program/post/taa.glsl"
+#endif
 #endif
 
 void main() {

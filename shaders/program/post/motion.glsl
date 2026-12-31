@@ -1,8 +1,11 @@
+#include "/lib/core/scene_depth.glsl"
+#include "/lib/cloud/state.glsl"
 #include "/lib/surface/vegetation.glsl"
 #include "/lib/temporal/surface_tag.glsl"
 #include "/lib/temporal/receiver.glsl"
 #include "/lib/core/frame_history.glsl"
 #include "/lib/water/water_motion.glsl"
+uniform sampler2D colortex1, colortex3, colortex23;
 
 // World axes, each frame relative to its own camera. Clear sky has
 // direction only. A cloud instead has a finite position along that ray.

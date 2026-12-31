@@ -1,5 +1,7 @@
+#include "/lib/sky/lightning.glsl"
 #include "/lib/temporal/history_filter.glsl"
 #include "/program/post/history_validation.glsl"
+uniform sampler2D colortex9, colortex10, colortex11;
 
 // The current frame gives us both a colour range for history clipping and
 // a filtered fallback when the previous frame cannot be used.

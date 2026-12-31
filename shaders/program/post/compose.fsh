@@ -119,8 +119,7 @@ float cloud_motion_tag(float surface_tag, float surface_distance, vec3 backgroun
 
     float cloud_luminance = luminance(layer.rgb);
     float visible_share = cloud_luminance / max(0.00001, cloud_luminance + luminance(background) * (1.0 - layer.a));
-    float tag = cloud_tag(distance_to_cloud, visible_share * layer.a);
-    return SKY_TAG - tag > 0.0005 ? tag : surface_tag;
+    return cloud_tag(distance_to_cloud, visible_share * layer.a, surface_tag);
 }
 
 void compose_forward(inout ViewLight light) {
