@@ -48,12 +48,12 @@ vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
 // missing from the voxel scene. Reject stale or obstructed hits.
 float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
-    vec4 surface = texelFetch(colortex3, ivec2(hit.uv * render_extent()), 0);
-    vec3 face = decode_octahedral(surface.xy);
-    ivec3 owner = surface_cell(camera_to_grid(hit.position), face, unpack_surface_class(surface));
+    vec3 face = decode_octahedral(hit.face_meta.xy);
+    int surface_class = unpack_surface_class(hit.face_meta);
+    ivec3 owner = surface_cell(camera_to_grid(hit.position), face, surface_class);
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
-    if (is_foliage(unpack_surface_id(surface))) previous_position.xz += wind_displacement(surface);
+    if (is_foliage(block_material(surface_class))) previous_position.xz += wind_displacement(hit.face_meta);
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return 0.0;
     vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * render_extent()), 0);

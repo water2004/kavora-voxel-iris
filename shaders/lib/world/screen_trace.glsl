@@ -18,6 +18,9 @@ struct ScreenHit {
     vec2 uv;
     vec3 position;
     float travel;
+    // Opaque face used to reject backfaces. The submerged depth-only
+    // path skips this fetch and leaves the field empty.
+    vec4 face_meta;
 };
 
 // Keep distance in blocks along the same ray in both coordinate systems.
@@ -82,7 +85,7 @@ float refine_screen_crossing(ProjectedRay ray, float interval_start, float inter
 // caller samples unattenuated radiance only after the hit passes validation.
 float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenTraceBudget budget,
                        bool through_water, out ScreenHit hit) {
-    hit = ScreenHit(vec2(0.0), vec3(0.0), 0.0);
+    hit = ScreenHit(vec2(0.0), vec3(0.0), 0.0, vec4(0.0));
     vec4 clip_origin = gbufferProjection * (gbufferModelView * vec4(ray_origin, 1.0));
     vec4 clip_direction = gbufferProjection * (gbufferModelView * vec4(ray_direction, 0.0));
     vec3 viewport_bias = vec3(0.5 + current_jitter_uv(), 0.5);
@@ -133,7 +136,7 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
     if (!surface.found) return 0.0;
     float travel = dot(surface.position - ray_origin, ray_direction);
     if (travel < 0.03 || travel > reach) return 0.0;
-    hit = ScreenHit(hit_uv, surface.position, travel);
+    hit = ScreenHit(hit_uv, surface.position, travel, vec4(0.0));
 
     if (through_water) {
         float lateral_error = length(surface.position - (ray_origin + travel * ray_direction));
@@ -144,11 +147,11 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
 
     // A front depth can be the back of an overhanging ledge
     // when seen in a reflection. Keep two-sided cutouts.
-    vec4 face = texelFetch(colortex3, ivec2(hit_uv * render_size), 0);
-    int material_id = unpack_surface_id(face);
+    hit.face_meta = texelFetch(colortex3, ivec2(hit_uv * render_size), 0);
+    int material_id = unpack_surface_id(hit.face_meta);
     if (material_id == MAT_HAND) return 0.0;
     if (material_id != MAT_NONE && material_id != MAT_ENTITY && !is_foliage(material_id)
-        && dot(decode_octahedral(face.xy), ray_direction) >= 0.0)
+        && dot(decode_octahedral(hit.face_meta.xy), ray_direction) >= 0.0)
         return 0.0;
     vec3 crossing = ray_origin + ray_direction * crossing_distance;
     float tolerance = 0.095 + 0.013 * length(crossing);

@@ -60,8 +60,9 @@ bool window_screen_hit(GlassExit leaving, SceneHit opaque, out ScreenHit hit) {
         travel = dot(candidate.position - leaving.position, leaving.direction);
         vec3 on_ray = leaving.position + travel * leaving.direction;
         if (travel >= 0.0 && length(candidate.position - on_ray) <= render_pixel_span(length(candidate.position))) {
-            if (unpack_surface_id(texelFetch(colortex3, pixel, 0)) == MAT_HAND) return false;
-            hit = ScreenHit(sample_uv, on_ray, travel);
+            vec4 face_meta = texelFetch(colortex3, pixel, 0);
+            if (unpack_surface_id(face_meta) == MAT_HAND) return false;
+            hit = ScreenHit(sample_uv, on_ray, travel, face_meta);
             return true;
         }
     }
