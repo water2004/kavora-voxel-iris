@@ -153,7 +153,7 @@ vec3 cloud_source_radiance(CloudLighting light, vec3 sample_position, int level,
     // A fit to the thick-deck limit of two-stream transmission.
     // The linear term is 3/4*(1-g) with g=.85. Suppress the thin path
     // already represented by the directed and forward lobes.
-    float deck = deckFraction();
+    float deck = deck_fraction();
     float path = column.y;
     float diffuse = (1.0 - exp(-0.22 * path)) / (1.0 + 0.1125 * path);
     power += light.upper_beam * (KV_CLOUD_SCATTERING * deck * max(0.0, light.sun_direction.y) * 0.19 * diffuse);

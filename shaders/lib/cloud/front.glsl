@@ -1,13 +1,20 @@
 #ifndef KV_CLOUD_FRONT
 #define KV_CLOUD_FRONT
-vec2 forecastOrigin() {
+vec2 weather_seed_offset() {
     return vec2(uvec2(cloudSeed, cloudSeed >> 16) & 65535u) * (1.0 / 65536.0);
 }
 
-// The FFT stores broad humidity and convection in RG, and two signed
-// fields of wind-aligned turbulence in BA. Mix only where needed.
+// The weather FFT supplies broad humidity and lift, plus two signed
+// wind-aligned turbulence fields. Keep its channel layout local to this sampler.
+struct WeatherFront {
+    float humidity;
+    float lift;
+    vec2 turbulence;
+};
+
 uniform sampler2D cloudWeatherTex;
-vec4 sampleWeather(vec2 uv) {
-    return periodic2D(cloudWeatherTex, uv);
+WeatherFront sample_front(vec2 uv) {
+    vec4 values = periodic2D(cloudWeatherTex, uv);
+    return WeatherFront(values.r, values.g, values.ba);
 }
 #endif

@@ -13,7 +13,6 @@ vec4 thermalField(vec3 atlas_uv, float level) {
     return textureLod(thermal3, atlas_uv, 0.0);
 }
 #ifdef OUTER
-#include "/lib/core/storage.glsl"
 #include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CONVECTION) writeonly buffer RemoteConvection {
     uint remoteData[];
@@ -58,13 +57,13 @@ const int DEEP_CUMULUS = 2;
 vec3 launchConditions(ivec2 site, int spacing, vec2 jitter) {
     ivec2 centre = site * spacing + spacing / 2;
     vec2 offset = vec2(centre & 65535) + jitter * float(spacing);
-    vec4 front = sampleWeather(offset / 65536.0 + forecastOrigin().yx);
-    float humidity = smoothstep(0.14, 0.76, front.x);
-    float lift = smoothstep(0.16, 0.78, front.y);
+    WeatherFront front = sample_front(offset / 65536.0 + weather_seed_offset().yx);
+    float humidity = smoothstep(0.14, 0.76, front.humidity);
+    float lift = smoothstep(0.16, 0.78, front.lift);
     // Shallow thermals tend to line up in the rising arm of a roll.
     // Deeper convection breaks up the rows. Anchor the roll at the
     // launch site so it favours whole plumes without cutting them up.
-    float roll = (smoothstep(-0.48, 0.48, front.z) - 0.5) * (1.0 - lift);
+    float roll = (smoothstep(-0.48, 0.48, front.turbulence.x) - 0.5) * (1.0 - lift);
     return vec3(humidity, lift, roll);
 }
 

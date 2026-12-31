@@ -1,6 +1,8 @@
 #define UPDATE_CLIPMAP
 #include "/lib/cloud/state.glsl"
 #ifndef RESET_CLIPMAP
+#include "/lib/cloud/cloud_grid.glsl"
+#include "/lib/cloud/cloud_forecast.glsl"
 #include "/program/weather/discharge.glsl"
 #endif
 const ivec3 workGroups = ivec3(1, 1, 1);
@@ -72,8 +74,8 @@ void main() {
     // Precipitation and lightning share the weather column even when
     // clouds are hidden. Fade particles as the observer crosses the deck.
     if (rainStrength > 0.0) {
-        vec4 air = storm_column(vec2(0.0), drift);
-        precipitationCeiling = air.z + 0.36 * air.w - cameraPosition.y;
+        CloudColumn overhead = forecast_at_offset(vec2(0.0), drift);
+        precipitationCeiling = overhead.deck_base + 0.36 * overhead.deck_thickness - cameraPosition.y;
     } else {
         precipitationCeiling = CLOUD_SKY;
     }

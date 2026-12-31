@@ -1,7 +1,6 @@
 #include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud/cloud_forecast.glsl"
 #include "/lib/cloud/ice_field.glsl"
-#include "/lib/core/storage.glsl"
 #include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CONVECTION) readonly buffer RemoteConvection {
     uint remoteData[];
@@ -16,9 +15,9 @@ void main() {
     ivec2 cell = farCell(local);
     if (refreshOpticalDepth == 0 && !farNew(local) && (cell.y & 7) != ((frameCounter * 5) & 7)) return;
     ivec2 center = farBlock(cell);
-    vec4 air = columnClimate(center);
-    float front = deckFraction();
-    float water = layerWater(front, air.w);
+    CloudColumn forecast = forecast_column(center);
+    float coverage = deck_fraction();
+    float water = deck_water(coverage, forecast.deck_thickness);
     // Beyond the detailed rings the lighting is a single hemispherical
     // estimate. Project the ice at the middle of the sunlit deck once per
     // column, keeping the same broad extinction law as the liquid above.
@@ -27,10 +26,9 @@ void main() {
     float optical_depth = incidentIceDepth(vec3(horizontal.x, height, horizontal.y), cloudLight());
     for (int layer_index = 15; layer_index >= 0; layer_index--) {
         ivec3 output_cell = ivec3(cell & 511, layer_index);
-        vec4 mass = unpackUnorm4x8(remoteData[flatten(output_cell, ivec2(512))]);
+        vec4 formation = unpackUnorm4x8(remoteData[flatten(output_cell, ivec2(512))]);
         float height_cell = 8.0 * (float(layer_index) + 0.5);
-        vec4 field = mass * convectiveGrowth(height_cell, air.xy, mass.w);
-        if (water > 0.0) addDeck(field, air, height_cell, front, water);
+        vec4 field = develop_cloud_sample(forecast, height_cell, formation, 0.0, coverage, water);
         float layer_thickness = cloudHeight(height_cell + 4.0) - cloudHeight(height_cell - 4.0);
         float optical = cloud_extinction() * layer_thickness * field.g;
         float chance = surviving_cloud_fraction(field);

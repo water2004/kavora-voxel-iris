@@ -267,7 +267,7 @@ vec4 iceVeil(vec3 ray_direction, float reach, out float distance) {
     sun.tilt = dot(ray_direction.xz, light_direction.xz) / (ICE_RADIUS * (2.0 * ICE_TILT));
     sun.inverseY = 1.0 / max(0.085, light_direction.y);
     sun.below = (0.5 - 0.5 * ray_direction.y) * max(0.0, light_direction.y) * 0.31830988618;
-    vec2 salt = forecastOrigin();
+    vec2 salt = weather_seed_offset();
     IceBank lower = icePopulation(fall, ray_direction, curvature, false, salt, sun);
     IceBank upper = icePopulation(head, ray_direction, curvature, true, salt, sun);
     IceBank gas = joinIce(lower, upper, 60.0);

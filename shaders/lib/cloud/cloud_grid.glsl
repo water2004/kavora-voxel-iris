@@ -111,19 +111,6 @@ ivec2 cloudBlock(ivec2 cell, int level) {
     return cell * stride + (stride >> 1);
 }
 
-// In overcast conditions the gap between convection towers fills
-// progressively with layered condensate. Keep this envelope independent
-// of the individual formations and use it in every distance band.
-float deckFraction() {
-    float rain_deck = smoothstep(0.04, 0.86, rainStrength) * saturate(cloudCover());
-    return max(rain_deck, smoothstep(1.07, 1.83, cloudCover()));
-}
-
-float layerWater(float front, float span) {
-    return front * (0.39 - 0.14 * rainStrength + 0.085 * saturate(thunderStrength))
-           * smoothstep(100.0, 480.0, span);
-}
-
 // Fraction of a coarse cell expected to survive detail erosion. Both the
 // distant horizon and the ground shadow integrate unresolved cloud edges.
 float surviving_cloud_fraction(vec4 material) {
@@ -131,13 +118,6 @@ float surviving_cloud_fraction(vec4 material) {
     float kind = saturate(material.b / profile);
     float half_coverage = 0.108 + 0.118 * kind;
     return exp2(-pow(half_coverage / profile, 2.25 + 4.0 * kind * kind));
-}
-
-float convectiveGrowth(float height_cell, vec2 state, float threshold) {
-    float height_factor = smoothstep(15.0, 78.0, height_cell);
-    // A strong updraft cannot grow a detached crown above a dry base.
-    float humidity = mix(state.x, min(state.y, state.x + 0.10), 0.19 + 0.54 * height_factor);
-    return smoothstep(max(0.0, threshold - 0.17), threshold + 0.075, humidity);
 }
 
 // Distant liquid uses the last snap origin. One column is twice as
@@ -155,17 +135,4 @@ bool farNew(ivec2 local) {
     // A saturated window shift may denote a much larger teleport.
     return any(greaterThanEqual(abs(shift), ivec2(cloud_window_width)))
            || any(greaterThanEqual(uvec2(local + (shift >> 1)), uvec2(512)));
-}
-
-// Fill only the portion of the sample not already occupied by a plume.
-// Keep the condensate and type premultiplied by the new coverage.
-void addDeck(inout vec4 field, vec4 air, float height_cell, float front, float water) {
-    float height_above_base = cloudHeight(height_cell) - air.z;
-    float inward = min(height_above_base, air.w - height_above_base);
-    float deck_water = water * smoothstep(0.0, min(168.0, air.w * 0.43), inward);
-    float layer = deck_water * (1.0 - field.r);
-    float crest = smoothstep(0.45 * air.w, max(1.0, air.w), height_above_base);
-    field.rgb += layer * vec3(1.0, 0.295 + 0.03 * rainStrength + 0.025 * saturate(thunderStrength),
-                               0.075 + 0.26 * air.g + 0.42 * crest);
-    field.a = max(field.a, front * clamp(inward / 128.0, 0.0, 1.0));
 }

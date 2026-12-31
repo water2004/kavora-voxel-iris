@@ -37,8 +37,8 @@ IceRegion iceRegion(vec2 horizontal, float footprint, vec2 salt) {
     // Use the broad front beneath the ice, rather than the weather at
     // the observer. Moist air with a strong water deck mutes the ice.
     vec2 origin = vec2((cloudWindow[0].xy * int(cloudResidual[0].z)) & 32767) + cloudResidual[0].xy;
-    vec2 forecast = (origin + horizontal) / 32768.0 + forecastOrigin();
-    float humid = sampleWeather(forecast + weatherDrift.xy).x;
+    vec2 forecast = (origin + horizontal) / 32768.0 + weather_seed_offset();
+    float humid = sample_front(forecast + weatherDrift.xy).humidity;
     float low_cover = smoothstep(0.38, 0.72, humid);
     vec2 amount = vec2(1.0 - ripples, ripples) * (cloudy * (1.0 - 0.47 * low_cover));
     vec2 flow = weather.ba - 0.5;
@@ -91,7 +91,7 @@ float incidentIceDepth(vec3 origin, vec3 light) {
     float distance_to_ice = 2.0 * climb / (slope + incidence);
     if (distance_to_ice >= ICE_HORIZON) return 0.0;
     float disk_width = 2.0 * SUN_RADIUS * distance_to_ice * inversesqrt(incidence);
-    IceRegion region = iceRegion(origin.xz + light.xz * distance_to_ice, disk_width, forecastOrigin());
+    IceRegion region = iceRegion(origin.xz + light.xz * distance_to_ice, disk_width, weather_seed_offset());
     vec2 shift = iceAxes(light.xz) * (0.5 * (head_center - fall_center) / incidence);
     float column = iceColumn(region, -shift, false, disk_width) + iceColumn(region, shift, true, disk_width);
     return iceRangeWeight(distance_to_ice) * icePathDepth(column, 1.0 / incidence);

@@ -1,7 +1,7 @@
 #include "/lib/cloud/cloud_grid.glsl"
-uniform sampler3D structureTex;
-#include "/lib/core/storage.glsl"
+#include "/lib/cloud/cloud_column.glsl"
 #include "/lib/core/bindings.glsl"
+uniform sampler3D structureTex;
 layout(std430, binding = KV_BIND_CLIMATE) readonly buffer Climate {
     uvec2 columns[];
 };
@@ -23,11 +23,13 @@ void main() {
     int lane = int(gl_LocalInvocationIndex);
     if (lane < 8) occupied[lane] = 0u;
     ivec2 column = cloud_column(level, id.xy);
-    vec4 air = loadHalf4(columns[climate_column_index(level, column)]);
-    float front = deckFraction();
-    float water = layerWater(front, air.w);
-    bool bank = front > 0.0001 && cloudHeight(float(first + cloud_slices_per_task)) > air.z
-                && cloudHeight(float(first)) < air.z + air.w;
+    CloudColumn forecast = unpack_cloud_column(columns[climate_column_index(level, column)]);
+    float coverage = deck_fraction();
+    float bottom = cloudHeight(float(first));
+    float top = cloudHeight(float(first + cloud_slices_per_task));
+    if (coverage <= 0.0001 || top <= forecast.deck_base || bottom >= forecast.deck_base + forecast.deck_thickness)
+        coverage = 0.0;
+    float water = deck_water(coverage, forecast.deck_thickness);
     // A group covers 2x2 bricks across and two bricks vertically.
     // Scrolling by a whole group keeps their low bits aligned at the seam.
     ivec2 brick_xz = wrapped_cloud_column(column) / cloud_brick_edge;
@@ -36,11 +38,10 @@ void main() {
     uint mask = 0u;
     for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
         ivec3 texel = cloud_material_texel(level, column, first + slice_index);
-        vec4 mass = texelFetch(structureTex, texel, 0);
-        // Moist air activates each convective shaft from the bottom.
-        float growth = convectiveGrowth(float(first + slice_index) + 0.5, air.xy, mass.w);
-        vec4 field = vec4(mass.rgb, texelFetch(insideTex, texel, 0).r) * growth;
-        if (bank) addDeck(field, air, float(first + slice_index) + 0.5, front, water);
+        float height_cell = float(first + slice_index) + 0.5;
+        vec4 formation = texelFetch(structureTex, texel, 0);
+        float interior_depth = texelFetch(insideTex, texel, 0).r;
+        vec4 field = develop_cloud_sample(forecast, height_cell, formation, interior_depth, coverage, water);
         imageStore(materialOut, texel, field);
         if (field.r >= 0.5 / 255.0) mask |= 1u << (slice_index / cloud_brick_edge);
     }

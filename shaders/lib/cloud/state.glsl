@@ -79,6 +79,14 @@ float cloudCover() {
     return KV_COVER * mix(1.0, KV_RAIN_COVER, rainStrength);
 }
 
+// In overcast conditions the space between individual clouds fills
+// progressively with layered condensate. Keep this envelope independent
+// of the templates and use it in every distance band.
+float deck_fraction() {
+    float rain_deck = smoothstep(0.04, 0.86, rainStrength) * saturate(cloudCover());
+    return max(rain_deck, smoothstep(1.07, 1.83, cloudCover()));
+}
+
 // Height and depth of the unperturbed precipitation layer. The sky
 // sees the average over many columns. Using the exact column overhead
 // would change the entire sky whenever a crest moved across the eye.

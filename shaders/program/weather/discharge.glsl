@@ -1,27 +1,18 @@
 // One invocation per frame, after the cloud windows have scrolled.
 // The same forecast that places the rain deck locates the electrical
 // channel. Resolve both ends once, then hold them in world space.
-#include "/lib/cloud/cloud_grid.glsl"
-#include "/lib/cloud/cloud_forecast.glsl"
-
 #include "/lib/sky/lightning.glsl"
 #include "/program/weather/channel.glsl"
 
-// The cloud update samples the same moving column later in the frame.
-vec4 storm_column(vec2 offset, vec2 drift) {
-    ivec2 column = cameraPositionInt.xz + ivec2(floor(cameraPositionFract.xz + offset - drift));
-    return columnClimate(column);
-}
-
-float charge_height(vec4 forecast) {
-    return forecast.z + min(60.0, 0.12 * forecast.w) - cameraPosition.y;
+float charge_height(CloudColumn forecast) {
+    return forecast.deck_base + min(60.0, 0.12 * forecast.deck_thickness) - cameraPosition.y;
 }
 
 void ground_discharge(vec3 impact, float seed, vec2 drift) {
     float azimuth = seed * 6.2831853;
     vec2 reach = vec2(cos(azimuth), sin(azimuth)) * mix(44.0, 134.0, fract(seed * 9.41));
     vec2 cloud = impact.xz + reach;
-    float top = max(impact.y + 180.0, charge_height(storm_column(cloud, drift)));
+    float top = max(impact.y + 180.0, charge_height(forecast_at_offset(cloud, drift)));
     flashStart = vec4(cloud.x, top, cloud.y, 0.0);
     flashEnd = vec4(impact, 0.0);
     flashTiming.xy = vec2(seed, 1.0);
@@ -42,12 +33,13 @@ void cloud_discharge(float seed, vec2 drift, float age) {
     vec2 arm = vec2(-bearing.y, bearing.x) * mix(310.0, 780.0, fract(seed * 19.71));
     vec2 first = center - arm;
     vec2 last = center + arm - bearing * 193.0;
-    vec4 left = storm_column(first, drift);
-    vec4 right = storm_column(last, drift);
+    CloudColumn left = forecast_at_offset(first, drift);
+    CloudColumn right = forecast_at_offset(last, drift);
     // A storm can be building or thinning out. Only connect columns
     // that can sustain an overcast layer at both ends of the channel.
-    float water = layerWater(deckFraction(), min(left.w, right.w)) * cloudDensity();
-    if (water < 0.07 || min(left.x, right.x) < 0.33) return;
+    float thickness = min(left.deck_thickness, right.deck_thickness);
+    float water = deck_water(deck_fraction(), thickness) * cloudDensity();
+    if (water < 0.07 || min(left.moisture, right.moisture) < 0.33) return;
     flashStart = vec4(first.x, charge_height(left), first.y, 0.0);
     flashEnd = vec4(last.x, charge_height(right), last.y, age);
     flashTiming.xy = vec2(seed, 0.0);
