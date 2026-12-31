@@ -21,15 +21,17 @@ void main() {
     // Beyond the detailed rings the lighting is a single hemispherical
     // estimate. Project the ice at the middle of the sunlit deck once per
     // column, keeping the same broad extinction law as the liquid above.
-    vec2 horizontal = vec2(center - cloudWindow[3].xy * int(cloudResidual[3].z)) - cloudResidual[3].xy;
+    ivec2 anchor = cloudWindow[outer_level].xy * int(cloudResidual[outer_level].z);
+    vec2 horizontal = vec2(center - anchor) - cloudResidual[outer_level].xy;
     float height = 0.5 * (CLOUD_BEAM_HEIGHTS.x + CLOUD_BEAM_HEIGHTS.y);
     float optical_depth = incidentIceDepth(vec3(horizontal.x, height, horizontal.y), cloudLight());
-    for (int layer_index = 15; layer_index >= 0; layer_index--) {
-        ivec3 output_cell = ivec3(cell & 511, layer_index);
-        vec4 formation = unpackUnorm4x8(remoteData[flatten(output_cell, ivec2(512))]);
-        float height_cell = 8.0 * (float(layer_index) + 0.5);
+    for (int layer_index = outer_layers - 1; layer_index >= 0; layer_index--) {
+        ivec3 output_cell = ivec3(wrapped_outer_column(cell), layer_index);
+        vec4 formation = unpackUnorm4x8(remoteData[convection_index(output_cell)]);
+        float height_cell = outer_height_stride * (float(layer_index) + 0.5);
         vec4 field = develop_cloud_sample(forecast, height_cell, formation, 0.0, coverage, water);
-        float layer_thickness = cloudHeight(height_cell + 4.0) - cloudHeight(height_cell - 4.0);
+        const float half_layer = 0.5 * outer_height_stride;
+        float layer_thickness = cloudHeight(height_cell + half_layer) - cloudHeight(height_cell - half_layer);
         float optical = cloud_extinction() * layer_thickness * field.g;
         float chance = surviving_cloud_fraction(field);
         float alpha = chance * (1.0 - exp(-1.55 * optical));

@@ -18,7 +18,7 @@ vec4 sample_template(vec3 atlas_uv, float level) {
 layout(std430, binding = KV_BIND_CONVECTION) writeonly buffer RemoteConvection {
     uint remoteData[];
 };
-const float HEIGHT_SCALE = 8.0;
+const float HEIGHT_SCALE = outer_height_stride;
 #else
 const float HEIGHT_SCALE = 1.0;
 layout(rgba8) uniform writeonly image3D structureOut;
@@ -182,7 +182,7 @@ void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
 #ifdef OUTER
     if (!farNew(id.xy)) return;
-    int level = 3;
+    int level = outer_level;
     int first = id.z * cloud_slices_per_task;
     ivec2 cell = farCell(id.xy);
     ivec2 block = farBlock(cell);
@@ -207,7 +207,8 @@ void main() {
     // directly so faint cloud edges retain the same precision as the core.
     for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
 #ifdef OUTER
-        remoteData[flatten(ivec3(cell & 511, first + slice_index), ivec2(512))] = packUnorm4x8(field[slice_index]);
+        ivec3 texel = ivec3(wrapped_outer_column(cell), first + slice_index);
+        remoteData[convection_index(texel)] = packUnorm4x8(field[slice_index]);
 #else
         ivec3 texel = cloud_material_texel(level, cell, first + slice_index);
         imageStore(insideOut, texel, vec4(inside[slice_index]));

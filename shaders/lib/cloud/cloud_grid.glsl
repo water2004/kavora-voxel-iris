@@ -7,6 +7,8 @@
 const int cloud_layers_per_level = 128;
 const int cloud_optical_stride = 2;
 const int cloud_brick_edge = 4;
+// R8 clearance in whole bricks, truncated by both distance filters.
+const int max_clearance_bricks = 10;
 const int cloud_brick_width = cloud_window_width / cloud_brick_edge;
 const int cloud_brick_layers = cloud_layers_per_level / cloud_brick_edge;
 // One invocation develops a vertical run of material cells.
@@ -120,19 +122,39 @@ float surviving_cloud_fraction(vec4 material) {
     return exp2(-pow(half_coverage / profile, 2.25 + 4.0 * kind * kind));
 }
 
+// outerOut and the packed convection buffer describe the same 512 x 512 x 16
+// footprint. The horizon pass preserves each column's XZ address.
+const int outer_level = cloud_level_count - 1;
+const int outer_width = 2 * cloud_window_width;
+const int outer_layers = 16;
+const float outer_height_stride = float(cloud_layers_per_level / outer_layers);
+const vec3 outer_atlas_size = vec3(outer_width, outer_width, outer_layers);
+
+ivec2 outer_center() {
+    return cloudWindow[outer_level].xy >> 1;
+}
+
+ivec2 wrapped_outer_column(ivec2 column) {
+    return column & (outer_width - 1);
+}
+
+int convection_index(ivec3 texel) {
+    return flatten(texel, ivec2(outer_width));
+}
+
 // Distant liquid uses the last snap origin. One column is twice as
 // wide as in the fourth ring. An eight-cell shift remains exact.
 ivec2 farCell(ivec2 local) {
-    return (cloudWindow[3].xy >> 1) + local - 256;
+    return outer_center() + local - outer_width / 2;
 }
 
 ivec2 farBlock(ivec2 cell) {
-    return (cell * 2 + 1) * int(cloudResidual[3].z);
+    return (cell * 2 + 1) * int(cloudResidual[outer_level].z);
 }
 
 bool farNew(ivec2 local) {
-    ivec2 shift = cloudWindow[3].zw;
+    ivec2 shift = cloudWindow[outer_level].zw;
     // A saturated window shift may denote a much larger teleport.
     return any(greaterThanEqual(abs(shift), ivec2(cloud_window_width)))
-           || any(greaterThanEqual(uvec2(local + (shift >> 1)), uvec2(512)));
+           || any(greaterThanEqual(uvec2(local + (shift >> 1)), uvec2(outer_width)));
 }

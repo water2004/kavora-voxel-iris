@@ -2,5 +2,4 @@
 #define KV_OVERWORLD
 layout(local_size_x=8,local_size_y=8) in;
 const ivec3 workGroups=ivec3(8,8,4);
-#define VERTICAL
-#include "/program/cloud/distance.glsl"
+#include "/program/cloud/vertical_clearance.glsl"

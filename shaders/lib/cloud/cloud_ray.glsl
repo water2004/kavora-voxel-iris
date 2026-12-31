@@ -327,9 +327,9 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     float exit_distance =
         min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
     if (!clip_to_cloud_layer(camera_height, ray_direction.y, ray_distance, exit_distance)) return near_layer;
-    vec2 shift = cloudResidual[3].xy;
-    vec2 origin = vec2((cloudWindow[3].xy >> 1) & 511);
-    float pitch = cloudResidual[3].w * 0.5;
+    vec2 shift = cloudResidual[outer_level].xy;
+    vec2 origin = vec2(wrapped_outer_column(outer_center()));
+    float pitch = cloudResidual[outer_level].w * 0.5;
     float transmittance = 1.0, distance_moment = 0.0, irradiance = 0.0;
     float phase = jitter.y;
     for (int step_index = 0; step_index < 180 && ray_distance < exit_distance; step_index++) {
@@ -339,11 +339,12 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
         float sample_height = camera_height + sample_distance * ray_direction.y;
         float height_cell = heightCell(sample_height);
         vec2 grid = origin + (shift + ray_direction.xz * sample_distance) * pitch;
-        vec3 outer_uv = vec3(grid, clamp(height_cell * 0.125, 0.5, 15.5)) / vec3(512.0, 512.0, 16.0);
+        float layer = clamp(height_cell / outer_height_stride, 0.5, float(outer_layers) - 0.5);
+        vec3 outer_uv = vec3(grid, layer) / outer_atlas_size;
         vec2 outer_sample = periodic3D(outerTex, outer_uv).rg;
         float outer_opacity =
             smoothstep(CLOUD_JOIN.w, CLOUD_END.w, sample_distance * horizontal_speed) * outer_sample.r;
-        float height = 8.0 * (12.0 + 0.1875 * height_cell);
+        float height = outer_height_stride * (12.0 + 0.1875 * height_cell);
         float absorb = transmittance * (1.0 - pow(1.0 - min(0.9999, outer_opacity), step_length / height));
         distance_moment += absorb * sample_distance;
         irradiance += absorb * outer_sample.g / max(0.0001, outer_sample.r);

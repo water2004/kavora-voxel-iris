@@ -1,10 +1,7 @@
 #define UPDATE_CLIPMAP
-#include "/lib/cloud/state.glsl"
-#ifndef RESET_CLIPMAP
 #include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud/cloud_forecast.glsl"
 #include "/program/weather/discharge.glsl"
-#endif
 const ivec3 workGroups = ivec3(1, 1, 1);
 layout(local_size_x = 1, local_size_y = 1) in;
 // GLSL 4.30 does not define integer % for negative operands. Keep
@@ -27,9 +24,6 @@ vec4 ice_coordinates(float seconds) {
 }
 
 void main() {
-#ifdef RESET_CLIPMAP
-    validCloudState = 0;
-#else
     const ivec4 pitch = ivec4(14, 36, 96, 224);
     bool reset = validCloudState == 0;
     // Integrate the timer across the Iris 3600 s wrap. A cut refreshes
@@ -87,5 +81,4 @@ void main() {
     update_discharge(reset, elapsed_seconds, drift);
     lastTimer = frameTimeCounter;
     validCloudState = 1;
-#endif
 }

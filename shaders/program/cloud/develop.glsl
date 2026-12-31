@@ -14,14 +14,17 @@ layout(std430, binding = KV_BIND_OCCUPANCY) writeonly buffer Occupancy {
 // Promote one ring at a time, including its occupancy. New columns and
 // discontinuous changes become visible in this same submission. The old
 // field remains valid in the other rings, including its distance bound.
-shared uint occupied[8];
+const int bricks_across = int(gl_WorkGroupSize.x) / cloud_brick_edge;
+const int bricks_per_plane = bricks_across * (int(gl_WorkGroupSize.y) / cloud_brick_edge);
+const int bricks_per_group = bricks_per_plane * (cloud_slices_per_task / cloud_brick_edge);
+shared uint occupied[bricks_per_group];
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     int level = id.z / cloud_tasks_per_column;
     int first = (id.z % cloud_tasks_per_column) * cloud_slices_per_task;
     if (!cloudRefresh(level) && !cloudNew(id.xy, level)) return;
     int lane = int(gl_LocalInvocationIndex);
-    if (lane < 8) occupied[lane] = 0u;
+    if (lane < bricks_per_group) occupied[lane] = 0u;
     ivec2 column = cloud_column(level, id.xy);
     CloudColumn forecast = unpack_cloud_column(columns[climate_column_index(level, column)]);
     float coverage = deck_fraction();
@@ -46,11 +49,11 @@ void main() {
         if (field.r >= 0.5 / 255.0) mask |= 1u << (slice_index / cloud_brick_edge);
     }
     if ((mask & 1u) != 0u) atomicOr(occupied[quadrant], 1u);
-    if ((mask & 2u) != 0u) atomicOr(occupied[quadrant + 4], 1u);
+    if ((mask & 2u) != 0u) atomicOr(occupied[quadrant + bricks_per_plane], 1u);
     barrier();
-    if (lane < 8) {
+    if (lane < bricks_per_group) {
         ivec2 tile = (brick_xz & ~1) + ivec2(lane & 1, (lane >> 1) & 1);
-        int layer = first / cloud_brick_edge + lane / 4;
+        int layer = first / cloud_brick_edge + lane / bricks_per_plane;
         bricks[cloud_brick_index(cloud_brick_texel(level, tile, layer))] = occupied[lane];
     }
 }
