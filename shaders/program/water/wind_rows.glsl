@@ -17,13 +17,13 @@ uint wave_seed(uvec2 wave_cell) {
 vec4 coefficient(ivec2 index, int band) {
     if (all(equal(index, ivec2(0))) || any(equal(index, ivec2(64)))) return vec4(0.0);
     ivec2 mode = ((index + 64) & 127) - 64;
-    float tile = band == 0 ? 64.0 : 16.0;
-    vec2 wave_vector = vec2(mode) * (tauWave / tile);
+    WaveBand spectrum = band == 0 ? swell_band : chop_band;
+    vec2 wave_vector = vec2(mode) * (tauWave / spectrum.period);
     float frequency = length(wave_vector);
     float wind = dot(wave_vector, vec2(0.864, 0.5035)) / frequency;
     // A directed log-normal distribution of variance per log(k).
     // Normalize sum(|h|^2) over non-Nyquist modes to 4 cm and 1 cm RMS.
-    float peak = tauWave / (band == 0 ? 9.0 : 2.2);
+    float peak = tauWave / spectrum.peak_wavelength;
     float log_frequency = log(frequency / peak) / (band == 0 ? 0.56 : 0.55);
     float scale = band == 0 ? 0.00195691 : 0.00197461;
     float amount = scale * exp(-0.25 * log_frequency * log_frequency) * (0.24 + 0.76 * wind * wind) / frequency;

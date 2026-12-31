@@ -8,8 +8,7 @@ vec2 water_entry_xz(vec3 receiver_in_grid, vec3 to_surface, float water_distance
 }
 
 vec2 entry_swell_slope(vec2 entry_xz) {
-    const float swell_period = 64.0;
-    return textureLod(swellTex, fract(entry_xz / swell_period), 0.0).zw;
+    return textureLod(swellTex, fract(entry_xz / swell_band.period), 0.0).zw;
 }
 
 vec2 sample_caustic_volume(vec3 uvw) {
@@ -38,7 +37,7 @@ float caustic_strength(float sun_height, float vertical_depth) {
 // chop band supplies the focused light, scaled to the local wind strength.
 vec2 caustic_gain(vec2 entry_xz, vec2 swell_slope, vec3 to_light, vec3 to_surface,
                    float vertical_depth, float strength) {
-    float wind = waveStrength(entry_xz);
+    float wind = wave_strength(entry_xz);
     vec2 tilt = swell_slope * wind * KV_SWELL;
     vec2 chop_origin = entry_xz - vertical_depth * caustic_deflection(tilt, to_light, to_surface);
     float depth_in_layers = vertical_depth * wind * KV_CHOP / (caustic_layer_spacing * caustic_reference_wind);

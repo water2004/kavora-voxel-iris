@@ -41,22 +41,21 @@ struct WaterEntry {
 // Fresnel partitions energy between the air and water paths. Below the
 // surface their roles swap, and total internal reflection can hide the sky.
 OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_center, out float motion_tag) {
-    const float horizontal_threshold = 0.92;
     vec3 surface_position = entry.position;
     vec3 view_ray = entry.direction;
     vec3 normal = entry.normal;
     float sky_access = entry.sky;
     bool submerged = dot(normal, normal) == 0.0;
-    bool view_from_below = isEyeInWater == 1 && normal.y < -horizontal_threshold;
+    bool view_from_below = underwater_wave_face(normal);
     vec3 outward_normal = view_from_below ? -normal : normal;
-    bool horizontal_surface = outward_normal.y > horizontal_threshold;
+    bool horizontal_surface = outward_normal.y > wave_normal_threshold;
     float camera_distance = length(surface_position);
     float slope_deviation = 0.006;
     float disturbance = 0.0;
     vec3 wave_normal = outward_normal;
     if (horizontal_surface)
-        wave_normal = waveNormal(surface_position, view_ray, camera_distance, sky_access, outward_normal,
-                                 slope_deviation, disturbance);
+        wave_normal = water_wave_normal(surface_position, view_ray, camera_distance, sky_access, outward_normal,
+                                        slope_deviation, disturbance);
 
     // Wave slopes use the outward normal. Reflection and refraction need
     // the normal facing the viewer, even when looking up through the surface.

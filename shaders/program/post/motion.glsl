@@ -33,10 +33,11 @@ vec4 visible_receiver(ivec2 pixel, float tag, bool optical, bool sky_or_hand) {
 
 // Track the virtual image for colour, but test history at the point
 // where its ray crossed the actual interface in the previous frame.
-vec3 interface_motion(float tag, vec3 position, vec3 normal, vec3 receiver_delta,
+vec3 interface_motion(float tag, vec3 position, vec3 normal, vec3 receiver_delta, float sky_access,
                       inout vec3 previous_surface, inout float confidence) {
-    if (is_water_tag(tag) && abs(normal.y) > 0.9) {
-        previous_surface.xz += wave_motion_offset(position, tag, receiver_delta, confidence);
+    bool below = underwater_wave_face(normal);
+    if (is_water_tag(tag) && (normal.y > wave_normal_threshold || below)) {
+        previous_surface.xz += wave_motion_offset(position, tag, receiver_delta, sky_access, below, confidence);
         return previous_surface;
     }
     float ratio = is_glass_tag(tag) ? 1.0 - glass_displacement(tag) : water_distance_ratio(tag);
@@ -64,8 +65,11 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     // interface the opaque G-buffer describes a different surface.
     vec3 face;
     float parallax_depth = 0.0;
+    float sky_access = 0.0;
     if (optical || tag == EMISSIVE_SHEET_TAG) {
-        face = octDecode(visible_interface(pixel, front.near_depth).normal);
+        InterfaceLayer layer = visible_interface(pixel, front.near_depth);
+        face = octDecode(layer.normal);
+        sky_access = layer.sky;
     } else {
         vec4 metadata = texelFetch(colortex3, pixel, 0);
         face = octDecode(metadata.xy);
@@ -94,7 +98,8 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     float confidence = 1.0;
     vec3 motion_position;
     if (optical) {
-        motion_position = interface_motion(tag, position, face, receiver_delta, previous_surface, confidence);
+        motion_position = interface_motion(tag, position, face, receiver_delta, sky_access,
+                                           previous_surface, confidence);
     } else {
         previous_surface += receiver_delta;
         motion_position = previous_surface;

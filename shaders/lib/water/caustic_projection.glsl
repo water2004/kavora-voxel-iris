@@ -6,7 +6,7 @@
 
 // Trace and lookup share one horizontal chop period. The first receiving
 // plane is one layer spacing below the surface.
-const float caustic_period = 16.0;
+const float caustic_period = chop_band.period;
 const float caustic_texels_per_block = float(caustic_resolution) / caustic_period;
 const float caustic_layer_spacing = 4.0;
 const float caustic_reference_wind = 0.56;

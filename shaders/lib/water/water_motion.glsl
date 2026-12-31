@@ -1,3 +1,5 @@
+#include "/lib/sky/climate.glsl"
+#include "/lib/water/medium.glsl"
 #include "/lib/water/wave_strength.glsl"
 #include "/lib/water/ripple.glsl"
 
@@ -8,10 +10,12 @@ vec2 patch_derivative(vec4 values, vec2 texel_fraction) {
     return base_gradient + texel_fraction.yx * (values.y + values.w - values.x - values.z);
 }
 
-mat3 wave_patch(sampler2D field, vec2 world_xz, float size, float peak, float footprint) {
+mat3 wave_patch(sampler2D field, vec2 world_xz, WaveBand band, float footprint) {
+    float size = band.period;
+    float peak = band.peak_wavelength;
     vec2 uv = fract(world_xz / size);
-    vec2 texel_fraction = fract(uv * 128.0 - 0.5);
-    float scale = 128.0 / size;
+    vec2 texel_fraction = fract(uv * float(wave_resolution) - 0.5);
+    float scale = float(wave_resolution) / size;
     vec2 slope_gradient_x = scale * patch_derivative(textureGather(field, uv, 2), texel_fraction);
     vec2 slope_gradient_z = scale * patch_derivative(textureGather(field, uv, 3), texel_fraction);
     vec2 speed = scale * patch_derivative(textureGather(field, uv, 1), texel_fraction);
@@ -29,8 +33,8 @@ vec3 orthogonal(vec3 direction, vec3 axis) {
 
 // The derivative of either Snell branch, eta=1 and a negative outgoing
 // cosine for reflection. du and dn are changes of unit-length directions.
-vec3 outgoing_ray_derivative(vec3 view_direction, vec3 wave_normal, float eta, float normal_scale, float scale_derivative,
-               vec3 view_change, vec3 normal_change) {
+vec3 outgoing_ray_derivative(vec3 view_direction, vec3 wave_normal, float eta, float normal_scale,
+                             float scale_derivative, vec3 view_change, vec3 normal_change) {
     return eta * view_change + normal_scale * normal_change
            - wave_normal
                  * (scale_derivative * (dot(view_change, wave_normal) + dot(normal_change, view_direction)));
@@ -39,26 +43,27 @@ vec3 outgoing_ray_derivative(vec3 view_direction, vec3 wave_normal, float eta, f
 // Find the horizontal displacement of the water point whose outgoing ray
 // still intersects the same object from the previous camera. Minimize the
 // angular residual in the tangent plane with damping for folded highlights.
-vec2 wave_motion_offset(vec3 eye_offset, float surface_tag, vec3 receiver_delta, out float confidence) {
+vec2 wave_motion_offset(vec3 eye_offset, float surface_tag, vec3 receiver_delta, float sky_access,
+                        bool view_from_below, out float confidence) {
     bool transmitted = water_transmitted(surface_tag);
     float distance_ratio = water_distance_ratio(surface_tag);
     float view_distance = length(eye_offset);
     vec3 view_direction = eye_offset / view_distance;
     vec2 world_xz = cameraPosition.xz + eye_offset.xz;
     float footprint = render_pixel_span(view_distance) / max(0.012, abs(view_direction.y));
-    mat3 wave = (KV_SWELL * wave_patch(swellTex, world_xz, 64.0, 9.0, footprint)
-                 + KV_CHOP * wave_patch(chopTex, world_xz, 16.0, 2.2, footprint))
-                * waveStrength(world_xz);
-    wave += rainPatch(eye_in_grid() + eye_offset, footprint, true);
+    mat3 wave = (KV_SWELL * wave_patch(swellTex, world_xz, swell_band, footprint)
+                 + KV_CHOP * wave_patch(chopTex, world_xz, chop_band, footprint))
+                * surface_wind(world_xz, sky_access);
+    wave += rainPatch(eye_in_grid() + eye_offset, footprint, true) * sky_access;
     vec3 axis = vec3(0, 1, 0) - wave[2];
     float inverse_length = inversesqrt(dot(axis, axis));
     vec3 wave_normal = axis * inverse_length;
-    if ((isEyeInWater == 1)) {
+    if (view_from_below) {
         wave_normal = -wave_normal;
         inverse_length = -inverse_length;
     }
     float incident_cosine = max(0.005, -dot(view_direction, wave_normal));
-    float eta = transmitted ? ((isEyeInWater == 1) ? 1.333 : 1.0 / 1.333) : 1.0;
+    float eta = transmitted ? (view_from_below ? 1.0 / WATER_ETA : WATER_ETA) : 1.0;
     float outgoing_cosine = transmitted
                                 ? sqrt(max(0.0004, 1.0 - eta * eta * (1.0 - incident_cosine * incident_cosine)))
                                 : -incident_cosine;
@@ -68,9 +73,10 @@ vec2 wave_motion_offset(vec3 eye_offset, float surface_tag, vec3 receiver_delta,
     // At the previous time the slope was grad(h)-dt*grad(dh/dt).
     vec3 wave_motion =
         view_distance * frameTime * inverse_length * orthogonal(vec3(wave[0].y, 0.0, wave[1].y), wave_normal);
+    vec3 eye_motion = orthogonal(camera_displacement(), view_direction);
     vec3 angular_error = (1.0 - distance_ratio)
-                         * outgoing_ray_derivative(view_direction, wave_normal, eta, normal_scale, scale_derivative,
-                                     orthogonal(camera_displacement(), view_direction), wave_motion);
+                         * outgoing_ray_derivative(view_direction, wave_normal, eta, normal_scale,
+                                                   scale_derivative, eye_motion, wave_motion);
     // Match the moving endpoint as well as the changing wave slope.
     angular_error -= distance_ratio * orthogonal(receiver_delta, outgoing_direction);
     vec3 jacobian[2];
@@ -79,9 +85,9 @@ vec2 wave_motion_offset(vec3 eye_offset, float surface_tag, vec3 receiver_delta,
         vec3 view_change = orthogonal(axis_step, view_direction);
         vec3 normal_change =
             -view_distance * inverse_length * orthogonal(wave[axis_index] * vec3(1, 0, 1), wave_normal);
-        jacobian[axis_index] = (1.0 - distance_ratio)
-                                   * outgoing_ray_derivative(view_direction, wave_normal, eta, normal_scale, scale_derivative,
-                                               view_change, normal_change)
+        vec3 outgoing_change = outgoing_ray_derivative(view_direction, wave_normal, eta, normal_scale,
+                                                       scale_derivative, view_change, normal_change);
+        jacobian[axis_index] = (1.0 - distance_ratio) * outgoing_change
                                + distance_ratio * orthogonal(axis_step, outgoing_direction);
     }
     // Solve the two normal equations for horizontal motion. The diagonal
