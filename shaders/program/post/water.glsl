@@ -30,7 +30,7 @@ void main() {
     WaterEntry water;
     float air_distance = 0.0;
     if (through_glass) {
-        int target = int(round(texelFetch(colortex2, pixel, 0).a * 255.0));
+        int target = window_target(texelFetch(colortex2, pixel, 0));
         if (!reaches_water(target)) return;
         vec4 endpoint = imageLoad(colorimg21, pixel);
         air_distance = endpoint.a;

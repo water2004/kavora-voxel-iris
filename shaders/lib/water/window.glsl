@@ -1,5 +1,23 @@
 #include "/lib/water/dielectric.glsl"
 
+struct WindowPath {
+    GlassStack glass;
+    vec3 print_light;
+    float apparent_distance;
+    float air_distance;
+    bool on_print;
+    int target;
+    vec3 endpoint;
+    vec3 direction;
+    vec3 boundary;
+};
+
+WindowPath unobstructed_window(vec3 background, float distance_to_eye) {
+    GlassStack clear = GlassStack(vec3(1.0), vec3(0.0), vec3(0.0));
+    return WindowPath(clear, vec3(0.0), distance_to_eye, 0.0, false,
+                      window_surface, background, vec3(0.0), vec3(0.0));
+}
+
 // A parallel plate translates the ray without moving its vanishing
 // point. Seed the search with opaque depth and project back onto the
 // displaced ray. Only accept a receiver within one pixel of that ray.
@@ -27,39 +45,30 @@ bool window_screen_hit(GlassExit leaving, SceneHit opaque, out ScreenHit hit) {
 
 WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLayer layer,
                         vec4 sprite, SceneHit opaque, vec3 background, inout vec4 receiver) {
-    float front_distance = length(position);
-    WindowPath path = unobstructed_window(background, front_distance);
+    WindowPath path = unobstructed_window(background, length(position));
     bool wet = isEyeInWater == 1;
     vec3 front_normal = normal;
     bool parallel = true;
-    vec3 rear_reflection = vec3(0.0);
     float print_distance = 0.0;
-    float remaining = 1.0;
+    float print_transmission = 1.0;
     for (int index = 0; index < max_window_layers; ++index) {
         // Dye affects extinction over distance. Printed details instead
         // cover part of this face and move with it, even on a rear pane.
         float coverage = window_print_coverage(sprite.a);
         if (coverage > 0.0) {
             vec3 illumination = skyIrradiance() * layer.sky + interpolated_lamp_flux(position);
-            path.print_light += path.transmission * (0.31 * coverage) * sprite.rgb * sprite.rgb * illumination;
+            vec3 print_radiance = (0.31 * coverage) * sprite.rgb * sprite.rgb * illumination;
+            path.print_light += path.glass.transmission * print_radiance;
             float clear = window_print_transmission(coverage);
-            path.transmission *= clear;
-            remaining *= clear;
-            if (remaining < 0.5 && print_distance == 0.0) print_distance = path.apparent_distance;
+            path.glass.transmission *= clear;
+            print_transmission *= clear;
+            if (print_transmission < 0.5 && print_distance == 0.0) print_distance = path.apparent_distance;
         }
 
         GlassExit leaving = leave_window(position, incoming, normal, wet, layer.material, sprite.rgb);
         GlassPlate plate = glass_plate(saturate(-dot(incoming, normal)), wet, leaving);
-        // Sum specular returns between parallel plates. They have the
-        // same direction, so the stack needs only one reflected query.
         parallel = parallel && leaving.opposite_face && dot(front_normal, normal) > 0.9999;
-        if (index == 0 || parallel) {
-            vec3 series = 1.0 / max(vec3(1e-7), 1.0 - rear_reflection * plate.reflection);
-            path.reflection += path.transmission * path.transmission * plate.reflection * series;
-            rear_reflection = plate.reflection + plate.transmission * plate.transmission * rear_reflection * series;
-            path.transmission *= series;
-        }
-        path.transmission *= plate.transmission;
+        append_plate(path.glass, plate, index == 0 || parallel);
         path.apparent_distance += leaving.travel / glass_ior;
         if (leaving.medium == KV_WATER) {
             path.target = window_submerged;
@@ -77,7 +86,7 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
         OpticalHit hit;
         vec3 through;
         bool found = trace_world_ray(leaving.position, leaving.direction, reach, query, hit, through);
-        path.transmission *= through;
+        path.glass.transmission *= through;
         if (!found && !visible) {
             if (opaque.found && dot(incoming, leaving.direction) > 0.999999) {
                 float untracked = length(opaque.position - leaving.position);

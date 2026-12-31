@@ -13,22 +13,12 @@ const int window_sky = 1;
 const int window_water = 2;
 const int window_submerged = 3;
 
-struct WindowPath {
-    vec3 transmission;
-    vec3 reflection;
-    vec3 print_light;
-    float apparent_distance;
-    float air_distance;
-    bool on_print;
-    int target;
-    vec3 endpoint;
-    vec3 direction;
-    vec3 boundary;
-};
+vec4 encode_window_reflection(vec3 reflection, int target) {
+    return vec4(sqrt(reflection), float(target) / 255.0);
+}
 
-WindowPath unobstructed_window(vec3 background, float distance_to_eye) {
-    return WindowPath(vec3(1.0), vec3(0.0), vec3(0.0), distance_to_eye, 0.0, false,
-                      window_surface, background, vec3(0.0), vec3(0.0));
+int window_target(vec4 encoded_reflection) {
+    return int(round(encoded_reflection.a * 255.0));
 }
 
 bool reaches_water(int target) {

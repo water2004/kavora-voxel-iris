@@ -40,6 +40,25 @@ GlassPlate glass_plate(float cosine, bool wet, GlassExit leaving) {
     return GlassPlate(front + rear * first_pass * series, (1.0 - rear) * series);
 }
 
+// A parallel stack sends every specular return in the same direction.
+// Sum those round trips here so the reflection pass only traces one ray.
+struct GlassStack {
+    vec3 transmission;
+    vec3 reflection;
+    vec3 rear_reflection;
+};
+
+void append_plate(inout GlassStack stack, GlassPlate plate, bool shares_reflection) {
+    if (shares_reflection) {
+        vec3 series = 1.0 / max(vec3(1e-7), 1.0 - stack.rear_reflection * plate.reflection);
+        stack.reflection += stack.transmission * stack.transmission * plate.reflection * series;
+        stack.rear_reflection = plate.reflection
+                              + plate.transmission * plate.transmission * stack.rear_reflection * series;
+        stack.transmission *= series;
+    }
+    stack.transmission *= plate.transmission;
+}
+
 vec3 glass_absorption(int material, vec3 pigment) {
     return -log(glass_unit_transmission(material, pigment));
 }

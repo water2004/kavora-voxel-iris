@@ -46,7 +46,7 @@ void main() {
     // All five stores are private to this pixel. No neighbor samples its
     // original sprite after this point. Store the print in bounded RGB.
     imageStore(colorimg4, pixel, vec4(encode_window_print(path.print_light), float(path.on_print)));
-    imageStore(colorimg18, pixel, vec4(path.transmission, path.apparent_distance));
+    imageStore(colorimg18, pixel, vec4(path.glass.transmission, path.apparent_distance));
     imageStore(colorimg21, pixel, vec4(path.endpoint, path.air_distance));
-    imageStore(colorimg2, pixel, vec4(sqrt(path.reflection), float(path.target) / 255.0));
+    imageStore(colorimg2, pixel, encode_window_reflection(path.glass.reflection, path.target));
 }
