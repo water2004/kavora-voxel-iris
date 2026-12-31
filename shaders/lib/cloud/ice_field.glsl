@@ -21,22 +21,22 @@ struct IceRegion {
 IceRegion ice_region(vec2 horizontal, float footprint) {
     vec2 seed_offset = weather_seed_offset();
     vec2 travel = ICE_AXES * horizontal;
-    vec2 climate = icePhaseUV.zw + travel / float(ICE_REGION_PERIOD) + seed_offset;
+    vec2 climate = ice_phase_uv.zw + travel / float(ICE_REGION_PERIOD) + seed_offset;
     float weather_lod = log2(max(1.0, footprint / 128.0));
-    vec4 weather = iceField(vec3(climate, 1.0), weather_lod);
-    vec2 material = icePhaseUV.xy + travel / float(ICE_PATTERN_PERIOD) + seed_offset.yx;
+    vec4 weather = sample_ice_field(vec3(climate, 1.0), weather_lod);
+    vec2 material = ice_phase_uv.xy + travel / float(ICE_PATTERN_PERIOD) + seed_offset.yx;
     vec2 knots = mat2(5.0, -3.0, 3.0, 5.0) * material;
-    vec2 turbulence = iceField(vec3(knots, 1.0), log2(max(1.0, footprint / 8.0))).ba - 0.5;
+    vec2 turbulence = sample_ice_field(vec3(knots, 1.0), log2(max(1.0, footprint / 8.0))).ba - 0.5;
     weather.rg = clamp(weather.rg + 0.34 * turbulence, 0.0, 1.0);
-    float cover = saturate(0.59 * cloudCover() * KV_ICE_COVER);
+    float cover = saturate(0.59 * cloud_coverage() * KV_ICE_COVER);
     float cloudy = smoothstep(-0.22, 0.22, 1.44 * cover - 0.22 - weather.r);
     float ripples = smoothstep(-0.17, 0.17, 1.34 * KV_ICE_RIPPLES - 0.17 - weather.g);
 
     // Use the broad front beneath the ice, rather than the weather at
     // the observer. Moist air with a strong water deck mutes the ice.
-    vec2 origin = vec2((cloudWindow[0].xy * int(cloudResidual[0].z)) & 32767) + cloudResidual[0].xy;
+    vec2 origin = vec2((cloud_windows[0].xy * int(cloud_grid_offsets[0].z)) & 32767) + cloud_grid_offsets[0].xy;
     vec2 forecast = (origin + horizontal) / 32768.0 + seed_offset;
-    float humid = sample_front(forecast + weatherDrift.xy).humidity;
+    float humid = sample_front(forecast + weather_drift_uv.xy).humidity;
     float low_cover = smoothstep(0.38, 0.72, humid);
     vec2 amount = vec2(1.0 - ripples, ripples) * (cloudy * (1.0 - 0.47 * low_cover));
     vec2 flow = weather.ba - 0.5;
@@ -51,13 +51,13 @@ float ice_column(IceRegion region, vec2 offset, bool upper, float cone_width) {
     if (region.cirrus > 0.0) {
         vec2 uv = region.stream_uv + offset / float(ICE_PATTERN_PERIOD);
         float lod = max(region.lod.x, log2(max(1.0, cone_width / 48.0)));
-        vec2 streams = iceField(vec3(uv, 0.0), lod).rg;
+        vec2 streams = sample_ice_field(vec3(uv, 0.0), lod).rg;
         column = 0.91 * region.cirrus * (upper ? streams.r : streams.g);
     }
     if (!upper && region.cirrocumulus > 0.0) {
         vec2 uv = region.ripple_uv + offset / 16384.0;
         float lod = max(region.lod.y, log2(max(1.0, cone_width / 16.0)));
-        float mass = iceField(vec3(uv, 0.0), lod).b;
+        float mass = sample_ice_field(vec3(uv, 0.0), lod).b;
         // Cells first shrink towards their crests as air dries. The
         // remaining wisps fade without drawing the region contour.
         float coverage = region.cirrocumulus;
@@ -79,8 +79,8 @@ float ice_path_depth(float column, float path) {
 // Project the light onto both ice populations. A finite disk averages
 // crystal groups over hundreds of metres before the beam reaches water
 // clouds. Share one weather sample across the two nearby projections.
-float incidentIceDepth(vec3 origin, vec3 light) {
-    if (KV_ICE_DENSITY == 0.0 || KV_ICE_COVER == 0.0 || cloudCover() <= 0.0 || light.y <= 0.0) return 0.0;
+float incident_ice_depth(vec3 origin, vec3 light) {
+    if (KV_ICE_DENSITY == 0.0 || KV_ICE_COVER == 0.0 || cloud_coverage() <= 0.0 || light.y <= 0.0) return 0.0;
     const float fall_center = ICE_FALL.x + 0.5 * ICE_FALL.y;
     const float head_center = ICE_HEAD.x + 0.5 * ICE_HEAD.y;
     float climb = 0.5 * (head_center + fall_center) - origin.y - 0.5 * dot(origin.xz, origin.xz) / ICE_RADIUS;

@@ -6,14 +6,14 @@ layout(rgba16f) uniform writeonly image2D environmentImage;
 // rows like the environment pass in the standalone renderer.
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (cloudRelight == 0) {
+    if (refresh_cloud_material == 0) {
         // Keep adjacent invocations active while writing the same interleaved rows.
         output_pixel.y = output_pixel.y * 4 + (frameCounter & 3);
         if (output_pixel.y >= imageSize(environmentImage).y) return;
     }
-    vec3 view_direction = environmentRay(output_pixel, imageSize(environmentImage));
+    vec3 view_direction = cloud_environment_ray(output_pixel, imageSize(environmentImage));
     float distance;
-    vec4 layer = traceClouds(view_direction, CLOUD_SKY, vec2(0.5), true, distance);
+    vec4 layer = trace_clouds(view_direction, CLOUD_SKY, vec2(0.5), true, distance);
     vec4 sky = vec4(layer.rgb + (1.0 - layer.a) * skyAir(view_direction, sunDir(), rainStrength), 1.0 - layer.a);
     float visibility = sky.a * stellarVisibility(view_direction);
     if (visibility > 0.0001) sky.rgb += visibility * milkyWay(galacticDirection(view_direction), 0.0123);

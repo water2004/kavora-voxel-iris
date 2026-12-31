@@ -7,7 +7,7 @@ vec3 outdoor_haze(vec3 hdr_color, vec3 ray_dir, float ray_distance, float surfac
     float outdoor_openness =
         smoothstep(0.02, 0.5, 0.5 * (float(eyeBrightnessSmooth.y) / 240.0 + surface_sky_light));
     if (outdoor_openness > 0.0) {
-        vec3 distant_haze = beyondFroxels(airPerspective(hdr_color, ray_dir, ray_distance), ray_dir, ray_distance,
+        vec3 distant_haze = apply_distant_haze(apply_aerial_perspective(hdr_color, ray_dir, ray_distance), ray_dir, ray_distance,
                                           cameraPosition.y, false);
         hdr_color = mix(hdr_color, distant_haze, outdoor_openness);
     }

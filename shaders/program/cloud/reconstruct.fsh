@@ -45,7 +45,7 @@ struct CloudNeighborhood {
 
 CloudNeighborhood gather_cloud_samples(float scene_distance) {
     ivec2 extent = textureSize(colortex14, 0);
-    vec2 sample_position = uv * vec2(extent) - 0.5 - cloudOffset();
+    vec2 sample_position = uv * vec2(extent) - 0.5 - cloud_jitter_pixels();
     ivec2 cell = ivec2(floor(sample_position));
     vec2 texel_fraction = fract(sample_position);
     // Trust the new measurement most when a ray landed near this
@@ -61,7 +61,7 @@ CloudNeighborhood gather_cloud_samples(float scene_distance) {
         ivec2 corner_offset = ivec2(corner_index & 1, corner_index >> 1);
         ivec2 sample_pixel = clamp(cell + corner_offset, ivec2(0), extent - 1);
         vec2 depth_guide = texelFetch(colortex15, sample_pixel, 0).xy;
-        float valid = acceptEndpoint(scene_distance, depth_guide);
+        float valid = cloud_depth_weight(scene_distance, depth_guide);
         if (valid <= 0.0) continue;
         vec4 cloud_sample = texelFetch(colortex14, sample_pixel, 0);
         vec2 axis_weights = mix(1.0 - texel_fraction, texel_fraction, vec2(corner_offset));
@@ -87,9 +87,9 @@ vec4 clip_cloud_layer(vec4 history_color, CloudNeighborhood fresh, float scale, 
 
 vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distance) {
     vec3 camera_motion = camera_displacement();
-    bool settled = dot(camera_motion, camera_motion) < 1.0e-6 && abs(simulationDelta) < 0.001;
+    bool settled = dot(camera_motion, camera_motion) < 1.0e-6 && abs(cloud_delta_seconds) < 0.001;
     if (!fresh.supported || (!settled && fresh.maximum_sample.a <= 0.0001) || length(camera_motion) >= camera_cut_distance
-        || cloudRelight != 0 || !temporal_sampling_enabled || !has_view_history())
+        || refresh_cloud_material != 0 || !temporal_sampling_enabled || !has_view_history())
         return fresh.radiance_opacity;
 
     float cloud_distance = fresh.cloud_distance;
@@ -113,10 +113,10 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     // moment a long way between phases without moving its image.
     // Only reject a depth disagreement if it also causes parallax.
     vec3 relative_motion = camera_motion - vec3(cloud_motion.x, 0.0, cloud_motion.y);
-    float parallax_display_pixels = length(relative_motion) * viewHeight * viewMagnification()
+    float parallax_display_pixels = length(relative_motion) * viewHeight * view_magnification()
                                     / max(32.0, min(predicted_distance, previous_depths.x));
     float motion_weight = smoothstep(0.06, 0.64, parallax_display_pixels);
-    float endpoint_agreement = acceptEndpoint(scene_distance, previous_depths);
+    float endpoint_agreement = cloud_depth_weight(scene_distance, previous_depths);
     float history_confidence = endpoint_agreement * (1.0 - depth_rejection * motion_weight);
     vec4 clipped = clip_cloud_layer(history_color, fresh, 0.12, vec4(0.006, 0.006, 0.006, 0.012));
     clipped.a = min(1.0, clipped.a);
@@ -153,7 +153,7 @@ void main() {
     // Depth uses the jittered raster grid. worldRay removes the jitter,
     // so cloud history stays on fixed texel centers in both frames.
     vec2 raster_uv = uv + current_jitter_uv();
-    float scene_distance = cloudEndpoint(raster_uv);
+    float scene_distance = cloud_ray_limit(raster_uv);
     CloudNeighborhood fresh = gather_cloud_samples(scene_distance);
     previous_cloud_out = texelFetch(colortex9, ivec2(gl_FragCoord.xy), 0);
     cloud_history_out = reproject_cloud(fresh, raster_uv, scene_distance);

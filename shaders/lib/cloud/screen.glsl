@@ -5,7 +5,7 @@ float cloud_limit(SceneHit endpoint) {
 }
 
 // Water is the front endpoint. Glass is composed after its opaque background.
-float cloudEndpoint(vec2 screen_uv) {
+float cloud_ray_limit(vec2 screen_uv) {
     ivec2 size = ivec2(renderSize());
     ivec2 pixel = clamp(ivec2(screen_uv * size), ivec2(0), size - 1);
     float depth = front_depth(screen_uv);
@@ -14,7 +14,7 @@ float cloudEndpoint(vec2 screen_uv) {
     return cloud_limit(opaque_hit(screen_uv));
 }
 
-vec2 cloudOffset() {
+vec2 cloud_jitter_pixels() {
     // Shift the ray lattice, not the world grid. Reconstruct uses the
     // same offset. No temporal dither if the player has disabled TAA.
     return temporal_sampling_enabled
@@ -22,7 +22,7 @@ vec2 cloudOffset() {
                : vec2(0.0);
 }
 
-float acceptEndpoint(float scene_distance, vec2 cloud_depths) {
+float cloud_depth_weight(float scene_distance, vec2 cloud_depths) {
     // Separate disocclusions from changes behind the optically active
     // segment. A thin foreground object can never borrow a sky sample.
     float tolerance = 3.0 + 0.06 * min(scene_distance, cloud_depths.y);

@@ -36,7 +36,7 @@ vec4 develop_cloud_sample(CloudColumn column, float height_cell, vec4 formation,
 
     // Fill the space left between plumes. Keep water and erosion type
     // premultiplied by the fraction of the cell occupied by the deck.
-    float height = cloudHeight(height_cell) - column.deck_base;
+    float height = cloud_altitude(height_cell) - column.deck_base;
     float thickness = column.deck_thickness;
     float inward = min(height, thickness - height);
     float condensate = water * smoothstep(0.0, min(168.0, thickness * 0.43), inward);

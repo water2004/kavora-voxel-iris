@@ -53,7 +53,7 @@ CloudLayer view_clouds(SceneHit front, bool water, bool hand, float fog_reach, v
 #ifdef KV_OVERWORLD
     if (render_clouds && isEyeInWater == 0 && !hand) {
         float limit = water ? cloud_limit(front) : cloud_limit(opaque_hit(uv));
-        cloud.light = resolveCloud(uv, limit, cloud.distance_to_eye);
+        cloud.light = resolve_cloud_layer(uv, limit, cloud.distance_to_eye);
         if (cloud.light.a > 0.0 && min(fog_reach, cloud.distance_to_eye) < fogRange(float(fogSteps)))
             cloud.air = fogAt(uv, cloud.distance_to_eye).rgb;
     }

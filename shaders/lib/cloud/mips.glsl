@@ -1,3 +1,5 @@
+#ifndef KV_CLOUD_MIPS
+#define KV_CLOUD_MIPS
 // Raw custom textures expose only level zero. Each authored mip has a
 // one-texel periodic border. The mip tail is stacked along the final axis.
 uniform sampler2D iceFields;
@@ -11,7 +13,7 @@ const int billow_max_mip = 7;
 const int billow_side = 1 << billow_max_mip;
 const int billow_stride = 2 * billow_side - 1 + 2 * (billow_max_mip + 1);
 
-vec4 iceMip(vec3 uv, int mip_level) {
+vec4 fetch_ice_mip(vec3 uv, int mip_level) {
     const vec2 extent = vec2(ice_side + 2, 2 * ice_stride);
     float size = float(ice_side >> mip_level);
     float start = uv.z * float(ice_stride) + float(2 * ice_side) - 2.0 * size + float(2 * mip_level);
@@ -19,14 +21,14 @@ vec4 iceMip(vec3 uv, int mip_level) {
     return textureLod(iceFields, pixel / extent, 0.0);
 }
 
-vec4 iceField(vec3 uv, float lod) {
+vec4 sample_ice_field(vec3 uv, float lod) {
     int mip_level = clamp(int(lod), 0, ice_max_mip);
-    vec4 finer_sample = iceMip(uv, mip_level);
+    vec4 finer_sample = fetch_ice_mip(uv, mip_level);
     if (mip_level == ice_max_mip || lod <= 0.0) return finer_sample;
-    return mix(finer_sample, iceMip(uv, mip_level + 1), fract(lod));
+    return mix(finer_sample, fetch_ice_mip(uv, mip_level + 1), fract(lod));
 }
 
-vec4 billowMip(vec3 uv, int mip_level) {
+vec4 fetch_billow_mip(vec3 uv, int mip_level) {
     const vec3 extent = vec3(billow_side + 2, billow_side + 2, billow_stride);
     float size = float(billow_side >> mip_level);
     float first_slice = float(2 * billow_side + 1) - 2.0 * size + float(2 * mip_level);
@@ -34,9 +36,10 @@ vec4 billowMip(vec3 uv, int mip_level) {
     return textureLod(billowTex, texel / extent, 0.0);
 }
 
-vec4 billow(vec3 uv, float lod) {
+vec4 sample_billow_noise(vec3 uv, float lod) {
     int mip_level = clamp(int(lod), 0, billow_max_mip);
-    vec4 finer_sample = billowMip(uv, mip_level);
+    vec4 finer_sample = fetch_billow_mip(uv, mip_level);
     if (mip_level == billow_max_mip || lod <= 0.0) return finer_sample;
-    return mix(finer_sample, billowMip(uv, mip_level + 1), fract(lod));
+    return mix(finer_sample, fetch_billow_mip(uv, mip_level + 1), fract(lod));
 }
+#endif

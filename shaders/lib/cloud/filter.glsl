@@ -1,14 +1,14 @@
 // Iris custom images have clamp samplers. The horizontal coordinates
 // of the material, sun and weather tori need periodic linear filtering.
-bvec2 orSeams(vec2 texel_position, vec2 size) {
+bvec2 periodic_seams(vec2 texel_position, vec2 size) {
     return greaterThan(abs(texel_position + 0.5 - 0.5 * size), 0.5 * size - 0.5);
 }
 
-vec4 periodic3D(sampler3D field, vec3 uv) {
+vec4 sample_periodic_xz(sampler3D field, vec3 uv) {
     vec2 size = vec2(textureSize(field, 0).xy);
     vec2 texel_position = fract(uv.xy) * size - 0.5;
     vec2 texel_fraction = fract(texel_position);
-    bvec2 seam = orSeams(texel_position, size);
+    bvec2 seam = periodic_seams(texel_position, size);
     if (!any(seam)) return textureLod(field, vec3(fract(uv.xy), uv.z), 0.0);
     vec2 lower_uv = (mod(floor(texel_position), size) + 0.5) / size;
     vec2 upper_uv = (mod(floor(texel_position) + 1.0, size) + 0.5) / size;
@@ -19,10 +19,10 @@ vec4 periodic3D(sampler3D field, vec3 uv) {
                texel_fraction.y);
 }
 
-vec4 periodic2D(sampler2D field, vec2 uv) {
+vec4 sample_periodic_xy(sampler2D field, vec2 uv) {
     ivec2 size = textureSize(field, 0);
     vec2 texel_position = fract(uv) * vec2(size) - 0.5;
-    if (!any(orSeams(texel_position, vec2(size)))) return textureLod(field, fract(uv), 0.0);
+    if (!any(periodic_seams(texel_position, vec2(size)))) return textureLod(field, fract(uv), 0.0);
     ivec2 base_texel = ivec2(floor(texel_position));
     vec2 texel_fraction = fract(texel_position);
     return mix(mix(texelFetch(field, base_texel & (size - 1), 0),

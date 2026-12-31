@@ -42,7 +42,7 @@ void cloud_discharge(float seed, vec2 drift, float age) {
     // A storm can be building or thinning out. Only connect columns
     // that can sustain an overcast layer at both ends of the channel.
     float thickness = min(left.deck_thickness, right.deck_thickness);
-    float water = deck_water(deck_fraction(), thickness) * cloudDensity();
+    float water = deck_water(deck_fraction(), thickness) * cloud_density_scale();
     if (water < 0.07 || min(left.moisture, right.moisture) < 0.33) return;
     discharge_origin = vec4(first.x, charge_height(left), first.y, 0.0);
     discharge_target = vec4(last.x, charge_height(right), last.y, age);
@@ -66,10 +66,10 @@ void update_discharge(bool reset, float dt, vec2 drift) {
     float clock = frameTimeCounter;
     float cycle = clock * (KV_CLOUD_FLASHES / 6.0);
     int interval = int(floor(cycle));
-    float seed = hash12(vec2(interval, int(cloudSeed & 4095u)) + vec2(1.7, 3.13));
+    float seed = hash12(vec2(interval, int(cloud_seed & 4095u)) + vec2(1.7, 3.13));
     float trigger = 0.15 + 0.64 * fract(seed * 27.31);
     float trigger_time = (float(interval) + trigger) * 6.0 / max(0.5, KV_CLOUD_FLASHES);
-    bool crossed = !restart && lastTimer < trigger_time && clock >= trigger_time;
+    bool crossed = !restart && previous_frame_seconds < trigger_time && clock >= trigger_time;
     if (restart) {
         discharge_target = vec4(0.0, 0.0, 0.0, 1.0);
         discharge_origin = vec4(0.0);
@@ -94,11 +94,11 @@ void update_discharge(bool reset, float dt, vec2 drift) {
         vec2 site = vec2(cameraPositionInt.xz & 4095) + cameraPositionFract.xz + lightningBoltPosition.xz;
         ground_discharge(lightningBoltPosition.xyz, hash12(floor(site) + floor(clock)), drift);
     } else if (!bolt && crossed && render_clouds && KV_LIGHTNING > 0.0 && KV_CLOUD_FLASHES > 0.0
-               && thunderStrength > 0.15 && cloudCover() > 0.0 && discharge_target.w > discharge_seconds) {
+               && thunderStrength > 0.15 && cloud_coverage() > 0.0 && discharge_target.w > discharge_seconds) {
         cloud_discharge(seed, drift, min(clock - trigger_time, 0.028));
     }
     previous_bolt_sample = lightningBoltPosition;
     float pulse = discharge_target.w < discharge_seconds ? discharge_pulse(discharge_target.w, discharge_seed()) : 0.0;
-    float strength = is_ground_strike() ? 1.0 : thunderStrength * saturate(cloudCover());
+    float strength = is_ground_strike() ? 1.0 : thunderStrength * saturate(cloud_coverage());
     discharge_origin.w = pulse * strength * KV_LIGHTNING;
 }

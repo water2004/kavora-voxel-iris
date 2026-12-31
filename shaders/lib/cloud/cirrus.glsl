@@ -116,16 +116,16 @@ vec2 ice_occlusion(IceRegion region, IceLight light, float height, bool upper, f
 // Both repeats divide the ice period. The mean of the BA channels in
 // the billow texture is 0.39, so this redistributes ice within a column.
 float ice_tufts(vec3 ray, float distance, float path_length, float pixel_span) {
-    vec2 origin = fract(icePhaseUV.xy * 256.0);
+    vec2 origin = fract(ice_phase_uv.xy * 256.0);
     vec2 horizontal = origin + ICE_AXES * ray.xz * (distance / 192.0);
     float altitude = (cameraPosition.y + ray.y * distance) / 192.0;
     vec3 uv = vec3(horizontal.x + horizontal.y, horizontal.x - horizontal.y, 1.75 * altitude);
     float footprint = max(pixel_span, 0.005 * path_length);
-    float tufts = billow(uv, log2(max(1.0, footprint))).b;
+    float tufts = sample_billow_noise(uv, log2(max(1.0, footprint))).b;
     // Short strands with a different shear break up the smooth inner
     // face. Filter them out as the chord spans several cloudlets.
     vec3 strand_position = vec3(3.0 * uv.y, 3.0 * uv.z + uv.x, 3.0 * uv.x);
-    float strands = billow(strand_position, log2(max(1.0, 3.0 * footprint))).a;
+    float strands = sample_billow_noise(strand_position, log2(max(1.0, 3.0 * footprint))).a;
     return 1.2 * (tufts - 0.389) + 1.5 * (strands - 0.397);
 }
 
@@ -137,7 +137,7 @@ IceBank shade_ice_interval(vec3 ray_direction, float curvature, vec2 span, bool 
     float height_fraction = profile.height_fraction;
     float height = deck.x + deck.y * height_fraction;
     float horizontal_length = (span.y - span.x) * length(ray_direction.xz);
-    float pixel_width = 1.4 * sample_distance / (max(1.0, renderSize().y) * viewMagnification());
+    float pixel_width = 1.4 * sample_distance / (max(1.0, renderSize().y) * view_magnification());
     float incidence = abs(ray_direction.y + 2.0 * curvature * sample_distance);
     float blur = mix(0.023, 0.083, smoothstep(1350.0, 9700.0, horizontal_length));
     float footprint_width = max(pixel_width * inversesqrt(max(0.085, incidence)), horizontal_length * blur);
@@ -155,7 +155,7 @@ IceBank shade_ice_interval(vec3 ray_direction, float curvature, vec2 span, bool 
     if (footprint < 61.0 && KV_ICE_DETAIL > 0.0) {
         vec2 wave = region.ripple_uv + vec2(shear, upper ? 40.0 : -37.0) / 16384.0;
         float lod = log2(max(1.0, footprint * (3.0 / 16.0)));
-        float fine = iceField(vec3(wave * 3.0 + weather_seed_offset(), 0.0), lod).a;
+        float fine = sample_ice_field(vec3(wave * 3.0 + weather_seed_offset(), 0.0), lod).a;
         float contrast = 1.14 * (1.0 - smoothstep(13.0, 61.0, footprint)) * (fine - 0.5);
         float proximity = (1.0 - smoothstep(230.0, 820.0, sample_distance))
                           * (1.0 - smoothstep(360.0, 660.0, horizontal_length));
@@ -234,7 +234,7 @@ IceBank trace_ice_layer(vec4 bounds, vec3 ray_direction, float curvature, bool u
 
 vec4 trace_ice_clouds(vec3 ray_direction, float reach, out float distance) {
     distance = 0.0;
-    if (KV_ICE_DENSITY == 0.0 || KV_ICE_COVER == 0.0 || cloudCover() <= 0.0 || reach <= 0.0) return vec4(0.0);
+    if (KV_ICE_DENSITY == 0.0 || KV_ICE_COVER == 0.0 || cloud_coverage() <= 0.0 || reach <= 0.0) return vec4(0.0);
     if (reach == CLOUD_SKY) reach = ICE_HORIZON;
     float curvature = max(1.0e-12, 0.5 * dot(ray_direction.xz, ray_direction.xz) / ICE_RADIUS);
     vec4 fall = ice_intervals(ICE_FALL, ray_direction.y, curvature, reach);
@@ -261,6 +261,6 @@ vec4 trace_ice_clouds(vec3 ray_direction, float reach, out float distance) {
     IceBank combined = combine_ice(lower, upper, 60.0);
     if (combined.opacity < 0.0001) return vec4(0.0);
     distance = combined.distance;
-    vec3 rgb = airPerspective(combined.source / combined.opacity, ray_direction, distance);
+    vec3 rgb = apply_aerial_perspective(combined.source / combined.opacity, ray_direction, distance);
     return vec4(rgb, 1.0) * (combined.opacity * ice_range_weight(distance));
 }

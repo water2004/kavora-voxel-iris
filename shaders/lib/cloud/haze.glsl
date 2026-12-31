@@ -1,7 +1,7 @@
 // Integrate exp(-max(height,0)/scale) along a straight segment. Split
 // at sea level before integrating so a descending path through a valley
 // does not extrapolate an exponential profile underground.
-float hazeColumn(float start, float finish, float distance) {
+float haze_column(float start, float finish, float distance) {
     float low = min(start, finish) - 64.0, high = max(start, finish) - 64.0;
     float fraction = clamp(-low / max(0.0001, high - low), 0.0, 1.0);
     float scaled_height_span = (max(0.0, high) - max(0.0, low)) / KV_HAZE_HEIGHT;
@@ -12,10 +12,10 @@ float hazeColumn(float start, float finish, float distance) {
 
 // Apply the remaining low-altitude aerosol to a radiance that already
 // includes atmospheric scattering. Only the eye path has a froxel prefix.
-vec3 beyondFroxels(vec3 scene_radiance, vec3 ray, float meters, float fromHeight, bool reflected) {
+vec3 apply_distant_haze(vec3 scene_radiance, vec3 ray, float meters, float start_altitude, bool reflected) {
     float prefix = reflected ? 0.0 : 124.0;
     if (meters <= prefix || KV_FOG <= 0.0) return scene_radiance;
-    float mass = hazeColumn(fromHeight + prefix * ray.y, fromHeight + meters * ray.y, meters - prefix);
+    float mass = haze_column(start_altitude + prefix * ray.y, start_altitude + meters * ray.y, meters - prefix);
     float dawn = smoothstep(-0.13, 0.03, sunDir().y) * (1.0 - smoothstep(0.17, 0.56, sunDir().y));
     vec4 climate = viewerClimate();
     float transmission =

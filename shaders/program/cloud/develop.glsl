@@ -22,14 +22,14 @@ void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
     int level = id.z / cloud_tasks_per_column;
     int first = (id.z % cloud_tasks_per_column) * cloud_slices_per_task;
-    if (!cloudRefresh(level) && !cloudNew(id.xy, level)) return;
+    if (!cloud_refresh_due(level) && !is_new_cloud_column(id.xy, level)) return;
     int lane = int(gl_LocalInvocationIndex);
     if (lane < bricks_per_group) occupied[lane] = 0u;
     ivec2 column = cloud_column(level, id.xy);
     CloudColumn forecast = unpack_cloud_column(columns[climate_column_index(level, column)]);
     float coverage = deck_fraction();
-    float bottom = cloudHeight(float(first));
-    float top = cloudHeight(float(first + cloud_slices_per_task));
+    float bottom = cloud_altitude(float(first));
+    float top = cloud_altitude(float(first + cloud_slices_per_task));
     if (coverage <= 0.0001 || top <= forecast.deck_base || bottom >= forecast.deck_base + forecast.deck_thickness)
         coverage = 0.0;
     float water = deck_water(coverage, forecast.deck_thickness);

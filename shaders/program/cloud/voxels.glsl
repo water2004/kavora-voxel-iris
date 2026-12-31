@@ -16,7 +16,7 @@ vec4 sample_template(vec3 atlas_uv, float level) {
 #ifdef OUTER
 #include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CONVECTION) writeonly buffer RemoteConvection {
-    uint remoteData[];
+    uint remote_convection[];
 };
 const float HEIGHT_SCALE = outer_height_stride;
 #else
@@ -27,7 +27,7 @@ layout(r8) uniform writeonly image3D insideOut;
 
 uint plume_key(ivec2 cell, int shift) {
     uvec2 id = uvec2(cell);
-    return mix_seed(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloudSeed);
+    return mix_seed(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloud_seed);
 }
 
 // Template ranges and maximum rise come from the bake. Placement stays here
@@ -118,8 +118,8 @@ vec4 merge_formation(vec4 previous, vec4 cloud) {
 void stamp_family(ivec2 block, int kind, int first, int level, inout vec4 field[cloud_slices_per_task],
                   inout float inside[cloud_slices_per_task]) {
     CloudFamily family = families[kind];
-    float bottom = cloudHeight((float(first) + 0.5) * HEIGHT_SCALE);
-    float top = cloudHeight((float(first) + float(cloud_slices_per_task) - 0.5) * HEIGHT_SCALE);
+    float bottom = cloud_altitude((float(first) + 0.5) * HEIGHT_SCALE);
+    float top = cloud_altitude((float(first) + float(cloud_slices_per_task) - 0.5) * HEIGHT_SCALE);
     float ceiling = 350.0 + KV_CUMULUS_ALTITUDE + family.templates.max_rise * family.scale_range.y;
     if (bottom > ceiling) return;
 
@@ -154,10 +154,10 @@ void stamp_family(ivec2 block, int kind, int first, int level, inout vec4 field[
             const vec3 tile_size = vec3(96.0, 64.0, 96.0);
             const vec3 inset = 4.0 / tile_size;
             vec2 texels_per_block = tile_size.xy / plume.size.xy;
-            float footprint = cloudResidual[level].z * max(texels_per_block.x, texels_per_block.y);
+            float footprint = cloud_grid_offsets[level].z * max(texels_per_block.x, texels_per_block.y);
             float lod = clamp(log2(0.76 * footprint), 0.0, 3.0);
             for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
-                float altitude = cloudHeight((float(first + slice_index) + 0.5) * HEIGHT_SCALE);
+                float altitude = cloud_altitude((float(first + slice_index) + 0.5) * HEIGHT_SCALE);
                 float height = (altitude - plume.floor_height) / plume.size.z;
                 if (height <= 0.0 || height >= 1.0) continue;
                 vec2 section = uv;
@@ -181,17 +181,17 @@ void stamp_family(ivec2 block, int kind, int first, int level, inout vec4 field[
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
 #ifdef OUTER
-    if (!farNew(id.xy)) return;
+    if (!is_new_outer_column(id.xy)) return;
     int level = outer_level;
     int first = id.z * cloud_slices_per_task;
-    ivec2 cell = farCell(id.xy);
-    ivec2 block = farBlock(cell);
+    ivec2 cell = outer_column(id.xy);
+    ivec2 block = outer_column_center(cell);
 #else
     int level = id.z / cloud_tasks_per_column;
-    if (!cloudNew(id.xy, level)) return; // group uniform by eight-cell alignment
+    if (!is_new_cloud_column(id.xy, level)) return; // group uniform by eight-cell alignment
     int first = (id.z % cloud_tasks_per_column) * cloud_slices_per_task;
     ivec2 cell = cloud_column(level, id.xy);
-    ivec2 block = cloudBlock(cell, level);
+    ivec2 block = cloud_column_center(cell, level);
 #endif
     // Only newly exposed columns reach this point. Each invocation owns eight levels.
     vec4 field[cloud_slices_per_task];
@@ -208,7 +208,7 @@ void main() {
     for (int slice_index = 0; slice_index < cloud_slices_per_task; slice_index++) {
 #ifdef OUTER
         ivec3 texel = ivec3(wrapped_outer_column(cell), first + slice_index);
-        remoteData[convection_index(texel)] = packUnorm4x8(field[slice_index]);
+        remote_convection[convection_index(texel)] = packUnorm4x8(field[slice_index]);
 #else
         ivec3 texel = cloud_material_texel(level, cell, first + slice_index);
         imageStore(insideOut, texel, vec4(inside[slice_index]));

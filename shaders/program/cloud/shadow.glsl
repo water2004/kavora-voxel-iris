@@ -13,20 +13,20 @@ void main() {
         imageStore(cloudShadowOut, output_pixel, vec4(1.0));
         return;
     }
-    vec2 horizontal_position = (vec2(output_pixel) + 0.5 - 0.5 * vec2(shadow_size)) * CLOUD_PITCH;
-    vec3 origin = vec3(0.0, cameraPosition.y, 0.0) + cloudPlane(light) * horizontal_position;
+    vec2 horizontal_position = (vec2(output_pixel) + 0.5 - 0.5 * vec2(shadow_size)) * cloud_shadow_pitch;
+    vec3 origin = vec3(0.0, cameraPosition.y, 0.0) + cloud_shadow_basis(light) * horizontal_position;
     vec4 optical_depth = vec4(0.0);
     float lower_height = CLOUD_BASE;
     for (int step_index = 1; step_index <= 64; step_index++) {
-        float upper_height = cloudHeight(2.0 * float(step_index));
+        float upper_height = cloud_altitude(2.0 * float(step_index));
         float height = 0.5 * (lower_height + upper_height);
         vec3 point = origin + light * ((height - origin.y) / light.y);
-        float water_density = macroWater(point);
-        vec4 width = clamp(upper_height - CLOUD_BASE - CLOUD_LEVELS, 0.0, upper_height - lower_height);
+        float water_density = surviving_water_density(point);
+        vec4 width = clamp(upper_height - CLOUD_BASE - cloud_shadow_heights, 0.0, upper_height - lower_height);
         optical_depth += water_density * width;
         lower_height = upper_height;
     }
     vec3 receiver = origin + light * ((CLOUD_BASE - origin.y) / light.y);
-    float ice_depth = incidentIceDepth(receiver, light);
+    float ice_depth = incident_ice_depth(receiver, light);
     imageStore(cloudShadowOut, output_pixel, exp((-cloud_extinction() / light.y) * optical_depth - ice_depth));
 }

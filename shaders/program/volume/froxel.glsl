@@ -11,7 +11,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 0.75);
 #ifdef KV_OVERWORLD
 #include "/lib/sky/falling_weather.glsl"
-#define secondsNow cloudClock
+#define secondsNow cloud_seconds
 #else
 #define secondsNow frameTimeCounter
 #endif

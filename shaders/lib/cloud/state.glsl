@@ -17,31 +17,31 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) buffer CloudState {
 layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
 #endif
     // XY is the unwrapped center in material cells. ZW is the scroll delta.
-    ivec4 cloudWindow[cloud_level_count];
+    ivec4 cloud_windows[cloud_level_count];
     // XY is the remaining camera offset in blocks. Z and W are pitch and inverse pitch.
-    vec4 cloudResidual[cloud_level_count];
-    vec2 detailOrigin;
-    float updraftTurns;
+    vec4 cloud_grid_offsets[cloud_level_count];
+    vec2 detail_origin_xz;
+    float updraft_turns;
     float precipitation_ceiling; // metres relative to the eye
-    vec4 icePhaseUV;    // XY carries the ice texture, ZW its regional weather map
-    vec4 weatherDrift;  // two independent wind offsets in normalized FFT coordinates
-    vec3 previousSun;
-    int refreshOpticalDepth;
-    int cloudRelight;
-    int responseMask;
-    float simulationDelta;
-    float cloudClock;
-    int validCloudState;
-    float lastWeather;
-    float lastThunder;
-    float lastTimer;
+    vec4 ice_phase_uv;          // XY carries the ice texture, ZW its regional weather map
+    vec4 weather_drift_uv;      // two independent wind offsets in normalized FFT coordinates
+    vec3 previous_cloud_sun;
+    int refresh_optical_depth;
+    int refresh_cloud_material;
+    int cloud_refresh_mask;
+    float cloud_delta_seconds;
+    float cloud_seconds;
+    int cloud_state_valid;
+    float previous_rain;
+    float previous_thunder;
+    float previous_frame_seconds;
 
     // One channel at a time. Terrain strikes supersede distant sheet
     // lightning. All positions are relative to the current eye.
-    vec4 discharge_origin;    // cloud origin, current radiance multiplier
+    vec4 discharge_origin;      // cloud origin, current radiance multiplier
     vec4 discharge_target;      // strike point or second cloud, elapsed seconds
-    vec3 discharge_state;   // seed, ground flag, previous intensity
-    vec4 previous_bolt_sample; // unmodified Iris input, updated at game tick cadence
+    vec3 discharge_state;       // seed, ground flag, previous intensity
+    vec4 previous_bolt_sample;  // unmodified Iris input, updated at game tick cadence
     vec4 lower_chord_offset;    // first reflected vertex, relative to impact
     vec4 upper_chord_offset;    // second reflected vertex, relative to impact
 
@@ -67,24 +67,24 @@ const float ICE_BEAM_ALTITUDE = 5504.0;  // metres above world zero
 const float ICE_TILT = 0.0062;
 const float ICE_TWILIGHT = -0.074;
 
-vec3 cloudLight() {
+vec3 cloud_light_direction() {
     vec3 sun = sunDir();
     return sun.y < LIQUID_TWILIGHT ? -sun : sun;
 }
 
-const float CLOUD_PITCH = 32.0;
-const vec4 CLOUD_LEVELS = vec4(0.0, 160.0, 384.0, 1000.0);
+const float cloud_shadow_pitch = 32.0;
+const vec4 cloud_shadow_heights = vec4(0.0, 160.0, 384.0, 1000.0);
 #include "/lib/cloud/wind.glsl"
-const uint cloudSeed = uint(KV_CLOUD_SEED);
-const int cloudQuality = KV_CLOUD_QUALITY;
-// simulationDelta already includes the user's wind speed. Both history
+const uint cloud_seed = uint(KV_CLOUD_SEED);
+const int cloud_quality = KV_CLOUD_QUALITY;
+// cloud_delta_seconds already includes the user's wind speed. Both history
 // lookups need displacement in blocks over this frame, including at zero wind.
 vec2 cloud_displacement(float altitude) {
     vec2 velocity = mix(CLOUD_WIND, transpose(ICE_AXES) * ICE_WIND, smoothstep(3300.0, 5100.0, altitude));
-    return velocity * simulationDelta;
+    return velocity * cloud_delta_seconds;
 }
 
-float cloudCover() {
+float cloud_coverage() {
     return KV_COVER * mix(1.0, KV_RAIN_COVER, rainStrength);
 }
 
@@ -92,36 +92,36 @@ float cloudCover() {
 // progressively with layered condensate. Keep this envelope independent
 // of the templates and use it in every distance band.
 float deck_fraction() {
-    float rain_deck = smoothstep(0.04, 0.86, rainStrength) * saturate(cloudCover());
-    return max(rain_deck, smoothstep(1.07, 1.83, cloudCover()));
+    float rain_deck = smoothstep(0.04, 0.86, rainStrength) * saturate(cloud_coverage());
+    return max(rain_deck, smoothstep(1.07, 1.83, cloud_coverage()));
 }
 
 // Height and depth of the unperturbed precipitation layer. The sky
 // sees the average over many columns. Using the exact column overhead
 // would change the entire sky whenever a crest moved across the eye.
-float deckBase(float rain, float storm, float variation) {
+float storm_deck_base(float rain, float storm, float variation) {
     float base = mix(1530.0, 835.0, rain) - 284.0 * storm;
     return clamp(base + variation + KV_DECK_ALTITUDE + KV_RAIN_DECK_ALTITUDE * rain, 290.0, 2070.0);
 }
 
-float deckThickness(float rain, float storm, float variation) {
+float storm_deck_thickness(float rain, float storm, float variation) {
     float depth = 346.0 + 97.0 * rain + 171.0 * storm;
     return clamp(depth + variation, 67.0, 1140.0) * KV_DECK_THICKNESS * mix(1.0, KV_RAIN_DECK_THICKNESS, rain);
 }
 
 // Rain affects the air even above cloud. Only the unresolved overhead
 // veil disappears when flying out of the liquid layer.
-float overheadRain() {
-    float base = deckBase(rainStrength, thunderStrength, 0.0);
-    float top = min(base + deckThickness(rainStrength, thunderStrength, 0.0), CLOUD_BASE + CLOUD_EXTENT);
+float overhead_rain() {
+    float base = storm_deck_base(rainStrength, thunderStrength, 0.0);
+    float top = min(base + storm_deck_thickness(rainStrength, thunderStrength, 0.0), CLOUD_BASE + CLOUD_EXTENT);
     return rainStrength * (1.0 - smoothstep(base, top, cameraPosition.y));
 }
 
-float cloudDensity() {
+float cloud_density_scale() {
     return KV_DENSITY * mix(1.0, KV_RAIN_DENSITY, rainStrength);
 }
 
-float viewMagnification() {
+float view_magnification() {
     return max(1.0, 0.70020754 / max(0.01, length(gbufferProjectionInverse[1].xyz)));
 }
 #endif

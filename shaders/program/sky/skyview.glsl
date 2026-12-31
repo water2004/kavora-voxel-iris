@@ -22,7 +22,7 @@ vec3 skyIntegral(float altitude_km, float zenith_cosine, float azimuth, float li
                            + cos(azimuth)
                                  * sqrt(max(0.0, (1.0 - zenith_cosine * zenith_cosine)
                                                      * (1.0 - light_elevation_sine * light_elevation_sine)));
-    float veil = overheadRain();
+    float veil = overhead_rain();
     vec2 phaseS = airPhase(scatter_cosine, veil);
     vec2 phaseM = airPhase(-scatter_cosine, veil);
     vec3 sum = vec3(0.0), transmittance = vec3(1.0);
@@ -101,7 +101,7 @@ void store_ice_beams(uint lut_index, float sun_height, float rain) {
 
 void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     uint lane_index = gl_LocalInvocationIndex;
-    float veil = overheadRain();
+    float veil = overhead_rain();
     store_ice_beams(lane_index, light_elevation_sine, rain);
     // Deterministic 16x16 quadrature of E_sky/pi. The elevation measure is
     // mu dmu, and a cosine warp resolves both forward scattering lobes.
@@ -134,7 +134,7 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
         imageStore(skyViewOut, ivec2(4, 0), vec4(diffuse, 1.0));
         // This term estimates light returned by clouds without tracing a
         // hemisphere per frame. Clear sky has no cloud contribution.
-        float cloud_fraction = render_clouds ? saturate(cloudCover()) : 0.0;
+        float cloud_fraction = render_clouds ? saturate(cloud_coverage()) : 0.0;
         vec3 cloud = beams[2] * max(light_elevation_sine, 0.0) + beams[3] * max(-light_elevation_sine, 0.0);
         imageStore(skyViewOut, ivec2(6, 0), vec4(diffuse + (0.082 / AIR_PI) * cloud_fraction * cloud, 1.0));
     }

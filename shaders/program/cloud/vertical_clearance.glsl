@@ -10,7 +10,7 @@ layout(r8) uniform writeonly image3D clearance;
 
 void main() {
     ivec3 id = ivec3(gl_GlobalInvocationID);
-    if (!cloudDirty(id.z) && !cloudRefresh(id.z)) return;
+    if (!cloud_window_moved(id.z) && !cloud_refresh_due(id.z)) return;
     // One 32-bit word covers a full column of 4x4x4 bricks in this level.
     uint column = 0u;
     for (int layer = 0; layer < cloud_brick_layers; layer++) {

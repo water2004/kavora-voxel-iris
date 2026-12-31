@@ -9,6 +9,6 @@ void main() {
     ivec3 output_cell = ivec3(gl_GlobalInvocationID);
     int level = output_cell.z;
     ivec2 cell = cloud_column(level, output_cell.xy);
-    CloudColumn forecast = forecast_column(cloudBlock(cell, level));
+    CloudColumn forecast = forecast_column(cloud_column_center(cell, level));
     columns[climate_column_index(level, cell)] = pack_cloud_column(forecast);
 }

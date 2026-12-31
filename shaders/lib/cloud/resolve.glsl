@@ -1,6 +1,6 @@
 #include "/lib/cloud/screen.glsl"
 uniform sampler2D colortex9, colortex13;
-vec4 resolveCloud(vec2 uv, float scene_distance, out float cloud_distance) {
+vec4 resolve_cloud_layer(vec2 uv, float scene_distance, out float cloud_distance) {
     vec2 raster = uv - current_jitter_uv();
     // Open sky has no raster silhouette. Its cloud history already lies
     // on display centres, so adding raster jitter here shakes the outline.
@@ -21,7 +21,7 @@ vec4 resolveCloud(vec2 uv, float scene_distance, out float cloud_distance) {
             ivec2 neighbor_pixel = clamp(ivec2(floor(texel_position)) + corner, ivec2(0), extent - 1);
             vec2 depth_guide = texelFetch(colortex13, neighbor_pixel, 0).xy;
             vec2 axis_weights = mix(1.0 - texel_fraction, texel_fraction, vec2(corner));
-            float weight = axis_weights.x * axis_weights.y * acceptEndpoint(scene_distance, depth_guide);
+            float weight = axis_weights.x * axis_weights.y * cloud_depth_weight(scene_distance, depth_guide);
             vec4 cloud_sample = texelFetch(colortex9, neighbor_pixel, 0);
             layer += cloud_sample * weight;
             total += weight;

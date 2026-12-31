@@ -13,8 +13,8 @@ void main() {
     if (!camera_ready() || any(greaterThanEqual(pixel, size))) return;
     vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
     vec4 cloud_layer_out;
-    vec2 sample_uv = uv + cloudOffset() / vec2(size) + current_jitter_uv();
-    float max_ray_dist = cloudEndpoint(sample_uv);
+    vec2 sample_uv = uv + cloud_jitter_pixels() / vec2(size) + current_jitter_uv();
+    float max_ray_dist = cloud_ray_limit(sample_uv);
     vec3 ray_dir = worldRay(sample_uv);
 
     float spatial_noise = hash12(vec2(pixel));
@@ -23,7 +23,7 @@ void main() {
 
     float cloud_dist = 0.0;
 #ifdef KV_CLOUDS
-    cloud_layer_out = traceClouds(ray_dir, max_ray_dist, ray_jitter, false, cloud_dist);
+    cloud_layer_out = trace_clouds(ray_dir, max_ray_dist, ray_jitter, false, cloud_dist);
     // Only attenuate the cloud itself. Nearby in-scattering has unrelated
     // parallax and must never be carried by the cloud history.
     if (cloud_layer_out.a > 0.0) cloud_layer_out.rgb *= fogAt(sample_uv, cloud_dist).a;

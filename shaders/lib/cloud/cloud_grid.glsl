@@ -26,7 +26,7 @@ const float LIQUID_BEAM_EXTINCTION = 1.54;
 
 const float CLOUD_RANGE = 24000.0;
 float cloud_extinction() {
-    return 0.178 * cloudDensity();
+    return 0.178 * cloud_density_scale();
 }
 
 // Reserve the first 48 m for high frequency self-shadowing. The
@@ -36,16 +36,16 @@ const float CLOUD_NEAR_SUN = 48.0;
 const vec4 CLOUD_JOIN = vec4(1190.0, 3230.0, 8640.0, 21000.0);
 const vec4 CLOUD_END = vec4(1650.0, 4260.0, 11520.0, CLOUD_RANGE);
 
-float cloudHeight(float cell) {
+float cloud_altitude(float cell) {
     return CLOUD_BASE + cell * (12.0 + 0.09375 * cell);
 }
 
-float heightCell(float height) {
+float cloud_height_cell(float height) {
     float height_above_base = max(0.0, height - CLOUD_BASE);
     return 2.0 * height_above_base / (12.0 + sqrt(144.0 + 0.375 * height_above_base));
 }
 
-int cloudLevel(float horizontal_distance) {
+int cloud_cascade(float horizontal_distance) {
     return horizontal_distance < CLOUD_END.x   ? 0
            : horizontal_distance < CLOUD_END.y ? 1
            : horizontal_distance < CLOUD_END.z ? 2
@@ -55,7 +55,7 @@ int cloudLevel(float horizontal_distance) {
 // Column generation needs the unwrapped position for weather and noise.
 // Only physical addresses wrap, including for negative world coordinates.
 ivec2 cloud_column(int level, ivec2 local) {
-    return cloudWindow[level].xy + local - cloud_window_width / 2;
+    return cloud_windows[level].xy + local - cloud_window_width / 2;
 }
 
 ivec2 wrapped_cloud_column(ivec2 column) {
@@ -80,9 +80,9 @@ int cloud_brick_index(ivec3 texel) {
 
 // Horizontal positions are eye-relative in blocks. Add only the low bits
 // of the snapped origin to retain subcell precision at the world border.
-vec2 cloudGridXZ(int level, vec2 horizontal_position) {
-    vec4 grid = cloudResidual[level];
-    return (horizontal_position + grid.xy) * grid.w + vec2(wrapped_cloud_column(cloudWindow[level].xy));
+vec2 cloud_grid_xz(int level, vec2 horizontal_position) {
+    vec4 grid = cloud_grid_offsets[level];
+    return (horizontal_position + grid.xy) * grid.w + vec2(wrapped_cloud_column(cloud_windows[level].xy));
 }
 
 // Normalized coordinates match across the two textures, but the last
@@ -90,26 +90,26 @@ vec2 cloudGridXZ(int level, vec2 horizontal_position) {
 vec3 cloud_sample_uvw(int level, vec2 horizontal_position, float height_cell, float texel_stride) {
     float inset = 0.5 * texel_stride;
     float layer = clamp(height_cell, inset, float(cloud_layers_per_level) - inset);
-    return vec3(cloudGridXZ(level, horizontal_position), layer + float(level * cloud_layers_per_level))
+    return vec3(cloud_grid_xz(level, horizontal_position), layer + float(level * cloud_layers_per_level))
            / cloud_atlas_size;
 }
 
-bool cloudRefresh(int level) {
-    return cloudRelight != 0 || ((frameCounter - level) & responseMask) == 0;
+bool cloud_refresh_due(int level) {
+    return refresh_cloud_material != 0 || ((frameCounter - level) & cloud_refresh_mask) == 0;
 }
 
-bool cloudDirty(int level) {
-    return any(notEqual(cloudWindow[level].zw, ivec2(0)));
+bool cloud_window_moved(int level) {
+    return any(notEqual(cloud_windows[level].zw, ivec2(0)));
 }
 
-bool cloudNew(ivec2 local, int level) {
+bool is_new_cloud_column(ivec2 local, int level) {
     // local is the unsigned cell index in the NEW window. A previous
     // local coordinate outside the old window identifies the exposed L.
-    return any(greaterThanEqual(uvec2(local + cloudWindow[level].zw), uvec2(cloud_window_width)));
+    return any(greaterThanEqual(uvec2(local + cloud_windows[level].zw), uvec2(cloud_window_width)));
 }
 
-ivec2 cloudBlock(ivec2 cell, int level) {
-    int stride = int(cloudResidual[level].z);
+ivec2 cloud_column_center(ivec2 cell, int level) {
+    int stride = int(cloud_grid_offsets[level].z);
     return cell * stride + (stride >> 1);
 }
 
@@ -131,7 +131,7 @@ const float outer_height_stride = float(cloud_layers_per_level / outer_layers);
 const vec3 outer_atlas_size = vec3(outer_width, outer_width, outer_layers);
 
 ivec2 outer_center() {
-    return cloudWindow[outer_level].xy >> 1;
+    return cloud_windows[outer_level].xy >> 1;
 }
 
 ivec2 wrapped_outer_column(ivec2 column) {
@@ -144,16 +144,16 @@ int convection_index(ivec3 texel) {
 
 // Distant liquid uses the last snap origin. One column is twice as
 // wide as in the fourth ring. An eight-cell shift remains exact.
-ivec2 farCell(ivec2 local) {
+ivec2 outer_column(ivec2 local) {
     return outer_center() + local - outer_width / 2;
 }
 
-ivec2 farBlock(ivec2 cell) {
-    return (cell * 2 + 1) * int(cloudResidual[outer_level].z);
+ivec2 outer_column_center(ivec2 cell) {
+    return (cell * 2 + 1) * int(cloud_grid_offsets[outer_level].z);
 }
 
-bool farNew(ivec2 local) {
-    ivec2 shift = cloudWindow[outer_level].zw;
+bool is_new_outer_column(ivec2 local) {
+    ivec2 shift = cloud_windows[outer_level].zw;
     // A saturated window shift may denote a much larger teleport.
     return any(greaterThanEqual(abs(shift), ivec2(cloud_window_width)))
            || any(greaterThanEqual(uvec2(local + (shift >> 1)), uvec2(outer_width)));

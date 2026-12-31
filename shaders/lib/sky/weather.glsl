@@ -17,12 +17,12 @@ float cloudShadow(vec3 pos_relative_to_camera) {
     if (world_y >= CLOUD_BASE + CLOUD_EXTENT || light_dir.y <= 0.04) return 1.0;
 
     vec2 shadow_uv_offset =
-        (pos_relative_to_camera * cloudPlane(light_dir)) / (CLOUD_PITCH * vec2(textureSize(cloudShadowTex, 0)));
+        (pos_relative_to_camera * cloud_shadow_basis(light_dir)) / (cloud_shadow_pitch * vec2(textureSize(cloudShadowTex, 0)));
     float map_edge_fade = 1.0 - smoothstep(0.38, 0.50, length(shadow_uv_offset));
     vec4 layer_transmittance = textureLod(cloudShadowTex, 0.5 + shadow_uv_offset, 0.0);
 
     float height_above_base = max(0.0, world_y - CLOUD_BASE);
-    vec4 slice_heights = CLOUD_LEVELS;
+    vec4 slice_heights = cloud_shadow_heights;
     vec4 slice_blend = clamp(
         (height_above_base - slice_heights) / (vec4(slice_heights.yzw, CLOUD_EXTENT) - slice_heights), 0.0, 1.0);
     float visibility = mix(layer_transmittance.r, layer_transmittance.g, slice_blend.x);
