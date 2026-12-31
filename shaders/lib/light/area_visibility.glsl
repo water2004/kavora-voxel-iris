@@ -92,7 +92,9 @@ bool project_cell(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
 
 // Walk along the major axis of the segment. A face may be almost
 // edge-on, so clip the transverse bounds at both ends of each slab.
-bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, ivec3 last_cell) {
+bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec3 target, ivec3 last_cell,
+                  out float clear_fraction) {
+    clear_fraction = 0.0;
     vec3 span = abs(light.center);
     int axis = span.x >= max(span.y, span.z) ? 0 : span.y >= span.z ? 1 : 2;
     vec3 radius = vec3(light.radius);
@@ -111,6 +113,7 @@ bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
     int layers = abs(last_cell[axis] - origin[axis]) + 1;
     float end = direction > 0 ? 1.0 - fract(receiver[axis]) : fract(receiver[axis]);
     float begin = 0.0;
+    float first_blocker = depths.y;
     ivec2 start = ivec2(transverse(vec3(origin), axis));
     ivec2 finish = ivec2(transverse(vec3(last_cell), axis));
     for (int slab = 0; slab < layers; ++slab) {
@@ -132,7 +135,13 @@ bool project_beam(inout FaceVisibility face, vec3 receiver, Aperture light, ivec
             uint geometry = directory[cell_geometry_address(cell)];
             uint kind = geometry_kind(geometry);
             if (!blocks_lamp(kind)) continue;
-            if (!project_cell(face, receiver, light, cell, geometry)) return false;
+            first_blocker = min(first_blocker, begin);
+            if (!project_cell(face, receiver, light, cell, geometry)) {
+                // All planar samples lie inside the beam. Even its farthest
+                // corner is still in clear space before this fraction.
+                clear_fraction = first_blocker / depths.y;
+                return false;
+            }
             if (kind == KV_SOLID && any(equal(face.widths * face.heights, vec4(1.0)))) return true;
         }
         begin = end;

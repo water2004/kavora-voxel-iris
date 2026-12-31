@@ -111,15 +111,23 @@ vec3 first_crossing(vec3 origin, vec3 direction, vec3 inverse_direction) {
 
 // Finite visibility query for detailed models, media and uncached beams.
 // The target itself is excluded. Cells touching the endpoint have zero length.
-vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_water) {
+vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target, float clear_fraction,
+                               out bool through_water) {
     through_water = false;
     bool wet = false;
     ivec3 cell = ivec3(floor(ray_origin));
     ivec3 step_direction = ivec3(sign(delta));
     vec3 inverse_delta = grid_inverse(delta);
     vec3 next_crossing = first_crossing(ray_origin, delta, inverse_delta);
+    if (clear_fraction > 0.0) {
+        // Stop just before the first occupied slab. Keep the full ray for
+        // model intersections and glass lengths, including at tied crossings.
+        vec3 crossed = max(ceil((clear_fraction - next_crossing) * abs(delta)), vec3(0.0));
+        cell += ivec3(crossed) * step_direction;
+        next_crossing += crossed * abs(inverse_delta);
+    }
     vec3 transmittance = vec3(1.0);
-    float enter = 0.0;
+    float enter = clear_fraction;
     while (cell != target && enter < 1.0) {
         float leave = min(1.0, min(next_crossing.x, min(next_crossing.y, next_crossing.z)));
         uint record = geometry_at(cell);
@@ -148,6 +156,10 @@ vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target, out bo
     // every extinction coefficient until a geometry edit changes the path.
     through_water = wet;
     return transmittance;
+}
+
+vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target, out bool through_water) {
+    return lamp_segment_transmission(ray_origin, delta, target, 0.0, through_water);
 }
 
 vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target) {

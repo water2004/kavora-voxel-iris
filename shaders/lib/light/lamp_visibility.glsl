@@ -30,7 +30,7 @@ vec3 face_delta(vec3 to_light, int axis) {
 
 // Alpha cutouts need finite ray segments. Distribute the budget by
 // projected area without changing the phase when the camera moves.
-vec3 sampled_aperture(vec3 receiver, Aperture light, ivec3 cell, bool planar, float samples) {
+vec3 sampled_aperture(vec3 receiver, Aperture light, ivec3 cell, bool planar, float samples, float clear_fraction) {
     vec2 shift = aperture_phase(cell);
     vec3 phase = vec3(shift, fract(shift.x + shift.y));
     vec3 sum = vec3(0.0);
@@ -46,7 +46,8 @@ vec3 sampled_aperture(vec3 receiver, Aperture light, ivec3 cell, bool planar, fl
             vec3 lattice = fract(phase + float(index) * (vec3(3.0, 9.0, 2.0) / float(LAMP_SAMPLES)));
             ray += light.radius * (2.0 * lattice - 1.0);
         }
-        sum += weight * lamp_segment_transmission(receiver, ray, cell);
+        bool through_water;
+        sum += weight * lamp_segment_transmission(receiver, ray, cell, clear_fraction, through_water);
     }
     return sum / samples;
 }
@@ -77,11 +78,15 @@ vec3 lamp_visibility(vec3 receiver, vec3 to_light, ivec3 cell, LampGeometry shap
         // A cutout may overlap just one face. The other faces still have
         // independent visibility, including their own glass transmission.
         vec3 transmitted;
-        if (!project_beam(face, receiver, light, cell, last_cell))
-            transmitted = sampled_aperture(receiver, light, cell, shape.axis != bulb_aperture,
-                                           max(1.0, budget * faces[axis]));
-        else
+        float clear_fraction;
+        if (!project_beam(face, receiver, light, cell, last_cell, clear_fraction)) {
+            // A bulb's samples span a volume beyond its projected disk.
+            bool planar = shape.axis != bulb_aperture;
+            transmitted = sampled_aperture(receiver, light, cell, planar, max(1.0, budget * faces[axis]),
+                                           planar ? clear_fraction : 0.0);
+        } else {
             transmitted = integrated_transmission(face);
+        }
         total += faces[axis] * transmitted;
     }
     return total;
