@@ -102,12 +102,8 @@ GlassExit leave_window(vec3 position, vec3 incoming, vec3 normal, bool wet, int 
         if (travel <= 0.0) break;
         bool opposite_face = unbounced && dot(normal, outward) < -0.9999;
         bool touching = kind == KV_SOLID;
-        if (kind == KV_PARTIAL) {
-            vec3 contact_normal;
-            uvec2 voxel = load_voxel(ivec3(cell));
-            touching = voxel_shape_hit(ivec3(cell), voxel, point - cell, grid_inverse(direction),
-                                       0.0, 0.0001, contact_normal);
-        }
+        if (kind == KV_PARTIAL)
+            touching = partial_cell_blocks(record, ivec3(cell), point - cell, grid_inverse(direction), 0.0, 0.0001);
         if (touching)
             return GlassExit(point - eye_in_grid(), direction, exp(-optical_depth), travel, KV_SOLID, 1.0,
                              opposite_face);

@@ -69,16 +69,23 @@ bool model_hit(uint handle, uint bounds, vec3 local_origin, vec3 inverse_directi
     return detail_hit(handle, local_origin, inverse_direction, start, stop, hit_normal, hit_distance);
 }
 
+// GI already has the captured voxel. Only the mask handle can require
+// another read. A coarse-only configuration never needs the directory.
 bool voxel_shape_hit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
-              out vec3 hit_normal, out float hit_distance) {
+                     out vec3 hit_normal) {
     uint handle = detailed_block_shadows ? shadow_handle(directory[cell_geometry_address(cell)]) : 0u;
+    float hit_distance;
     return model_hit(handle, voxel.y, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 
-bool voxel_shape_hit(ivec3 cell, uvec2 voxel, vec3 local_origin, vec3 inverse_direction, float enter, float leave,
-              out vec3 hit_normal) {
+// Segment and contact queries already hold a KV_PARTIAL record. Its
+// payload contains the bounds unless a detailed mask occupies those bits.
+bool partial_cell_blocks(uint record, ivec3 cell, vec3 local_origin, vec3 inverse_direction, float enter, float leave) {
+    uint handle = detailed_block_shadows ? shadow_handle(record) : 0u;
+    uint bounds = handle == 0u ? record : texelFetch(voxelBounds, cell, 0).r;
+    vec3 hit_normal;
     float hit_distance;
-    return voxel_shape_hit(cell, voxel, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
+    return model_hit(handle, bounds, local_origin, inverse_direction, enter, leave, hit_normal, hit_distance);
 }
 
 float probe_face_opening(uvec2 voxel, uint kind, int face) {
@@ -134,12 +141,8 @@ vec3 lamp_segment_transmission(vec3 ray_origin, vec3 delta, ivec3 target, float 
         uint kind = leave > enter ? geometry_kind(record) : KV_AIR;
         if (kind == KV_SOLID) return vec3(0.0);
         if (kind == KV_PARTIAL) {
-            uint handle = shadow_handle(record);
-            uint axes = handle == 0u ? record : texelFetch(voxelBounds, cell, 0).r;
-            vec3 hit_normal;
-            float hit_distance;
-            if (model_hit(handle, axes, ray_origin - vec3(cell), inverse_delta, enter, leave,
-                          hit_normal, hit_distance)) return vec3(0.0);
+            if (partial_cell_blocks(record, cell, ray_origin - vec3(cell), inverse_delta, enter, leave))
+                return vec3(0.0);
         } else if (kind == KV_WATER) {
             wet = true;
             transmittance *= exp(-voxel_water_extinction(record) * ((leave - enter) * length(delta)));

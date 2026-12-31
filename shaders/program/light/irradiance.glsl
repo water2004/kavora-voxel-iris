@@ -127,8 +127,9 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
         if (kind == KV_PARTIAL) {
             float exit_distance = min(boundary_distances.x, min(boundary_distances.y, boundary_distances.z));
             vec3 inverse_direction = mix(-stride, stride, greaterThanEqual(ray_direction, vec3(0.0)));
-            if (!voxel_shape_hit(ray_cell, voxel, vec3(origin.cell - ray_cell) + 0.5, inverse_direction, entry_distance,
-                          exit_distance, face_normal))
+            vec3 local_origin = vec3(origin.cell - ray_cell) + 0.5;
+            if (!voxel_shape_hit(ray_cell, voxel, local_origin, inverse_direction, entry_distance, exit_distance,
+                                 face_normal))
                 continue;
         }
         vec3 outgoing = probe_hit_radiance(ray_cell - cell_step, voxel, kind, face_normal, submerged, illumination);
