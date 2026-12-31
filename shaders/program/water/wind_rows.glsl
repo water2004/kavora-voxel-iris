@@ -1,3 +1,4 @@
+#include "/lib/core/procedural_seed.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(128, 2, 1);
 #include "/lib/core/storage.glsl"
@@ -8,11 +9,9 @@ layout(std430, binding = KV_BIND_WIND) writeonly buffer WindTranspose {
 uniform float frameTimeCounter;
 #include "/program/water/common_wind.glsl"
 
-uint waveSeed(uvec2 wave_cell) {
+uint wave_seed(uvec2 wave_cell) {
     uint hash_bits = wave_cell.x * 0x79a84debu + wave_cell.y * 0x41749f01u;
-    hash_bits = (hash_bits ^ (hash_bits >> 16)) * 0x7feb352du;
-    hash_bits = (hash_bits ^ (hash_bits >> 15)) * 0x846ca68bu;
-    return hash_bits ^ (hash_bits >> 16);
+    return mix_seed(hash_bits);
 }
 
 vec4 coefficient(ivec2 index, int band) {
@@ -33,7 +32,7 @@ vec4 coefficient(ivec2 index, int band) {
     const float period = 3600.0 / 15.0;
     float signK = wind < 0.0 ? -1.0 : 1.0;
     uvec2 canonical = uvec2(mode * int(signK) + 64 + band * 128);
-    float phase = float(waveSeed(canonical) >> 8) * (tauWave / 16777216.0);
+    float phase = float(wave_seed(canonical) >> 8) * (tauWave / 16777216.0);
     float speed = signK * round(sqrt(9.81 * frequency) * (period / tauWave)) * (tauWave / period);
     float angle = signK * phase - speed * mod(frameTimeCounter, period);
     vec2 complex_amplitude = amount * vec2(cos(angle), sin(angle));

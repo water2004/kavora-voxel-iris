@@ -1,3 +1,4 @@
+#include "/lib/core/procedural_seed.glsl"
 #include "/lib/world/scene.glsl"
 #include "/lib/light/daylight.glsl"
 #include "/lib/sky/falling_weather.glsl"
@@ -8,13 +9,11 @@ layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(111, 111, 1);
 #include "/program/weather/particles.glsl"
 
-vec4 weatherNoise(ivec2 column_position, uint drop_index) {
+vec4 precipitation_noise(ivec2 column_position, uint drop_index) {
     uint key =
         uint(column_position.x) * 0x9e3779b9u ^ uint(column_position.y) * 0x52c155d9u ^ drop_index * 0x85ebca6bu;
-    uvec4 random_bits = key ^ uvec4(0x1b873593u, 0xc2b2ae35u, 0x299f31d0u, 0x24a19947u);
-    random_bits = (random_bits ^ (random_bits >> 16u)) * 0x7feb352du;
-    random_bits = (random_bits ^ (random_bits >> 15u)) * 0x846ca68bu;
-    return vec4(random_bits ^ (random_bits >> 16u)) * exp2(-32.0);
+    return vec4(random_fraction(key ^ 0x1b873593u), random_fraction(key ^ 0xc2b2ae35u),
+                random_fraction(key ^ 0x299f31d0u), random_fraction(key ^ 0x24a19947u));
 }
 
 // A 16 m square scrolls in whole metres. Rebuild from the current time
@@ -170,7 +169,7 @@ void launch_particle(ivec2 offset, int rain_radius) {
     ivec2 patch_origin = ivec2(floor(frame)) + offset;
     ivec2 site = (voxel_origin().xz + patch_origin - precipitationCycle * ivec2(80, 32)) & 65535;
     uint lane = gl_LocalInvocationIndex;
-    vec4 seed = weatherNoise(site, lane);
+    vec4 seed = precipitation_noise(site, lane);
     vec2 launch = vec2(patch_origin) + seed.xy;
     vec2 horizontal_offset = launch + wind * clock - eye_in_grid().xz;
     ivec2 cell = ivec2(floor(eye_in_grid().xz + horizontal_offset));

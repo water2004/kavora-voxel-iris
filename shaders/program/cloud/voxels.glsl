@@ -1,3 +1,4 @@
+#include "/lib/core/procedural_seed.glsl"
 #include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud/cloud_bounds.glsl"
 #include "/lib/cloud/front.glsl"
@@ -24,24 +25,9 @@ layout(rgba8) uniform writeonly image3D structureOut;
 layout(r8) uniform writeonly image3D insideOut;
 #endif
 
-// One thread per column, eight levels at a time. Only entering
-// bricks evaluate the baked cloud formations.
-
-uint randomBits(uint hash_bits) {
-    hash_bits ^= hash_bits >> 16;
-    hash_bits *= 0x7feb352du;
-    hash_bits ^= hash_bits >> 15;
-    hash_bits *= 0x846ca68bu;
-    return hash_bits ^ (hash_bits >> 16);
-}
-
-vec4 random4(uint key) {
-    return vec4((uvec4(key) >> uvec4(0, 8, 16, 24)) & 255u) / 255.0;
-}
-
 uint plume_key(ivec2 cell, int shift) {
     uvec2 id = uvec2(cell);
-    return randomBits(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloudSeed);
+    return mix_seed(id.x * 0x9e3779b9u + id.y * 0xb5297a4du + uint(shift) * 193357u + cloudSeed);
 }
 
 // Template ranges and vertical bounds are generated alongside the atlas.
@@ -109,11 +95,11 @@ void bank(ivec2 column_cell, int family, int first, int level, inout vec4 field[
             ivec2 offset = ivec2(offset_x, offset_y);
             ivec2 location = cell + offset;
             uint key = plume_key(location, shift);
-            vec4 placement_random = random4(key);
+            vec4 placement_random = unpackUnorm4x8(key);
             vec2 jitter = 0.73 * (placement_random.xy - 0.5);
             vec2 local_position = point - float(period) * (vec2(offset) + jitter);
             if (dot(local_position, local_position) > 1.24 * float(period * period)) continue;
-            vec4 shape_random = random4(randomBits(key ^ 0x3c6ef372u));
+            vec4 shape_random = unpackUnorm4x8(mix_seed(key ^ 0x3c6ef372u));
             vec3 climate = launchConditions(location, period, jitter);
             float lift = climate.y;
             float base = mix(330.0, 216.0, climate.x) + 29.0 * (shape_random.x - 0.5) + KV_CUMULUS_ALTITUDE;
@@ -121,7 +107,7 @@ void bank(ivec2 column_cell, int family, int first, int level, inout vec4 field[
             if (shallow) spread = mix(0.68, 3.05, lift);
             float angle = wind_angle + (shape_random.y - 0.5) * spread;
             // Scale the high 16 bits into any atlas range, including groups of twelve.
-            int variant = int(randomBits(key ^ 0xb3f661d9u) >> 16) * templates.count >> 16;
+            int variant = int(mix_seed(key ^ 0xb3f661d9u) >> 16) * templates.count >> 16;
             int asset = templates.first + variant;
             vec4 box = CLOUD_BOX[asset];
             float scale = mix(min_scale[family], max_scale[family], placement_random.w);

@@ -1,3 +1,5 @@
+#include "/lib/core/procedural_seed.glsl"
+
 // Each strand is a polyline made by subdividing the distance along
 // its parent. Both sides of a fork evaluate the same parent vertex.
 // Seed and positions stay fixed for the entire leader and re-strike.
@@ -11,10 +13,8 @@ struct Strand {
 };
 
 vec3 arc_noise(uint key) {
-    uvec3 bits = key ^ uvec3(0x95627c45u, 0xc33a3d31u, 0x48637abbu);
-    bits = (bits ^ (bits >> 16u)) * 0x7feb352du;
-    bits = (bits ^ (bits >> 15u)) * 0x846ca68bu;
-    return vec3(bits ^ (bits >> 16u)) * exp2(-32.0) - 0.5;
+    return vec3(random_fraction(key ^ 0x95627c45u), random_fraction(key ^ 0xc33a3d31u),
+                random_fraction(key ^ 0x48637abbu)) - 0.5;
 }
 
 Strand strand_between(vec3 root, vec3 tip, uint id) {
