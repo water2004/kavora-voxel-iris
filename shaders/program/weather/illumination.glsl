@@ -1,15 +1,9 @@
 #include "/lib/environment/incident_sky.glsl"
 
-// The same lamp field illuminates the fog and water. Interpolate across
-// cell boundaries for nearby drops. Distant particles cover a fraction
-// of a pixel and need only the local mean.
-vec3 particle_light(vec3 position, float distance_to_eye, vec4 seed, bool snow, float spin) {
+vec3 particle_light(vec3 position, float distance_to_eye, vec3 lamps, vec4 seed, bool snow, float spin) {
     vec3 view = -position / distance_to_eye;
     vec3 skylight = skyIrradiance();
     vec3 beam = atmosphericBeam();
-    vec3 lamps = distance_to_eye < 5.0 ? interpolated_lamp_flux(position)
-                                      : mean_lamp_radiance(ivec3(floor(camera_to_grid(position))));
-    lamps *= KV_LAMPS;
     vec3 incident = skylight + 0.23 * beam;
     if (flash_active()) {
         vec3 direction;

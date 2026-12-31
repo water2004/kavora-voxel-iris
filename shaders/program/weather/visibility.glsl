@@ -9,7 +9,7 @@ ivec2 weather_raster_pixel(vec2 display_pixel) {
 
 // Do the near test in projected depth. Behind a window, the second
 // depth still hides the drop or channel where the wall begins.
-// Only the much longer lightning paths can reach distant terrain.
+// At low view distance Voxy terrain can occlude even the illuminated rain.
 float weather_transmission(ivec2 pixel, float depth, float channel_range) {
     float front = texelFetch(depthtex0, pixel, 0).r;
     float transmission = 1.0;
@@ -21,10 +21,14 @@ float weather_transmission(ivec2 pixel, float depth, float channel_range) {
         transmission = material == MAT_CLEAR_GLASS ? 0.83 : 0.32;
     }
 #ifdef VOXY
-    if (front >= 1.0 && channel_range > 0.0) {
+    if (front >= 1.0) {
         vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
-        SceneHit distant = front_hit(uv, front);
-        if (distant.found && dot(distant.position, distant.position) < channel_range * channel_range) return 0.0;
+        SceneHit distant = scene_hit(uv, front, transmission == 1.0);
+        if (distant.found) {
+            // Lightning supplies a range even beyond the native far plane.
+            float distance_to_weather = channel_range > 0.0 ? channel_range : length(playerPoint(uv, depth));
+            if (length(distant.position) < distance_to_weather) return 0.0;
+        }
     }
 #endif
     return transmission;

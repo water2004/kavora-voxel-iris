@@ -54,6 +54,8 @@ void main() {
     directory[cell_address] = encode_geometry(voxel, kind, handle);
     if (kind == KV_WATER || kind == KV_SOLID)
         atomicOr(column_surfaces[surface_column_index(cell)][cell.y >> 5], 1u << (cell.y & 31));
+    if (is_overworld && rainStrength > 0.0 && kind != KV_AIR && kind != KV_UNKNOWN && kind != KV_THIN)
+        atomicMax(weather_roofs[surface_column_index(cell)], uint(cell.y + 1));
     if (kind == KV_WATER)
         atomicOr(water[lane >> 5u], 1u << (lane & 31u));
     else if (voxel.x != 0u)

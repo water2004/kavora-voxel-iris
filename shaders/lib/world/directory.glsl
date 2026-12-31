@@ -30,6 +30,8 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     // One bit per cell, in vertical order. The first solid or water surface
     // above a receiver decides whether its lighting is submerged.
     uvec2 column_surfaces[voxel_extent.x * voxel_extent.z];
+    // Rain stops on canopies and glass too. Never use this height to infer submersion.
+    uint weather_roofs[voxel_extent.x * voxel_extent.z];
     // A mixed brick appears in both sets. Each mask is published independently.
     uvec2 vanilla_lamp_bricks[regional_section_count];
     uvec2 glow_lamp_bricks[regional_section_count];

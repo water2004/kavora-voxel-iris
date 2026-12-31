@@ -91,7 +91,10 @@ void main() {
         }
         directory[cell_geometry_base + invocation_index] = 0u;
     }
-    if (invocation_index < uint(column_surfaces.length())) column_surfaces[invocation_index] = uvec2(0u);
+    if (invocation_index < uint(column_surfaces.length())) {
+        column_surfaces[invocation_index] = uvec2(0u);
+        weather_roofs[invocation_index] = 0u;
+    }
     if (invocation_index < lamp_slot_count) {
         directory[invocation_index] = 0u;
         directory[lamp_model_base + invocation_index] = 0u;

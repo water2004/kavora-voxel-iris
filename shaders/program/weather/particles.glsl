@@ -31,7 +31,10 @@ void soft_particle(vec2 center, float radius, float depth, uint color, float opa
 // At close range the two sides of the streak bend the background
 // in opposite directions. The brighter shoulder reflects the upper sky.
 // Only the resolved colour tap in final runs per covered lens pixel.
-void rain_streak(vec2 start, vec2 end, vec2 depths, vec3 light, float width, float opacity, vec4 seed) {
+void rain_streak(vec2 start, vec2 end, vec2 depths, vec3 light, float width, float glint_width,
+                 float opacity, vec4 seed) {
+    // A bright subpixel streak can catch the eye without becoming a larger lens.
+    float coverage = max(width, glint_width);
     vec2 motion = end - start;
     bool horizontal = abs(motion.x) > abs(motion.y);
     if (horizontal) {
@@ -46,7 +49,7 @@ void rain_streak(vec2 start, vec2 end, vec2 depths, vec3 light, float width, flo
     }
     float span = end.y - start.y;
     if (span < 0.7) {
-        soft_particle(horizontal ? start.yx : start, 0.7, depths.x, encode_precipitation_color(light), opacity * width);
+        soft_particle(horizontal ? start.yx : start, 0.7, depths.x, encode_precipitation_color(light), opacity * coverage);
         return;
     }
     float slope = (end.x - start.x) / span;
@@ -60,7 +63,7 @@ void rain_streak(vec2 start, vec2 end, vec2 depths, vec3 light, float width, flo
     uint left = encode_precipitation_color(light * (1.0 + shoulder)) | left_lens;
     uint right = encode_precipitation_color(light * (1.0 - shoulder)) | right_lens;
     uint glint = encode_precipitation_color(light * (1.32 + seed.y)) | left_lens;
-    float intensity = opacity * min(0.72, width) * (1.0 + 0.21 * lens);
+    float intensity = opacity * min(0.72, coverage) * (1.0 + 0.21 * lens);
     int first = max(0, int(floor(start.y)));
     int last = min(int(horizontal ? viewWidth : viewHeight), int(ceil(end.y)));
     for (int row = first; row < last; ++row) {

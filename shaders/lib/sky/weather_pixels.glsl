@@ -13,7 +13,9 @@ int weather_index(ivec2 pixel) {
 // Six bits per channel with a square-root transfer. The remaining six
 // bits encode a small signed lens offset. Zero means no background tap.
 uint encode_precipitation_color(vec3 radiance) {
-    uvec3 color = uvec3(round(63.0 * sqrt(clamp(radiance * 0.25, 0.0, 1.0))));
+    // Preserve the hue when a highlight reaches the encoding ceiling.
+    vec3 normalized = radiance / max(4.0, peak(radiance));
+    uvec3 color = uvec3(round(63.0 * sqrt(max(normalized, vec3(0.0)))));
     return color.r | (color.g << 6u) | (color.b << 12u);
 }
 

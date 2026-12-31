@@ -1,10 +1,11 @@
 #include "/lib/world/scene.glsl"
 #include "/lib/light/daylight.glsl"
-#include "/lib/sky/rain_field.glsl"
+#include "/lib/sky/falling_weather.glsl"
 #include "/lib/sky/weather_pixels.glsl"
 #include "/program/weather/illumination.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-const ivec3 workGroups = ivec3(37, 37, 1);
+// Cover the lamp field plus one wind cell and one cell for snow flutter.
+const ivec3 workGroups = ivec3(111, 111, 1);
 #include "/program/weather/particles.glsl"
 
 vec4 weatherNoise(ivec2 column_position, uint drop_index) {
@@ -160,13 +161,12 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed) {
     }
 }
 
-void launch_particle(int rain_radius) {
+void launch_particle(ivec2 offset, int rain_radius) {
     const vec2 wind = RAIN_WIND;
     // All speeds are half-integers and wrap after 64 s in a 32 m slab.
     // Preserve fractional travel late in a game and at large world x/z.
     float clock = precipitationTime;
     vec2 frame = eye_in_grid().xz - wind * clock;
-    ivec2 offset = ivec2(gl_WorkGroupID.xy) - rain_radius - 2;
     ivec2 patch_origin = ivec2(floor(frame)) + offset;
     ivec2 site = (voxel_origin().xz + patch_origin - precipitationCycle * ivec2(80, 32)) & 65535;
     uint lane = gl_LocalInvocationIndex;
@@ -174,7 +174,7 @@ void launch_particle(int rain_radius) {
     vec2 launch = vec2(patch_origin) + seed.xy;
     vec2 horizontal_offset = launch + wind * clock - eye_in_grid().xz;
     ivec2 cell = ivec2(floor(eye_in_grid().xz + horizontal_offset));
-    WeatherColumn column = precipitationAt(cell);
+    WeatherColumn column = falling_weather(cell, rain_radius);
     if (column.kind == NO_PRECIPITATION) return;
     bool snow = column.kind == SNOW_COLUMN;
     if (snow && (lane >= uint(crystals.length()) || KV_SNOW_OPACITY == 0.0)) return;
@@ -185,7 +185,7 @@ void launch_particle(int rain_radius) {
         spin = 6.2831853 * (seed.x + clock * (10.0 + 2.0 * floor(seed.y * 13.0)) / 64.0);
         horizontal_offset += vec2(0.16 * cos(spin), 0.11 * sin(spin));
         cell = ivec2(floor(eye_in_grid().xz + horizontal_offset));
-        column = precipitationAt(cell);
+        column = falling_weather(cell, rain_radius);
         if (column.kind != SNOW_COLUMN) return;
     }
     float speed = (snow ? 1.0 + floor(seed.w * 3.0) : 19.0 + floor(seed.w * 11.0)) * 0.5;
@@ -193,51 +193,74 @@ void launch_particle(int rain_radius) {
     float base = first - 32.0 * floor((first - speed * clock - eye_in_grid().y + 16.0) / 32.0);
     float height_offset = base - speed * clock - eye_in_grid().y;
     vec3 start = vec3(horizontal_offset.x, height_offset, horizontal_offset.y);
-    if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0))
+    if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0)
+        && all(lessThanEqual(abs(offset), ivec2(rain_radius + 2))))
         impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed);
     if (!snow && KV_RAIN_OPACITY == 0.0) return;
     float above_roof = eye_in_grid().y + height_offset - float(column.roof_height);
     if (above_roof < 0.0 || height_offset >= precipitationCeiling) return;
     float distance_to_camera = length(start);
-    float radius = float(columnRadius);
-    if (distance_to_camera >= radius || distance_to_camera < 0.42) return;
+    float radius = float(rain_radius);
+    if (distance_to_camera < 0.42) return;
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(start, 1.0);
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
     vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
-    float fade = smoothstep(0.0, 80.0, precipitationCeiling - height_offset)
+    // Far rain and snow are visible in pools of light. Reuse the same
+    // trajectories and the same incident field as the fog, without tracing
+    // a single additional shadow ray or extending the impact simulation.
+    float nearby = 1.0 - smoothstep(0.66 * radius, radius, distance_to_camera);
+    // Limit overlap in the cone of a far lamp without changing a drop's
+    // seed as the eye moves. Fewer but longer trails preserve readability.
+    float distance_fade = smoothstep(12.0, 37.0, distance_to_camera);
+    float population = snow ? float(crystals.length()) : float(gl_WorkGroupSize.x * gl_WorkGroupSize.y);
+    float rank = (float(lane) + 0.5) / population;
+    float fraction = 1.0 - (snow ? 0.42 : 0.72) * distance_fade;
+    float density = 1.0 - smoothstep(fraction, fraction + 0.12, rank);
+    if (density <= 0.0 && nearby <= 0.0) return;
+    vec3 lamps = KV_LAMPS * interpolated_lamp_flux(start);
+    float lit = smoothstep(0.008, 0.18, peak(lamps)) * voxel_window_weight(camera_to_grid(start));
+    float visibility = mix(lit * density, 1.0, nearby);
+    if (visibility <= 0.0) return;
+    float fade = visibility * smoothstep(0.0, 80.0, precipitationCeiling - height_offset)
                  * smoothstep(0.42, 1.28, distance_to_camera)
-                 * (1.0 - smoothstep(0.66 * radius, radius, distance_to_camera));
+                 * (1.0 - smoothstep(12.0, 16.0, abs(height_offset)));
     float pixels_per_block = viewHeight / projected_view_height(clip.w);
     float depth = 0.5 + 0.5 * clip.z / clip.w;
-    vec3 light = particle_light(start, distance_to_camera, seed, snow, spin);
+    vec3 light = particle_light(start, distance_to_camera, lamps, seed, snow, spin);
     if (snow) {
         float crystal_size = mix(0.008, 0.021, seed.w);
         float flake_radius = min(pixels_per_block * crystal_size, 0.012 * viewHeight);
         float opacity = KV_SNOW_OPACITY * rainStrength * fade * mix(0.68, 0.98, seed.z);
-        snow_crystal(start_pixel, flake_radius, depth, light, opacity, seed, spin);
+        snow_crystal(start_pixel, max(flake_radius, 1.10 * lit), depth, light, opacity, seed, spin);
         return;
     }
 
-    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(0.010, above_roof / speed);
+    // A short trail at distance keeps lit rain distinct from snow. Only
+    // integrate the visible part above the roof, even at grazing angles.
+    float shutter = mix(0.010, 0.020, lit * smoothstep(7.0, 29.0, clip.w));
+    vec3 end = start + vec3(wind.x, -speed, wind.y) * min(shutter, above_roof / speed);
     vec4 end_clip = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
     if (end_clip.w <= 0.12) return;
     vec2 end_pixel = (end_clip.xy / end_clip.w * 0.5 + 0.5) * displaySize();
     vec2 depths = vec2(depth, 0.5 + 0.5 * end_clip.z / end_clip.w);
     float width = pixels_per_block * (0.00062 + 0.00082 * seed.w);
-    rain_streak(start_pixel, end_pixel, depths, light, width, KV_RAIN_OPACITY * rainStrength * fade, seed);
+    float glint_width = lit * mix(0.075, 0.175, seed.w);
+    rain_streak(start_pixel, end_pixel, depths, light, width, glint_width,
+                KV_RAIN_OPACITY * rainStrength * fade, seed);
 }
 
 void main() {
     if (rainStrength <= 0.0 || !camera_ready()) return;
     int rain_radius = int(columnRadius);
-    if (rain_radius == 0 || precipitationCeiling <= -float(rain_radius)
-        || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
+    if (rain_radius == 0 || precipitationCeiling <= -16.0) return;
+    ivec2 offset = ivec2(gl_WorkGroupID.xy) - ivec2(gl_NumWorkGroups.xy / 2u);
+    if (length(vec2(offset)) > float(gl_NumWorkGroups.x / 2u)) return;
     if (gl_LocalInvocationIndex == 0u) {
         crystal_mask = 0u;
         ripple_count = 0u;
     }
     barrier();
-    launch_particle(rain_radius);
+    launch_particle(offset, rain_radius);
     barrier();
     for (uint index = 0u; index < ripple_count; ++index)
         draw_ripple(ripples[index]);
