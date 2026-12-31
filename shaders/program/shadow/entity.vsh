@@ -25,11 +25,12 @@ void record_item(vec4 shadow_view_pos) {
     if (!in_voxel_window(ivec3(floor(position)))) return;
     uint index = atomicAdd(item_corner_count, 1u);
     if (index >= uint(item_samples.length())) return;
-    uint profile = uint(currentRenderedItemId) | (entityId == dropped_stack ? dropped_profile : 0u);
-    uint face = packUnorm2x16(mc_midTexCoord) ^ packSnorm4x8(vec4(vaNormal, 0.0));
-    uint vertex = uint(gl_VertexID);
-    uint next = atomicExchange(item_vertex_heads[vertex_bin(vertex)], index + 1u);
-    item_samples[index] = ItemSample(pack_item_point(position, profile), uvec2(0u), vertex, face, next, 0u);
+    uint profile = uint(currentRenderedItemId) | (entityId == dropped_stack ? dropped_item_bit : 0u);
+    uint face_key = packUnorm2x16(mc_midTexCoord) ^ packSnorm4x8(vec4(vaNormal, 0.0));
+    uint vertex_id = uint(gl_VertexID);
+    uint next_corner = atomicExchange(item_vertex_heads[vertex_bin(vertex_id)], index + 1u);
+    item_samples[index] = ItemSample(pack_item_point(position, profile), uvec2(0u), vertex_id, face_key,
+                                     next_corner, 0u);
 }
 
 void main() {

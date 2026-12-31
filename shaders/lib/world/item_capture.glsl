@@ -8,8 +8,8 @@
 struct ItemSample {
     uvec2 corner;
     uvec2 center;
-    uint vertex;
-    uint face;
+    uint vertex_id;
+    uint face_key;   // Sprite center and normal disambiguate repeated vertex IDs.
     uint next_corner;
     uint next_center;
 };
@@ -21,11 +21,17 @@ layout(std430, binding = KV_BIND_ITEM_CAPTURE) buffer ItemCapture {
     ItemSample item_samples[];
 };
 
-uint vertex_bin(uint vertex) {
-    return (vertex >> 1u) % uint(item_vertex_heads.length());
+// Links in both tables use index + 1, leaving zero as the end of a list.
+// Only even vertex IDs contribute to the diagonal list.
+uint vertex_bin(uint vertex_id) {
+    return (vertex_id >> 1u) % uint(item_vertex_heads.length());
 }
 
-const uint dropped_profile = uint(mapping_mask + 1);
+const uint dropped_item_bit = uint(mapping_mask + 1);
+
+uint item_profile(uvec2 point) {
+    return point.y >> 16u;
+}
 
 // Positions stay relative to the voxel window even at large world
 // coordinates. A 16-bit axis resolves at least 1/512 of a block.
