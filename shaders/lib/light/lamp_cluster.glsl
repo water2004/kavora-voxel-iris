@@ -128,42 +128,61 @@ uvec2 cluster_mask(int address, vec3 normal, uvec2 all_lamps) {
 // A valid cluster with no lamps facing the surface is different from
 // a missing one. Only a missing cluster needs the original cell walk.
 struct LampCandidates {
+    LampCursor cursor;
     BeamMasks visibility;
     int cluster;
     uvec2 remaining;
 };
 
-LampCandidates select_lamps(LampCursor cursor, vec3 normal, ivec3 probe_base) {
-    LampCandidates selection = LampCandidates(BeamMasks(0u, 0u), -1, uvec2(0));
-    ivec3 probe_cell = cursor.receiver - probe_grid_origin();
-    if (!in_probe_grid(probe_cell)) return selection;
-    int index = probe_grid_index(probe_cell);
-    bool dense = cursor.source_count > sparse_lamp_capacity;
-    selection.visibility = read_beam_masks(index, dense);
-    if (!dense) return selection;
+bool select_lamps(vec3 position, vec3 normal, ivec3 probe_base, out LampCandidates selection) {
+    int tile = receiver_tile_index(position);
+    int count = int(lamp_tiles[tile].source_count);
+    if (count == 0) return false;
 
-    int address = cluster_base(index);
-    uvec2 all_sources = probe_data[address];
-    if ((all_sources.x | all_sources.y) == 0u) return selection;
-    selection.cluster = address;
-    selection.remaining = cluster_mask(address, normal, all_sources);
-    selection.remaining &= probe_data[address + footprint_mask(cursor.receiver, probe_base)];
-    selection.remaining.x &= ~selection.visibility.opaque;
-    return selection;
+    ivec3 receiver = ivec3(floor(position));
+    selection.cursor = begin_lamps(receiver, tile, count);
+    selection.visibility = BeamMasks(0u, 0u);
+    selection.cluster = -1;
+    selection.remaining = uvec2(0);
+    ivec3 probe_cell = receiver - probe_grid_origin();
+    if (in_probe_grid(probe_cell)) {
+        int index = probe_grid_index(probe_cell);
+        bool dense = count > sparse_lamp_capacity;
+        selection.visibility = read_beam_masks(index, dense);
+        if (!dense) return true;
+
+        int address = cluster_base(index);
+        uvec2 all_sources = probe_data[address];
+        if ((all_sources.x | all_sources.y) != 0u) {
+            selection.cluster = address;
+            selection.remaining = cluster_mask(address, normal, all_sources);
+            selection.remaining &= probe_data[address + footprint_mask(receiver, probe_base)];
+            selection.remaining.x &= ~selection.visibility.opaque;
+            return (selection.remaining.x | selection.remaining.y) != 0u;
+        }
+    }
+
+    // Narrow the brick walk to the pixel's eight probes only when
+    // there are no beam ordinals from the whole cell to preserve.
+    if ((selection.visibility.clear_path | selection.visibility.opaque) == 0u) {
+        selection.cursor.probe_center = vec3(probe_base) + 0.5;
+        selection.cursor.probe_half_span = 0.5;
+    }
+    return true;
 }
 
 // The cluster already excludes blocked lamps. The tile walk must consume
 // their ordinals too, or subsequent lamps would read the wrong visibility.
-bool next_candidate(inout LampCandidates selection, inout LampCursor cursor, out ivec3 cell, out bool clear_path) {
+bool next_candidate(inout LampCandidates selection, out ivec3 cell, out bool clear_path) {
     int ordinal;
     if (selection.cluster < 0) {
         do {
-            if (!next_lamp(cursor, cell, ordinal)) return false;
+            if (!next_lamp(selection.cursor, cell, ordinal)) return false;
         } while ((selection.visibility.opaque & beam_bit(ordinal)) != 0u);
     } else {
         if ((selection.remaining.x | selection.remaining.y) == 0u) return false;
         ordinal = take_first_bit(selection.remaining);
-        cell = cluster_source(selection.cluster, cursor.receiver, ordinal);
+        cell = cluster_source(selection.cluster, selection.cursor.receiver, ordinal);
     }
     clear_path = (selection.visibility.clear_path & beam_bit(ordinal)) != 0u;
     return true;

@@ -33,19 +33,9 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
                       float isolated, LampFootprint footprint, Highlight specular_lobe, vec3 albedo, float background,
                       out vec3 specular) {
     specular = vec3(0.0);
-    int tile = receiver_tile_index(receiver_position);
+    LampCandidates candidates;
+    if (!select_lamps(receiver_position, surface.face_normal, footprint.base, candidates)) return;
     ivec3 receiver = ivec3(floor(receiver_position));
-    int source_count = int(lamp_tiles[tile].source_count);
-    if (source_count == 0) return;
-    LampCursor cursor = begin_lamps(receiver, tile, source_count);
-    LampCandidates candidates = select_lamps(cursor, surface.face_normal, footprint.base);
-    // With no per-cell beam ordinals to preserve, the brick walk can
-    // restrict its search to the eight probes of this pixel.
-    if ((candidates.visibility.clear_path | candidates.visibility.opaque) == 0u) {
-        cursor.probe_center = vec3(footprint.base) + 0.5;
-        cursor.probe_half_span = 0.5;
-    }
-
     float field_radiance = peak(albedo * diffuse_light * KV_LAMPS);
     ivec3 cell;
     bool clear_path;
@@ -56,7 +46,7 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
     // index blocks, so additional faces never shift the next lamp's bit.
     for (;;) {
         if (lamp.parts == 0u) {
-            if (!next_candidate(candidates, cursor, cell, clear_path)) break;
+            if (!next_candidate(candidates, cell, clear_path)) break;
             if (owner.present && cell == owner.cell) continue;
             PreparedLamp record = prepared_lamp(cell);
             // Every part of an emitter has the same probe footprint.
