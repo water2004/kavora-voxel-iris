@@ -30,6 +30,6 @@ const float camera_cut_distance = 12.0;
 // An invalid camera publishes a zero-sized viewport. Its successor must
 // start a new screen history, even when Iris did not reset frameCounter.
 bool has_view_history() {
-    return frameCounter > 1 && raster_viewports[previous_frame_slot()].render_size == renderSize();
+    return frameCounter > 1 && raster_viewports[previous_frame_slot()].render_size == render_extent();
 }
 #endif

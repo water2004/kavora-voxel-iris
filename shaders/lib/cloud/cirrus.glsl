@@ -137,7 +137,7 @@ IceBank shade_ice_interval(vec3 ray_direction, float curvature, vec2 span, bool 
     float height_fraction = profile.height_fraction;
     float height = deck.x + deck.y * height_fraction;
     float horizontal_length = (span.y - span.x) * length(ray_direction.xz);
-    float pixel_width = 1.4 * sample_distance / (max(1.0, renderSize().y) * view_magnification());
+    float pixel_width = 1.4 * sample_distance / (max(1.0, render_extent().y) * view_magnification());
     float incidence = abs(ray_direction.y + 2.0 * curvature * sample_distance);
     float blur = mix(0.023, 0.083, smoothstep(1350.0, 9700.0, horizontal_length));
     float footprint_width = max(pixel_width * inversesqrt(max(0.085, incidence)), horizontal_length * blur);
@@ -242,8 +242,8 @@ vec4 trace_ice_clouds(vec3 ray_direction, float reach, out float distance) {
     vec4 support = vec4(fall.yw - fall.xz, head.yw - head.xz);
     if (all(lessThanEqual(support, vec4(0.001)))) return vec4(0.0);
 
-    bool lunar = sunDir().y < ICE_TWILIGHT;
-    vec3 light_direction = lunar ? -sunDir() : sunDir();
+    bool lunar = world_sun_direction().y < ICE_TWILIGHT;
+    vec3 light_direction = lunar ? -world_sun_direction() : world_sun_direction();
     int base = lunar ? ice_moon_pair : ice_sun_pair;
     float light_cosine = clamp(dot(ray_direction, light_direction), -1.0, 1.0);
     IceLight light;

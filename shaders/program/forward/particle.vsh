@@ -39,8 +39,8 @@ flat out int particle_kind;
 #endif
 
 void main() {
-    vec4 camera_space_pos = init_forward_vertex();
-    vec3 pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
+    vec4 view_position = init_forward_vertex();
+    vec3 pos_relative_to_camera = (gbufferModelViewInverse * view_position).xyz;
 #ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
     particle_kind = int(mc_Entity.x);
     // The rain field creates its own splashes. Keep other water particles.

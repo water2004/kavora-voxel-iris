@@ -46,6 +46,6 @@ void main() {
     int lane = fft_lane();
     int opposite = lane + FFT_SIZE / 2;
     inverse_wave_line(wave_coefficient(ivec2(lane, row), band), wave_coefficient(ivec2(opposite, row), band));
-    coefficients[wave_coefficient_index(row, lane, band)] = storeHalf4(fft_result(lane));
-    coefficients[wave_coefficient_index(row, opposite, band)] = storeHalf4(fft_result(opposite));
+    coefficients[wave_coefficient_index(row, lane, band)] = pack_half4(fft_result(lane));
+    coefficients[wave_coefficient_index(row, opposite, band)] = pack_half4(fft_result(opposite));
 }

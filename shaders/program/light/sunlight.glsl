@@ -6,7 +6,7 @@ const ivec3 workGroups = ivec3(8, 320, 1);
 #include "/lib/light/water_sun.glsl"
 
 vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
-    vec3 direction = keyDir();
+    vec3 direction = key_light_direction();
     if (kind == KV_WATER) {
         WaterExit path;
         return trace_sun_through_water(center, direction, refracted_sun_direction(direction), path);
@@ -23,7 +23,7 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
 void record_frame_history() {
     int frame_slot = current_frame_slot();
     raster_viewports[frame_slot] = camera_ready()
-        ? RasterViewport(current_jitter_uv(), renderSize())
+        ? RasterViewport(current_jitter_uv(), render_extent())
         : RasterViewport(vec2(0.0), vec2(0.0));
     for (int hand = 0; hand < 2; ++hand) {
         int slot = hand_history_index(frame_slot, hand);

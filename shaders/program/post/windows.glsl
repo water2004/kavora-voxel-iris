@@ -20,8 +20,8 @@ layout(rgba16) uniform writeonly image2D colorimg1;
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (KV_DEBUG != 0 || !camera_ready() || any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
-    vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
+    if (KV_DEBUG != 0 || !camera_ready() || any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
+    vec2 uv = (vec2(pixel) + 0.5) * render_pixel_uv();
     float depth = front_depth(uv);
     InterfaceLayer layer = visible_interface(pixel, depth);
     if (!is_window_glass(layer.material)) return;
@@ -29,8 +29,8 @@ void main() {
     SceneHit front = front_hit(uv, depth);
     int background_material = unpack_surface_id(texelFetch(colortex3, pixel, 0));
     if (!front.found || background_material == MAT_HAND) return;
-    vec3 ray = worldRay(uv);
-    vec3 normal = octDecode(layer.normal);
+    vec3 ray = world_view_ray(uv);
+    vec3 normal = decode_octahedral(layer.normal);
     if (max(max(abs(normal.x), abs(normal.y)), abs(normal.z)) > 0.99999) normal = round(normal);
     WindowPane pane = WindowPane(front.position, normal, layer.material, layer.sky, imageLoad(colorimg4, pixel));
     WindowPath path = trace_window(pane, ray, opaque_hit(uv), pixel);

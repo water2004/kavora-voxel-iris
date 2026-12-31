@@ -10,8 +10,6 @@
 #endif
 
 #define KV_TAA
-#ifdef KV_TAA
-#ifndef KV_UPSCALE
+#if defined(KV_TAA) && !defined(KV_UPSCALE)
 #define KV_PACK_TAA 1
-#endif
 #endif

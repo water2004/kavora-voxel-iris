@@ -18,7 +18,7 @@ vec3 weather_over_scene(uint sample_bits, vec2 uv, vec3 background) {
     float coverage = precipitation_coverage(sample_bits);
     vec3 light = decode_precipitation_color(sample_bits);
     if ((sample_bits & lens_mask) != 0u) {
-        vec2 refracted = uv + lens_offset(sample_bits) / displaySize();
+        vec2 refracted = uv + lens_offset(sample_bits) / display_extent();
         vec3 through = resolved_radiance(clamp(refracted, 0.0, 1.0));
         light = 0.67 * through + light;
     }
@@ -57,7 +57,7 @@ vec3 environmental_grade(vec3 exposed_rgb) {
     bool eye_in_medium = isEyeInWater != 0;
 
     // Golden-hour / twilight warmth window around sunrise and sunset in clear Overworld weather.
-    float sun_height = sunDir().y;
+    float sun_height = world_sun_direction().y;
     float twilight_weight = KV_TWILIGHT * float(is_overworld) * smoothstep(-0.086, 0.016, sun_height)
                             * (1.0 - smoothstep(0.080, 0.30, sun_height)) * (1.0 - rainStrength);
 

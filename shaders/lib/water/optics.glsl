@@ -5,7 +5,7 @@
 // A screen hit and the voxel fallback may end at different depths.
 // Attenuate each path over its own length before blending at a silhouette.
 OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPath background, vec3 extinction) {
-    vec3 to_light = keyDir();
+    vec3 to_light = key_light_direction();
     vec3 sun = surface_beam() * solar_visibility(origin, to_light, sky_access) * cloud_shadow(origin);
     WaterMedium medium = sample_water_medium(direction, diffuse_sky_light() * sky_access, interpolated_lamp_flux(origin),
                                              sun, to_light, extinction);

@@ -69,7 +69,7 @@ SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool s
         uint reflectance_code = uint(round(specular.g * 255.0));
         bool metal = reflectance_code >= lab_pbr_first_metal;
         if (metal) {
-            finish.f0 = metalF0(reflectance_code, albedo);
+            finish.f0 = metal_reflectance(reflectance_code, albedo);
         } else if (reflectance_code == 0u && specular.r > 0.0) {
             // A smoothness-only map preserves a dielectric default, but the
             // default metal tint cannot serve as dielectric reflectance.

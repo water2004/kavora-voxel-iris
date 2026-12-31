@@ -15,7 +15,7 @@ vec4 init_forward_vertex() {
     texture_uv = transformed_texture_uv();
     vertex_tint = vaColor;
     vertex_illumination = vec4(1.0);
-    vec4 camera_space_pos = modelViewMatrix * vec4(vaPosition, 1.0);
-    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
-    return camera_space_pos;
+    vec4 view_position = modelViewMatrix * vec4(vaPosition, 1.0);
+    gl_Position = scene_clip_position(projectionMatrix * view_position);
+    return view_position;
 }

@@ -103,7 +103,7 @@ vec2 wave_motion_offset(vec3 eye_offset, float surface_tag, vec3 receiver_delta,
                         / determinant_floor;
     float displacement_length = length(displacement);
     vec3 residual = angular_error + jacobian[0] * displacement.x + jacobian[1] * displacement.y;
-    float error = length(residual) * renderSize().y / view_distance;
+    float error = length(residual) * render_extent().y / view_distance;
     confidence = 1.0 - 0.8 * smoothstep(0.4, 3.0, error + displacement_length * 6.0);
     return displacement * min(1.0, 0.24 / max(0.0001, displacement_length));
 }

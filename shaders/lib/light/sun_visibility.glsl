@@ -55,7 +55,7 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
 // are evaluated later, with the original detailed normal.
 SolarVisibility trace_sunlight(vec3 position, vec3 face, int material_id, float height_visibility,
                                     float sky_access, WaterColumn water, int shadow_samples) {
-    vec3 light_direction = keyDir();
+    vec3 light_direction = key_light_direction();
     if (water.depth > 0.0) {
         vec3 underwater_direction = refracted_sun_direction(light_direction);
         float change;

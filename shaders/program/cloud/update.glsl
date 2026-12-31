@@ -55,7 +55,7 @@ void main() {
         cloud_grid_offsets[level_index] = vec4(vec2(origin - center * pitch[level_index]) + residual, pitch[level_index],
                                           1.0 / float(pitch[level_index]));
     }
-    vec3 sun = sunDir();
+    vec3 sun = world_sun_direction();
     float change = reset ? 1.0 : max(abs(previous_rain - rainStrength), abs(previous_thunder - thunderStrength));
     // Keep the cloud history and density field through a normal sunset.
     // Only cloud columns storing projected light need to switch directions.

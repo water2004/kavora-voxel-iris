@@ -25,11 +25,11 @@ layout(rgba16f) uniform writeonly image2D colorimg6;
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (!camera_ready() || any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
-    vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
+    if (!camera_ready() || any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
+    vec2 uv = (vec2(pixel) + 0.5) * render_pixel_uv();
     SceneHit opaque = opaque_hit(uv);
     if (!opaque.found) {
-        vec4 sky = vec4(sky_radiance_for_pixel(worldRay(uv), vec2(pixel) + 0.5), 0.0);
+        vec4 sky = vec4(sky_radiance_for_pixel(world_view_ray(uv), vec2(pixel) + 0.5), 0.0);
         imageStore(colorimg23, pixel, static_receiver);
         imageStore(colorimg6, pixel, sky);
         imageStore(colorimg0, pixel, KV_DEBUG == 8 ? vec4(0.0) : sky);
@@ -43,8 +43,8 @@ void main() {
     vec4 extra_surface_data = texelFetch(colortex3, pixel, 0);
     vec4 pbr_sample = imageLoad(colorimg2, pixel);
 
-    vec3 flat_face_normal = octDecode(extra_surface_data.xy);
-    vec3 detailed_normal = octDecode(normal_and_light.xy);
+    vec3 flat_face_normal = decode_octahedral(extra_surface_data.xy);
+    vec3 detailed_normal = decode_octahedral(normal_and_light.xy);
     vec3 dir_to_camera = normalize(-opaque.position);
 
     SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data);
@@ -89,7 +89,7 @@ void main() {
         // A refracted lake bed leaves the viewport before the surface above it.
         // Match its off-screen probe lighting while depth and motion are still valid.
         if (behind_water && visibility.submerged) {
-            float screen_weight = screen_edge_support(uv, 0.07 * renderSize().y);
+            float screen_weight = screen_edge_support(uv, 0.07 * render_extent().y);
             irradiance *= mix(1.0, screen_weight, voxel_support(opaque.position));
         }
     }

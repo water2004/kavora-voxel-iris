@@ -8,11 +8,11 @@ struct CloudColumn {
 };
 
 uvec2 pack_cloud_column(CloudColumn column) {
-    return storeHalf4(vec4(column.moisture, column.convection, column.deck_base, column.deck_thickness));
+    return pack_half4(vec4(column.moisture, column.convection, column.deck_base, column.deck_thickness));
 }
 
 CloudColumn unpack_cloud_column(uvec2 packed_column) {
-    vec4 values = loadHalf4(packed_column);
+    vec4 values = unpack_half4(packed_column);
     return CloudColumn(values.x, values.y, values.z, values.w);
 }
 

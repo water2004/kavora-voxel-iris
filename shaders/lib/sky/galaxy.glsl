@@ -3,9 +3,9 @@ uniform sampler2D galacticBand;
 
 float stellar_visibility(vec3 view_direction) {
     float sky_visibility = 1.0 - overhead_rain();
-    float night = (1.0 - smoothstep(-0.25, -0.055, sunDir().y)) * sky_visibility * sky_visibility;
+    float night = (1.0 - smoothstep(-0.25, -0.055, world_sun_direction().y)) * sky_visibility * sky_visibility;
     float elevation = smoothstep(0.007, 0.21, view_direction.y);
-    float moon = smoothstep(-0.99936, -0.994, dot(view_direction, sunDir()));
+    float moon = smoothstep(-0.99936, -0.994, dot(view_direction, world_sun_direction()));
     return night * elevation * moon;
 }
 
@@ -15,7 +15,8 @@ vec3 galactic_view_direction(vec3 view_direction) {
     vec3 core = normalize(vec3(0.98163, 0.488, 0.19081));
     vec3 east = normalize(vec3(-0.19081, 0.0, 0.98163));
     vec3 north = normalize(cross(east, core) + 0.65 * east);
-    view_direction.xy = mat2(-sunDir().y, -sunDir().x, sunDir().x, -sunDir().y) * view_direction.xy;
+    vec2 sun = world_sun_direction().xy;
+    view_direction.xy = mat2(-sun.y, -sun.x, sun.x, -sun.y) * view_direction.xy;
     return vec3(dot(view_direction, core), dot(view_direction, north), dot(view_direction, cross(core, north)));
 }
 
@@ -62,7 +63,7 @@ vec3 foreground_stars(vec3 galactic_direction) {
     // Both the core and halo are specified in display pixels. Upscaling
     // changes the sample spacing but must not enlarge either profile.
     float pixels_per_cell = abs(face_direction.x) / (display_pixel_angle() * half_extent);
-    float height_scale = clamp(displaySize().y / 1080.0, 0.7, 2.5);
+    float height_scale = clamp(display_extent().y / 1080.0, 0.7, 2.5);
     vec3 sum = vec3(0.0);
     for (int offset_y = -1; offset_y <= 1; offset_y++)
         for (int offset_x = -1; offset_x <= 1; offset_x++) {

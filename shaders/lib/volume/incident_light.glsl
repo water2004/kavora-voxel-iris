@@ -44,7 +44,7 @@ MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotro
     ivec3 base = ivec3(floor(grid_position));
     vec3 cell_fraction = fract(grid_position);
     float local_coverage = voxel_window_weight(sample_position);
-    float distant_sky_access = is_nether ? 0.0 : (is_end ? 1.0 : float(eyeBrightnessSmooth.y) / 240.0);
+    float distant_sky_access = is_nether ? 0.0 : (is_end ? 1.0 : eye_sky_access());
     float sky_weight = 0.0;
     // Missing cells have ambient sky, never a stale wrapped light sample.
     // Mask the other medium before normalization. Its share of the path

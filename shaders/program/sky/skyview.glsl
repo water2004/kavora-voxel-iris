@@ -170,7 +170,7 @@ void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 lut_size = imageSize(skyViewOut);
     float altitude_km = eye_altitude_km();
-    float light_elevation_sine = sunDir().y;
+    float light_elevation_sine = world_sun_direction().y;
     if (all(equal(gl_WorkGroupID.xy, uvec2(0)))) build_sky_probes(altitude_km, light_elevation_sine, rainStrength);
     if (any(greaterThanEqual(output_pixel, lut_size))) return;
     if (output_pixel.y == 0) {

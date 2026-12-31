@@ -86,7 +86,7 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
     vec4 clip_origin = gbufferProjection * (gbufferModelView * vec4(ray_origin, 1.0));
     vec4 clip_direction = gbufferProjection * (gbufferModelView * vec4(ray_direction, 0.0));
     vec3 viewport_bias = vec3(0.5 + current_jitter_uv(), 0.5);
-    vec2 render_size = renderSize();
+    vec2 render_size = render_extent();
     ProjectedRay ray =
         ProjectedRay(ray_origin, ray_direction, clip_origin, clip_direction, viewport_bias, render_size);
 
@@ -148,7 +148,7 @@ float trace_screen_ray(vec3 ray_origin, vec3 ray_direction, float reach, ScreenT
     int material_id = unpack_surface_id(face);
     if (material_id == MAT_HAND) return 0.0;
     if (material_id != MAT_NONE && material_id != MAT_ENTITY && !is_foliage(material_id)
-        && dot(octDecode(face.xy), ray_direction) >= 0.0)
+        && dot(decode_octahedral(face.xy), ray_direction) >= 0.0)
         return 0.0;
     vec3 crossing = ray_origin + ray_direction * crossing_distance;
     float tolerance = 0.095 + 0.013 * length(crossing);

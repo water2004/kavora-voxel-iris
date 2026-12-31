@@ -49,7 +49,7 @@ float trimmed_log_luminance() {
 // Blend the sky prior with the gain needed to bring this scene to its key.
 // This target excludes the user's exposure compensation, applied in final.fsh.
 float target_exposure_ev(float mean_log_luminance) {
-    float sun_height = sunDir().y;
+    float sun_height = world_sun_direction().y;
     float night_factor = 1.0 - smoothstep(-0.19, 0.04, sun_height);
     float twilight_offset = (sun_height + 0.018) / (sun_height < -0.018 ? 0.063 : 0.119);
     float prior_ev = log2(mix(0.87, 1.45, night_factor) + 3.75 * exp(-twilight_offset * twilight_offset));

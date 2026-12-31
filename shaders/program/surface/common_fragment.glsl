@@ -17,7 +17,7 @@ flat in int filter_emission;
 vec3 compute_flat_face_normal() {
     vec3 face_direction = length(face_normal) > 0.1
                               ? normalize(face_normal)
-                              : safeUnit(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
+                              : safe_normalize(cross(dFdx(pos_relative_to_camera), dFdy(pos_relative_to_camera)));
     if (dot(face_direction, pos_relative_to_camera) > 0.0) face_direction = -face_direction;
     return face_direction;
 }
@@ -26,8 +26,8 @@ void compute_uv_steps(out vec2 uv_step_x, out vec2 uv_step_y) {
     uv_step_x = dFdx(texture_uv);
     uv_step_y = dFdy(texture_uv);
     // Keep the source texture footprint tied to the resolved pixel grid.
-    uv_step_x *= sceneScale().x;
-    uv_step_y *= sceneScale().y;
+    uv_step_x *= viewport_scale().x;
+    uv_step_y *= viewport_scale().y;
 }
 
 // Iris provides entity damage flashes separately from the per-vertex tint.

@@ -12,7 +12,7 @@ vec3 sky_probe(int probe_index) {
 }
 
 bool sun_is_key_light() {
-    return dot(sunDir(), keyDir()) > 0.0;
+    return dot(world_sun_direction(), key_light_direction()) > 0.0;
 }
 
 // The cloud boundary and the surface share this beam. Surface gains and

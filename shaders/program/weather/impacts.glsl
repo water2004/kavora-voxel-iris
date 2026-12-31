@@ -87,7 +87,7 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     uint encoded_color = encode_precipitation_color(source);
     float alpha = fade * 0.39 * (1.0 - smoothstep(0.094, 0.234, age));
     float size = clamp(0.003 * viewHeight / clip.w, 0.51, 1.4);
-    soft_particle((clip.xy / clip.w * 0.5 + 0.5) * displaySize(), size, 0.5 + 0.5 * clip.z / clip.w,
+    soft_particle((clip.xy / clip.w * 0.5 + 0.5) * display_extent(), size, 0.5 + 0.5 * clip.z / clip.w,
                   encoded_color, alpha);
 }
 
@@ -100,7 +100,7 @@ bool intercepted_upwind(vec3 impact_position, ivec2 column, int height, float sp
         int axis = edge.x < edge.y ? 0 : 1;
         float rise = speed * edge[axis];
         column[axis]--;
-        int roof_height = precipitationAt(column).roof_height;
+        int roof_height = precipitation_column(column).roof_height;
         if (roof_height > height && float(roof_height) > impact_position.y + rise) return true;
         edge[axis] += 1.0 / rain_wind[axis];
     }
@@ -112,7 +112,7 @@ void resolve_impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed) 
     // less than one metre. Invert each candidate's height independently.
     for (int candidate = 0; candidate < 4; candidate++) {
         ivec2 column = cell - ivec2(candidate & 1, candidate >> 1);
-        WeatherColumn hit = precipitationAt(column);
+        WeatherColumn hit = precipitation_column(column);
         float elapsed_time = clock - (base.y - float(hit.roof_height)) / speed;
         const float water_inset = 1.0 / 9.0;
         if (hit.kind != RAIN_COLUMN || elapsed_time < 0.0 || elapsed_time > ripple_lifetime + water_inset / speed)

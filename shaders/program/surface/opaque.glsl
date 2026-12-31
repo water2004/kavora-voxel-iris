@@ -19,8 +19,8 @@ layout(location = 3) out vec4 extra_surface_data_out;
 // Iris measures the sign of +V against cross(+U, normal).
 mat3 surface_texture_basis(vec3 face, vec4 tangent_and_sign) {
     vec3 tangent = tangent_and_sign.xyz;
-    vec3 texture_u = safeUnit(tangent - dot(tangent, face) * face);
-    vec3 texture_v = safeUnit(cross(texture_u, face)) * sign(tangent_and_sign.w);
+    vec3 texture_u = safe_normalize(tangent - dot(tangent, face) * face);
+    vec3 texture_v = safe_normalize(cross(texture_u, face)) * sign(tangent_and_sign.w);
     return mat3(texture_u, texture_v, face);
 }
 
@@ -63,16 +63,16 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool has_sprite, ve
     // The filtered wall vector already includes its subpixel coverage.
     float wall_area = length(relief.wall_normal);
     if (wall_area > 0.0)
-        detailed_normal = safeUnit((1.0 - KV_PARALLAX_SIDE * wall_area) * detailed_normal
+        detailed_normal = safe_normalize((1.0 - KV_PARALLAX_SIDE * wall_area) * detailed_normal
                                    + KV_PARALLAX_SIDE * relief.wall_normal);
     float block_and_corner = pack_block_and_corner(block_and_sky_light.x, vertex_occlusion);
 
     color_and_material_ao = vec4(base_color.rgb, material_ao);
-    normal_and_light_out = vec4(octEncode(detailed_normal), block_and_corner,
+    normal_and_light_out = vec4(encode_octahedral(detailed_normal), block_and_corner,
                                 pack_sky_and_relief(block_and_sky_light.y, relief.depression));
     material_pbr_out = pbr_texture_sample;
     float emission = surface_glow(item_mapping, base_color.rgb, pbr_texture_sample);
     vec2 metadata = pack_surface_meta(surface_class, relief.displacement, relief.sun_visibility,
                                       emission, emission_coverage, wind_motion);
-    extra_surface_data_out = vec4(octEncode(flat_face_normal), metadata);
+    extra_surface_data_out = vec4(encode_octahedral(flat_face_normal), metadata);
 }

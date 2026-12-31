@@ -22,7 +22,7 @@ mat3 ripple_patch(vec3 sample_position, float footprint, bool motion) {
     // The grid snaps by whole blocks, while the viewing distance is continuous.
     float horizontal_distance = length(sample_position.xz - eye_in_grid().xz);
     if (horizontal_distance >= 7.45) return mat3(0.0);
-    WeatherColumn column = precipitationAt(ivec2(floor(sample_position.xz)));
+    WeatherColumn column = precipitation_column(ivec2(floor(sample_position.xz)));
     int top = column.roof_height;
     if (column.kind != RAIN_COLUMN || abs(sample_position.y - float(top)) > 0.75) return mat3(0.0);
     float weight = (1.0 - smoothstep(5.8, 7.45, horizontal_distance)) * (1.0 - smoothstep(0.025, 0.12, footprint));

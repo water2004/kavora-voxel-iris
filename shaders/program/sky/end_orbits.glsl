@@ -12,7 +12,7 @@ vec2 derivative(vec2 orbit_state) {
 }
 
 // One fourth-order Runge-Kutta step advances inverse radius and its angular derivative.
-vec2 stepOrbit(vec2 orbit_state) {
+vec2 integrate_orbit_step(vec2 orbit_state) {
     if (orbit_state.x <= 0.0 || orbit_state.x >= 1.0) return orbit_state;
     vec2 initial_slope = derivative(orbit_state);
     vec2 first_midpoint_slope = derivative(orbit_state + 0.5 * ORBIT_STEP * initial_slope);
@@ -25,14 +25,14 @@ vec2 stepOrbit(vec2 orbit_state) {
 
 void main() {
     int orbit_index = int(gl_GlobalInvocationID.y) * 128 + int(gl_GlobalInvocationID.x);
-    float alpha = clamp(orbitAngle(orbit_index), 0.0001, ORBIT_PI - 0.0001);
+    float alpha = clamp(orbit_angle(orbit_index), 0.0001, ORBIT_PI - 0.0001);
     vec2 initial = vec2(OBSERVER_U, ORBIT_FACTOR * cos(alpha) / sin(alpha));
     vec2 orbit_state = initial, halfTurn = orbit_state, escape = vec2(0.0);
     // A plane through the origin intersects a ray once every half turn.
     // Save the two dominant disk images. Continue tracing to the celestial
     // sphere so a narrow arc of lensed stars can still escape beyond them.
     for (int step_index = 0; step_index < 5 * ORBIT_ARC; step_index++) {
-        vec2 next_state = stepOrbit(orbit_state);
+        vec2 next_state = integrate_orbit_step(orbit_state);
         if (orbit_state.x > 0.0 && next_state.x <= 0.0) {
             float angle = ORBIT_STEP * (float(step_index) + orbit_state.x / (orbit_state.x - next_state.x));
             escape = vec2(cos(angle), sin(angle));
@@ -45,7 +45,7 @@ void main() {
     for (int arc_index = 0; arc_index <= ORBIT_ARC; arc_index++) {
         vec2 inverse_radii = clamp(vec2(initial.x, halfTurn.x), 0.0, 1.0);
         paths[arc_index * ORBIT_WIDTH + orbit_index] = uvec2(packHalf2x16(inverse_radii), packHalf2x16(escape));
-        initial = stepOrbit(initial);
-        halfTurn = stepOrbit(halfTurn);
+        initial = integrate_orbit_step(initial);
+        halfTurn = integrate_orbit_step(halfTurn);
     }
 }

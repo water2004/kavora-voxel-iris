@@ -57,7 +57,7 @@ uint encode_weather_column(uint roof_height, uint kind) {
     return (roof_height << 2u) | kind;
 }
 
-WeatherColumn precipitationAt(ivec2 cell) {
+WeatherColumn precipitation_column(ivec2 cell) {
     ivec2 offset = cell - ivec2(floor(eye_in_grid().xz)) + WEATHER_WIDTH / 2;
     if (any(greaterThanEqual(uvec2(offset), uvec2(WEATHER_WIDTH)))) return WeatherColumn(-1, NO_PRECIPITATION);
     uint encoded = columns[weather_column_index(offset)];

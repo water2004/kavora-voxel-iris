@@ -63,7 +63,7 @@ vec4 stream(float inverse_radius, vec3 radial, float moment, float footprint) {
 }
 
 vec3 end_sky(vec3 ray, float footprint, bool detail) {
-    vec3 axis = sunDir();
+    vec3 axis = world_sun_direction();
     vec3 up = vec3(-axis.y, axis.x, 0.0);
     float forward = dot(ray, axis);
     vec3 lateral = ray - axis * forward;
@@ -73,7 +73,7 @@ vec3 end_sky(vec3 ray, float footprint, bool detail) {
     vec3 pole = normalize(-up - vec3(0.0, 0.0, 0.29) + axis * 0.084);
     float crossing = atan(dot(pole, axis), dot(pole, side));
     float row = (crossing * float(ORBIT_ARC) / ORBIT_PI + 0.5) / float(ORBIT_ARC + 1);
-    vec4 path = orbitPath(vec2(orbitColumn(alpha), row));
+    vec4 path = sample_orbit_path(vec2(orbit_column(alpha), row));
     float gap = alpha - CRITICAL_ANGLE;
     float jacobian = 1.0 + 0.148 / max(0.0001, gap);
     vec3 color = vec3(0.0);

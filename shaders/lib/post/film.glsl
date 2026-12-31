@@ -1,7 +1,7 @@
 // Analytic AgX SDR view with an inset/outset gamut pair that attenuates
 // intense reds smoothly toward orange-gold rather than salmon pink, while
 // preserving exact neutral white/grey invariance.
-vec3 agxBase(vec3 scene_color) {
+vec3 agx_base(vec3 scene_color) {
     const mat3 inputGamut = mat3(0.865, 0.095, 0.030, 0.075, 0.855, 0.065, 0.060, 0.050, 0.905);
     const mat3 displayGamut = mat3(1.16923369, -0.12818665, -0.02955235, -0.09707891, 1.18516692, -0.08190440,
                                    -0.07215478, -0.05698027, 1.11145675);
@@ -23,7 +23,7 @@ vec3 agxBase(vec3 scene_color) {
 }
 
 vec3 film(vec3 color) {
-    if (KV_TONE_MAPPER == 1) return pow(agxBase(max(color, vec3(0.0))), vec3(1.0 / KV_GAMMA));
+    if (KV_TONE_MAPPER == 1) return pow(agx_base(max(color, vec3(0.0))), vec3(1.0 / KV_GAMMA));
     // Keep the shoulder asymptotic. Deep saturated emitters would shift to
     // white prematurely if compressed into a small gamut before the curve.
     vec3 positive_color = max(color, vec3(0.0));

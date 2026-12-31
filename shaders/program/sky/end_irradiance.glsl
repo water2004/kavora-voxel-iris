@@ -27,7 +27,7 @@ void main() {
         vec3 sky_radiance = textureLod(environmentTex, uv, 0.0).rgb;
         // Only the luminous excess near the lens is assigned to the
         // geometrically shadowed light. The rest is diffuse sky.
-        float sun_cosine = dot(sample_direction, sunDir());
+        float sun_cosine = dot(sample_direction, world_sun_direction());
         float beam =
             smoothstep(0.68, 0.85, sun_cosine) * max(0.0, 1.0 - 0.025 / max(1e-6, luminance(sky_radiance)));
         vec3 sky = sky_radiance * (elevation_cosine * (1.0 - beam));

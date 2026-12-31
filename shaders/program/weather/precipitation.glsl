@@ -37,7 +37,7 @@ void draw_precipitation(FallingParticle particle, float above_roof, float radius
     if (distance_to_camera < 0.42) return;
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(particle.position, 1.0);
     if (clip.w < 0.20 || any(greaterThan(abs(clip.xy), vec2(1.18 * clip.w)))) return;
-    vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * displaySize();
+    vec2 start_pixel = (clip.xy / clip.w * 0.5 + 0.5) * display_extent();
     // Far rain and snow are visible in pools of light. Reuse the same
     // trajectories and the same incident field as the fog, without tracing
     // a single additional shadow ray or extending the impact simulation.
@@ -77,7 +77,7 @@ void draw_precipitation(FallingParticle particle, float above_roof, float radius
                * min(shutter, above_roof / particle.speed);
     vec4 end_clip = (gbufferProjection * gbufferModelView) * vec4(end, 1.0);
     if (end_clip.w <= 0.12) return;
-    vec2 end_pixel = (end_clip.xy / end_clip.w * 0.5 + 0.5) * displaySize();
+    vec2 end_pixel = (end_clip.xy / end_clip.w * 0.5 + 0.5) * display_extent();
     vec2 depths = vec2(depth, 0.5 + 0.5 * end_clip.z / end_clip.w);
     float width = pixels_per_block * (0.00062 + 0.00082 * particle.seed.w);
     float glint_width = lit * mix(0.075, 0.175, particle.seed.w);

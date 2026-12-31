@@ -21,7 +21,7 @@ void deposit_caustic_packet(vec2 texel_position, int layer) {
 void main() {
     vec2 uv = (vec2(gl_GlobalInvocationID.xy) + 0.5) / float(caustic_ray_resolution);
     vec2 slope = textureLod(chopTex, uv, 0.0).zw;
-    vec3 to_light = keyDir();
+    vec3 to_light = key_light_direction();
     vec3 to_surface = refracted_sun_direction(to_light);
     vec2 deflection = caustic_deflection(slope * caustic_reference_wind, to_light, to_surface);
     vec2 texels_per_layer = deflection * (caustic_layer_spacing * caustic_texels_per_block);

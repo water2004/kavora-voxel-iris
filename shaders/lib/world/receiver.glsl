@@ -7,7 +7,7 @@ float receiver_support(SceneHit surface, ivec2 pixel, vec3 hit_position, vec3 fa
         vec4 metadata = texelFetch(colortex3, pixel, 0);
         int material = unpack_surface_id(metadata);
         if (material == MAT_HAND) return 0.0;
-        if (dot(octDecode(metadata.xy), face) > 0.999) {
+        if (dot(decode_octahedral(metadata.xy), face) > 0.999) {
             float plane_error = abs(dot(offset, face));
             return 1.0 - smoothstep(0.125, 0.5, plane_error / pixel_span);
         }
@@ -25,17 +25,17 @@ struct ReceiverSample {
 
 ReceiverSample screen_receiver(vec3 hit_position, vec3 face) {
     ReceiverSample result = ReceiverSample(vec3(0.0), static_receiver, 0.0);
-    vec3 projected_hit = toScreen(hit_position);
+    vec3 projected_hit = project_to_screen(hit_position);
     if (projected_hit.z <= 0.0 || any(greaterThanEqual(abs(projected_hit.xy - 0.5), vec2(0.5)))) return result;
-    vec2 pixel = projected_hit.xy / pixelSize() - 0.5;
+    vec2 pixel = projected_hit.xy / render_pixel_uv() - 0.5;
     ivec2 base_pixel = ivec2(floor(pixel));
     vec2 fraction = fract(pixel);
     float pixel_span = max(1e-6, render_pixel_span(length(hit_position)));
     for (int corner = 0; corner < 4; corner++) {
         ivec2 corner_offset = ivec2(corner & 1, corner >> 1);
         ivec2 sample_pixel = base_pixel + corner_offset;
-        if (any(greaterThanEqual(uvec2(sample_pixel), uvec2(renderSize())))) continue;
-        SceneHit surface = opaque_hit((vec2(sample_pixel) + 0.5) * pixelSize());
+        if (any(greaterThanEqual(uvec2(sample_pixel), uvec2(render_extent())))) continue;
+        SceneHit surface = opaque_hit((vec2(sample_pixel) + 0.5) * render_pixel_uv());
         if (!surface.found) continue;
         vec2 axis_weight = mix(1.0 - fraction, fraction, vec2(corner_offset));
         float support = receiver_support(surface, sample_pixel, hit_position, face, pixel_span);

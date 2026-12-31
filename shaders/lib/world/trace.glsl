@@ -151,7 +151,7 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, int query
                                            face_normal, hit_distance);
                     hit_distance = max(entry_distance, hit_distance);
                 }
-                if (intersects && sample_optical_face(ray, cell, voxel, safeUnit(face_normal), hit_distance,
+                if (intersects && sample_optical_face(ray, cell, voxel, safe_normalize(face_normal), hit_distance,
                                                       kind == KV_PARTIAL ? PARTIAL_FACE : BLOCK_FACE, surface_hit))
                     return true;
             }

@@ -18,7 +18,7 @@ vec4 upsample_irradiance(ivec2 surface_pixel, vec3 position, vec3 face, vec3 nor
         vec4 receiver = texelFetch(colortex20, pixel, 0);
         float support = plane_weight(receiver, position, face, span);
         if (support <= 0.0) continue;
-        vec3 neighbor_normal = octDecode(texelFetch(colortex1, receiver_pixel(pixel, size), 0).xy);
+        vec3 neighbor_normal = decode_octahedral(texelFetch(colortex1, receiver_pixel(pixel, size), 0).xy);
         float alignment = max(0.0, dot(neighbor_normal, normal));
         vec2 axis_weight = mix(1.0 - fraction, fraction, vec2(offset));
         float plane_weighting = axis_weight.x * axis_weight.y * support;

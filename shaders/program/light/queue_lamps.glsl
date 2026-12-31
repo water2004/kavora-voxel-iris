@@ -19,18 +19,18 @@ shared uint first_job;
 // An attached emitter must not borrow the shadow of its supporting wall.
 bool same_receiver_plane(vec4 plane, ProjectionReceiver receiver) {
     if (plane.w != float(receiver.emitter_class)) return false;
-    vec3 normal = octDecode(plane.yz);
+    vec3 normal = decode_octahedral(plane.yz);
     float separation = abs(dot(normal, receiver.camera_relative) - plane.x);
     return dot(normal, receiver.normal) > 0.999 && separation < 0.01;
 }
 
 void schedule_sample(ivec2 pixel) {
-    job_pixel[atomicAdd(job_count, 1u)] = uint(pixel.x) + uint(renderSize().x) * uint(pixel.y);
+    job_pixel[atomicAdd(job_count, 1u)] = uint(pixel.x) + uint(render_extent().x) * uint(pixel.y);
 }
 
 void classify_pixel(ivec2 tile_base, ivec2 offset) {
     ivec2 pixel = tile_base + offset;
-    if (any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
+    if (any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
     ProjectionReceiver receiver;
     if (!read_receiver(pixel, receiver)) {
         store_projection(pixel, vec3(0.0), vec3(0.0));
@@ -75,7 +75,7 @@ void main() {
         if (any(lessThan(offset, ivec2(0))) || any(greaterThanEqual(offset, ivec2(tile_edge)))) continue;
         if (valid)
             schedule_sample(pixel);
-        else if (all(lessThan(pixel, ivec2(renderSize()))))
+        else if (all(lessThan(pixel, ivec2(render_extent()))))
             store_projection(pixel, vec3(0.0), vec3(0.0));
     }
     barrier();

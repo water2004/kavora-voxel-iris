@@ -21,8 +21,8 @@ void main() {
     int column = int(gl_WorkGroupID.x);
     int lane = fft_lane();
     int opposite = lane + FFT_SIZE / 2;
-    inverse_wave_line(loadHalf4(coefficients[wave_coefficient_index(lane, column, band)]),
-                      loadHalf4(coefficients[wave_coefficient_index(opposite, column, band)]));
+    inverse_wave_line(unpack_half4(coefficients[wave_coefficient_index(lane, column, band)]),
+                      unpack_half4(coefficients[wave_coefficient_index(opposite, column, band)]));
     store_wave_texel(column, lane, band);
     store_wave_texel(column, opposite, band);
 }

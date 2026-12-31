@@ -27,11 +27,11 @@ struct ProjectionReceiver {
 // Both passes apply the same eligibility rules. A queued job stores only
 // the pixel address, so the lighting pass can reload the exact surface.
 bool read_receiver(ivec2 pixel, out ProjectionReceiver receiver) {
-    if (any(lessThan(pixel, ivec2(0))) || any(greaterThanEqual(pixel, ivec2(renderSize())))) return false;
-    SceneHit hit = opaque_hit((vec2(pixel) + 0.5) * pixelSize());
+    if (any(lessThan(pixel, ivec2(0))) || any(greaterThanEqual(pixel, ivec2(render_extent())))) return false;
+    SceneHit hit = opaque_hit((vec2(pixel) + 0.5) * render_pixel_uv());
     if (!hit.found || voxel_support(hit.position, NEAR_LAMP_RADIUS) <= 0.0) return false;
     vec4 surface = texelFetch(colortex3, pixel, 0);
-    vec3 normal = octDecode(surface.xy);
+    vec3 normal = decode_octahedral(surface.xy);
     vec3 position = camera_to_grid(hit.position) + normal * lamp_receiver_bias;
     int tile = receiver_tile_index(position);
     if (lamp_tiles[tile].projected_pages == 0u || isolated_share(tile, position) == 1.0) return false;

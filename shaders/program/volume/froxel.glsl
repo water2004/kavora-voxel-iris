@@ -44,9 +44,9 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access, out float dry_air
     float humidity = 0.425 + dot(climate, vec4(0.575, -0.378, -0.11, -0.055));
     float height_above_sea = world.y - 64.0;
     float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, sky_access));
-    float morning = sunDir().x > 0.0 ? 1.0 - smoothstep(0.23, 0.63, sunDir().y)
-                                     : (0.37 - 0.37 * smoothstep(0.16, 0.41, sunDir().y));
-    morning *= smoothstep(-0.19, 0.04, sunDir().y);
+    float morning = world_sun_direction().x > 0.0 ? 1.0 - smoothstep(0.23, 0.63, world_sun_direction().y)
+                                     : (0.37 - 0.37 * smoothstep(0.16, 0.41, world_sun_direction().y));
+    morning *= smoothstep(-0.19, 0.04, world_sun_direction().y);
     float mist_strength = max(KV_MORNING_MIST * morning, 0.82 * rainStrength);
     float mist = 0.0;
     if (mist_strength > 0.01) {
@@ -139,7 +139,7 @@ float underwater_shaft_gain(vec3 receiver_in_grid, vec3 to_light, vec3 to_surfac
 // Evaluate the directional source before integrating the three channels.
 vec3 submerged_source(vec3 receiver_in_grid, vec3 ray, uvec2 voxel, float slice_length) {
     if (voxel_kind(voxel) == KV_SOLID) return vec3(0.0);
-    vec3 to_light = keyDir();
+    vec3 to_light = key_light_direction();
     vec3 to_surface = refracted_sun_direction(to_light);
     float anisotropy = 0.4;
     WaterExit path;
@@ -207,8 +207,9 @@ float fogPhase(float cosine, float anisotropy) {
 // resolved visibility take over from sky access across one disc radius.
 // The sunset colour and intensity already live in the two beam probes.
 vec3 fogBeam(vec3 direction, float cosine, float anisotropy, float extinction, float sky_access, vec3 visibility) {
+    float sun_height = world_sun_direction().y;
     float low_sun_weight = is_end ? 0.0
-                                  : (1.0 - smoothstep(0.2, 0.78, sunDir().y)) * smoothstep(0.02, 0.18, sunDir().y)
+                                  : (1.0 - smoothstep(0.2, 0.78, sun_height)) * smoothstep(0.02, 0.18, sun_height)
                                         * (1.0 - rainStrength);
     float phase = mix(fogPhase(cosine, anisotropy),
                       mix(henyey_greenstein(cosine, 0.51), henyey_greenstein(cosine, 0.75), 0.35), low_sun_weight);
@@ -219,7 +220,7 @@ vec3 fogBeam(vec3 direction, float cosine, float anisotropy, float extinction, f
     if (is_overworld && direction.y < SUN_RADIUS - horizon_cosine(eye_altitude_km())) {
         float horizon = smoothstep(0.58, 1.0, sky_access);
         visibility = mix(vec3(horizon), visibility, smoothstep(0.0, SUN_RADIUS, direction.y));
-        vec3 other_beam = sky_probe(dot(sunDir(), direction) > 0.0 ? moon_at_eye : sun_at_eye) / AIR_PI;
+        vec3 other_beam = sky_probe(dot(world_sun_direction(), direction) > 0.0 ? moon_at_eye : sun_at_eye) / AIR_PI;
         opposite = other_beam * (horizon * fogPhase(-cosine, anisotropy) * exp(-optical_depth / 0.075));
     }
     return atmospheric_beam() * visibility * tint * (phase * transmission) + opposite;
@@ -233,7 +234,7 @@ void main() {
     ivec2 tile = output_pixel / columns;
     int slice_index = tile.x + tile.y * 8;
     vec2 uv = (vec2(output_pixel - tile * columns) + 0.5) / vec2(columns);
-    vec3 ray = worldRay(uv);
+    vec3 ray = world_view_ray(uv);
     float slice_start = fogRange(float(slice_index)), slice_end = fogRange(float(slice_index + 1));
     float slice_length = slice_end - slice_start;
     vec3 eye_offset = ray * (0.5 * (slice_start + slice_end));
@@ -265,7 +266,7 @@ void main() {
     vec4 climate = viewer_climate();
     float dry_air = 0.0;
     float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, sky_access, dry_air));
-    vec3 light_direction = keyDir();
+    vec3 light_direction = key_light_direction();
     float scatter_cosine = dot(ray, light_direction);
     vec3 transmittance =
         fog_beam_transmittance(field, eye_offset, ray, slice_start, slice_length, light_direction, scatter_cosine);

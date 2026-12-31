@@ -64,7 +64,7 @@ const float ICE_TILT = 0.0062;
 const float ICE_TWILIGHT = -0.074;
 
 vec3 cloud_light_direction() {
-    vec3 sun = sunDir();
+    vec3 sun = world_sun_direction();
     return sun.y < LIQUID_TWILIGHT ? -sun : sun;
 }
 

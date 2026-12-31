@@ -17,5 +17,5 @@ void main() {
     if (color.a < max(0.001, alphaTestRef)) discard;
     color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
     forward_layer_out = vec4(color.rgb * color.rgb * vertex_illumination.rgb, color.a * vertex_illumination.a);
-    forward_layer_out.rgb += inlineGlint();
+    forward_layer_out.rgb += inline_glint();
 }

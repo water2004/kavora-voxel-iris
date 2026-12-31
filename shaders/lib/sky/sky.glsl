@@ -38,7 +38,7 @@ vec3 celestial_discs(vec3 ray_dir, vec3 sun_dir) {
 //   Nether:    ambient cavern fog color
 vec3 sky_radiance_for_pixel(vec3 ray_dir, vec2 pixel_center) {
 #ifdef KV_OVERWORLD
-    vec3 sun_dir = sunDir();
+    vec3 sun_dir = world_sun_direction();
     vec3 radiance = atmospheric_radiance(ray_dir, sun_dir, rainStrength) + storm_sky(ray_dir, 0.0);
     radiance += celestial_discs(ray_dir, sun_dir);
     float star_visibility = stellar_visibility(ray_dir);
@@ -55,14 +55,14 @@ vec3 sky_radiance_for_pixel(vec3 ray_dir, vec2 pixel_center) {
     planet_frame(planet_center, planet_north);
     const float limb_cosine = sqrt(1.0 - ringed_planet_radius * ringed_planet_radius);
     bool near_limb = abs(dot(ray_dir, planet_center) - limb_cosine) < 0.005;
-    bool near_photon_ring = abs(dot(ray_dir, sunDir()) - cos(CRITICAL_ANGLE)) < 0.0015;
+    bool near_photon_ring = abs(dot(ray_dir, world_sun_direction()) - cos(CRITICAL_ANGLE)) < 0.0015;
     bool near_disk_edge = abs(dot(ray_dir, planet_north)) < 0.026 && abs(dot(planet_center, planet_north)) < 0.07;
     if (!(near_limb || near_photon_ring || near_disk_edge)) return end_sky(ray_dir, pixel_angle, true);
 
     vec3 supersampled = vec3(0.0);
     for (int sample_idx = 0; sample_idx < 4; sample_idx++) {
         vec2 subpixel_offset = vec2(sample_idx & 1, sample_idx >> 1) * 2.0 - 1.0;
-        vec3 sub_ray = worldRay((pixel_center + 0.273 * subpixel_offset) * pixelSize());
+        vec3 sub_ray = world_view_ray((pixel_center + 0.273 * subpixel_offset) * render_pixel_uv());
         supersampled += end_sky(sub_ray, pixel_angle, true);
     }
     return supersampled * 0.25;

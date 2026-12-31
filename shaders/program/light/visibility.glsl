@@ -27,13 +27,13 @@ WaterColumn receiver_water(ivec2 pixel, vec2 uv, vec3 position, vec3 face, float
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (!camera_ready() || any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
-    vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
+    if (!camera_ready() || any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
+    vec2 uv = (vec2(pixel) + 0.5) * render_pixel_uv();
     SceneHit opaque = opaque_hit(uv);
     if (!opaque.found) return;
 
     vec4 face_meta = texelFetch(colortex3, pixel, 0);
-    vec3 face = octDecode(face_meta.xy);
+    vec3 face = decode_octahedral(face_meta.xy);
     SurfaceLighting lighting = unpack_surface_lighting(face_meta);
     float sky_light = surface_sky(texelFetch(colortex1, pixel, 0).w);
     WaterColumn water = DRY;

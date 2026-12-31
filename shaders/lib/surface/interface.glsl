@@ -4,7 +4,7 @@
 // colortex5 is RGBA16 UNORM. The depth attachment belongs to the
 // producer, so the material and its depth source must travel together.
 const uint DISTANT_INTERFACE = 1u << 8u;
-vec4 packInterface(vec2 normal, uint material, float sky, bool distant, float emission) {
+vec4 pack_interface(vec2 normal, uint material, float sky, bool distant, float emission) {
     uint code = material | (distant ? DISTANT_INTERFACE : 0u);
     // The block's own light level is independent of the neighbouring light
     // in the lightmap. Store it above the material and depth-source bits.

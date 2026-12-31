@@ -24,7 +24,7 @@ float channel_visibility(vec2 uv, float distance_to_eye) {
 }
 
 void arc_fragment(ivec2 pixel, float depth, float distance_to_eye, float intensity) {
-    if (intensity < 0.00035 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
+    if (intensity < 0.00035 || any(greaterThanEqual(uvec2(pixel), uvec2(display_extent())))) return;
     ivec2 raster = weather_raster_pixel(vec2(pixel) + 0.5);
     intensity *= weather_transmission(raster, depth, distance_to_eye);
     if (intensity <= 0.0) return;
@@ -42,14 +42,14 @@ void raster_channel(vec3 first, vec3 last, float thickness, float power) {
     if (end.w < 0.12) end = mix(end, start, (0.12 - end.w) / (start.w - end.w));
     vec3 start_ndc = 0.5 + 0.5 * start.xyz / start.w;
     vec3 end_ndc = 0.5 + 0.5 * end.xyz / end.w;
-    vec2 p0 = start_ndc.xy * displaySize();
-    vec2 p1 = end_ndc.xy * displaySize();
+    vec2 p0 = start_ndc.xy * display_extent();
+    vec2 p1 = end_ndc.xy * display_extent();
     vec2 direction = p1 - p0;
     float distance_to_eye = length(0.5 * (first + last));
     float screen_width = thickness * viewHeight / projected_view_height(0.5 * (start.w + end.w));
     float radius = clamp(screen_width, 0.45, viewHeight * 0.003);
     float spread = radius + 4.0 * max(0.85, viewHeight * 0.0018);
-    if (any(lessThan(max(p0, p1), vec2(-spread))) || any(greaterThan(min(p0, p1), displaySize() + spread))) return;
+    if (any(lessThan(max(p0, p1), vec2(-spread))) || any(greaterThan(min(p0, p1), display_extent() + spread))) return;
 
     vec2 uv = clamp(0.5 * (start_ndc.xy + end_ndc.xy), 0.0, 1.0);
     float strength = power * channel_visibility(uv, distance_to_eye) * min(1.0, screen_width / radius);

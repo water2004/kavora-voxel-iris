@@ -22,14 +22,14 @@ struct SceneHit {
 
 #ifdef VOXY
 vec3 distant_position(vec2 screen_uv, float depth) {
-    return projectPoint(vxViewProjInv, vec3(screen_uv - current_jitter_uv(), depth) * 2.0 - 1.0);
+    return project_point(vxViewProjInv, scene_ndc(screen_uv, depth));
 }
 #endif
 
 // Use the same depth sample to decide visibility and reconstruct position.
 // Voxy covers the full viewport even when Iris renders into a subrectangle.
 SceneHit scene_hit(vec2 screen_uv, float near_depth, bool front_layer) {
-    if (near_depth < 1.0) return SceneHit(playerPoint(screen_uv, near_depth), near_depth, true);
+    if (near_depth < 1.0) return SceneHit(reconstruct_world_offset(screen_uv, near_depth), near_depth, true);
 #ifdef VOXY
     float depth = front_layer ? textureLod(vxDepthTexTrans, screen_uv, 0.0).r
                               : textureLod(vxDepthTexOpaque, screen_uv, 0.0).r;
@@ -39,11 +39,11 @@ SceneHit scene_hit(vec2 screen_uv, float near_depth, bool front_layer) {
 }
 
 SceneHit opaque_hit(vec2 screen_uv) {
-    return scene_hit(screen_uv, textureLod(depthtex1, sceneUV(screen_uv), 0.0).r, false);
+    return scene_hit(screen_uv, textureLod(depthtex1, scene_texture_uv(screen_uv), 0.0).r, false);
 }
 
 float front_depth(vec2 screen_uv) {
-    return textureLod(depthtex0, sceneUV(screen_uv), 0.0).r;
+    return textureLod(depthtex0, scene_texture_uv(screen_uv), 0.0).r;
 }
 
 SceneHit front_hit(vec2 screen_uv, float sampled_depth) {

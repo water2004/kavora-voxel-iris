@@ -68,11 +68,11 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     float sky_access = 0.0;
     if (optical || tag == EMISSIVE_SHEET_TAG) {
         InterfaceLayer layer = visible_interface(pixel, front.near_depth);
-        face = octDecode(layer.normal);
+        face = decode_octahedral(layer.normal);
         sky_access = layer.sky;
     } else {
         vec4 metadata = texelFetch(colortex3, pixel, 0);
-        face = octDecode(metadata.xy);
+        face = decode_octahedral(metadata.xy);
         // Foliage stores wind in place of relief even with animation off.
         if (front.found && tag == OPAQUE_TAG && !is_foliage(unpack_surface_id(metadata)))
             parallax_depth = unpack_parallax_depth(metadata);
@@ -81,7 +81,7 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     vec3 receiver_delta = vec3(0.0);
     if (tracks_wind) receiver_delta.xz = receiver_wind(receiver) * wind_travel(previous_wind_delta());
 
-    vec3 view_ray = worldRay(screen_uv);
+    vec3 view_ray = world_view_ray(screen_uv);
     vec3 position = front.position;
     if (parallax_depth > 0.0) position += view_ray * parallax_depth;
     vec3 previous_surface = sky ? view_ray : position + camera_displacement();
@@ -114,7 +114,7 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
         history_uv = screen_uv;
         previous_surface = position;
     }
-    float travel_pixels = length((history_uv - screen_uv) * renderSize());
+    float travel_pixels = length((history_uv - screen_uv) * render_extent());
     return Reprojection(position, previous_surface, face, history_uv, travel_pixels, confidence, parallax_depth,
                         receiver.w, tracks_wind, previous_clip.w > 0.0, sky, actor, hand, liquid);
 }

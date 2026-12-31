@@ -5,7 +5,7 @@
 vec3 outdoor_haze(vec3 hdr_color, vec3 ray_dir, float ray_distance, float surface_sky_light) {
     // Suppress outdoor aerial perspective and solar Mie halo inside enclosed caves.
     float outdoor_openness =
-        smoothstep(0.02, 0.5, 0.5 * (float(eyeBrightnessSmooth.y) / 240.0 + surface_sky_light));
+        smoothstep(0.02, 0.5, 0.5 * (eye_sky_access() + surface_sky_light));
     if (outdoor_openness > 0.0) {
         vec3 distant_haze = apply_distant_haze(apply_aerial_perspective(hdr_color, ray_dir, ray_distance), ray_dir, ray_distance,
                                           cameraPosition.y, false);

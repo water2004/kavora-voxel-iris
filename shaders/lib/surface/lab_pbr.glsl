@@ -62,12 +62,12 @@ vec3 decode_surface_normal(vec3 sample_rgb, mat3 texture_to_world, out float amb
     ambient_occlusion = sample_rgb.b;
     slope *= KV_NORMAL;
     float height = sqrt(max(0.001, 1.0 - dot(slope, slope)));
-    return safeUnit(texture_to_world * vec3(slope, height));
+    return safe_normalize(texture_to_world * vec3(slope, height));
 }
 
 // Complex IOR at normal incidence. The albedo tints the reflected
 // radiance of a conductor. Unassigned metal codes use the custom F0.
-vec3 metalF0(uint code, vec3 tint) {
+vec3 metal_reflectance(uint code, vec3 tint) {
     const vec3 refractive_indices[8] =
         vec3[8](vec3(2.9114, 2.9497, 2.5845), vec3(0.18299, 0.42108, 1.3734), vec3(1.3456, 0.96521, 0.61722),
                 vec3(3.1071, 3.1812, 2.3230), vec3(0.27105, 0.67693, 1.3164), vec3(1.91, 1.83, 1.44),

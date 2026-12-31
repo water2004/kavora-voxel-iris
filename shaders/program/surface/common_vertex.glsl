@@ -29,14 +29,14 @@ flat out int filter_emission;
 // undeformed block, then updates both positions for wind. Hand and actor
 // draws can project this value directly without a world-space round trip.
 vec4 init_surface_vertex(vec3 local_pos) {
-    vec4 camera_space_pos = modelViewMatrix * vec4(local_pos, 1.0);
-    pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
+    vec4 view_position = modelViewMatrix * vec4(local_pos, 1.0);
+    pos_relative_to_camera = (gbufferModelViewInverse * view_position).xyz;
     texture_uv = transformed_texture_uv();
     wind_motion = vec2(0.0);
     block_and_sky_light = vertex_light_levels();
     vertex_color = vaColor;
     mat3 normal_to_world_axes = mat3(gbufferModelViewInverse) * normalMatrix;
-    face_normal = safeUnit(normal_to_world_axes * vaNormal);
+    face_normal = safe_normalize(normal_to_world_axes * vaNormal);
     // Only draws with a tangent attribute replace this default. A zero tangent
     // makes relief and normal mapping fall back to the geometric surface.
     texture_right_dir_and_flip = vec4(0.0);
@@ -46,5 +46,5 @@ vec4 init_surface_vertex(vec3 local_pos) {
     glow_strength = 0.0;
     emission_coverage = 0.0;
     filter_emission = 0;
-    return camera_space_pos;
+    return view_position;
 }

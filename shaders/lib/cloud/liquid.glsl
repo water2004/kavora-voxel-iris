@@ -109,7 +109,7 @@ CloudLighting cloud_lighting(vec3 ray_direction) {
     // Map the g=.2 HG lobe from its back and forward extrema onto
     // the calibrated secondary scattering gain.
     float secondary = 1.76 + 0.46 * (wide - 0.55555556) * 0.75789474;
-    vec3 bounce = ground_albedo * (0.80 * diffuse_air_light() + eye_beam_over_pi() * max(0.0, keyDir().y));
+    vec3 bounce = ground_albedo * (0.80 * diffuse_air_light() + eye_beam_over_pi() * max(0.0, key_light_direction().y));
     return CloudLighting(sun, sky_probe(lower_liquid_beam), sky_probe(upper_liquid_beam), upper, 0.4 * bounce, phase,
                          exp2(-4.8 * (1.0 - light_cosine)), saturate(light_cosine / 0.9), secondary);
 }

@@ -55,8 +55,8 @@ void main() {
     diffuse_history = vec4(0.0);
     if (receiver_history.w <= 0.0) return;
     ivec2 full_pixel = receiver_pixel(pixel, size);
-    vec3 position = opaque_hit((vec2(full_pixel) + 0.5) * pixelSize()).position;
-    vec3 face = octDecode(receiver_history.yz);
+    vec3 position = opaque_hit((vec2(full_pixel) + 0.5) * render_pixel_uv()).position;
+    vec3 face = decode_octahedral(receiver_history.yz);
     IncidentEstimate current = gather_incident(pixel, size, position, face);
     float current_variance = luminance(current.mean_variance);
     diffuse_history = vec4(current.mean, sqrt(current_variance));
@@ -71,7 +71,7 @@ void main() {
 
     // Reproject four taps independently. A bilinear depth lookup would
     // invent a plane in the gap between foreground and background.
-    vec2 texel = irradiance_texel(previous_uv * renderSize(), size);
+    vec2 texel = irradiance_texel(previous_uv * render_extent(), size);
     ivec2 base = ivec2(floor(texel));
     vec2 fraction = fract(texel);
     float pixel_span = render_pixel_span(length(previous_position));

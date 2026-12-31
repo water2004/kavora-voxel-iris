@@ -21,8 +21,8 @@ float screen_path(vec3 origin, vec3 direction, bool underwater, sampler2D radian
     float confidence =
         trace_screen_ray(origin, direction, underwater ? 40.0 : 96.0, glossy_trace, underwater, hit);
     path.travel = hit.travel;
-    path.receiver = confidence > 0.0 ? texelFetch(colortex23, ivec2(hit.uv * renderSize()), 0) : static_receiver;
-    path.radiance = confidence > 0.0 ? textureLod(radiance, sceneUV(hit.uv), 0.0).rgb : vec3(0.0);
+    path.receiver = confidence > 0.0 ? texelFetch(colortex23, ivec2(hit.uv * render_extent()), 0) : static_receiver;
+    path.radiance = confidence > 0.0 ? textureLod(radiance, scene_texture_uv(hit.uv), 0.0).rgb : vec3(0.0);
     return confidence;
 }
 

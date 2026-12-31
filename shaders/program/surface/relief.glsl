@@ -2,7 +2,7 @@
 
 // Keep the ray continuous across sprite boundaries. Only the atlas
 // lookup wraps, including when the ray crosses a negative texel index.
-ivec2 reliefCell(ivec2 cell, ivec2 sprite_size) {
+ivec2 relief_cell(ivec2 cell, ivec2 sprite_size) {
     return cell - ivec2(floor(vec2(cell) / vec2(sprite_size))) * sprite_size;
 }
 
@@ -16,7 +16,7 @@ struct ReliefHit {
 // The eye ray starts at the face and descends. The shadow ray starts
 // at that hit and ascends. Both advance in positive depth increments,
 // with XY measured in mip texels per unit depth.
-bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 texels_per_depth, float depth_limit,
+bool trace_relief(ivec4 tile, int mip, vec3 start, vec2 texels_per_depth, float depth_limit,
                  bool shadow_query, out ReliefHit hit) {
     hit = ReliefHit(start, vec2(0.0), ivec2(floor(start.xy)), 0.0);
     ivec2 step_direction = ivec2(sign(texels_per_depth));
@@ -25,7 +25,7 @@ bool traceRelief(ivec4 tile, int mip, vec3 start, vec2 texels_per_depth, float d
     vec2 next_crossing = first_gap * depth_per_texel;
     float entry_depth = 0.0;
     while (entry_depth < depth_limit) {
-        ivec2 atlas_texel = tile.xy + reliefCell(hit.cell, tile.zw);
+        ivec2 atlas_texel = tile.xy + relief_cell(hit.cell, tile.zw);
         float column_depth = 1.0 - texelFetch(normals, atlas_texel, mip).a;
         float exit_depth = min(next_crossing.x, next_crossing.y);
         if (shadow_query) {
@@ -60,7 +60,7 @@ float relief_visibility(ivec4 tile, int mip, ReliefHit surface, vec3 tangent_lig
     start.xy += surface.wall_normal * 1e-4;
     float reach = min(start.z, 1.0 / max(1e-7, max(abs(light_slope.x), abs(light_slope.y))));
     ReliefHit blocker;
-    if (!traceRelief(tile, mip, start, light_slope * vec2(tile.zw), reach, true, blocker)) return 1.0;
+    if (!trace_relief(tile, mip, start, light_slope * vec2(tile.zw), reach, true, blocker)) return 1.0;
     return mix(minimum_visibility, 1.0, exp(-blocker.height_above_ray * 6.0));
 }
 
@@ -89,12 +89,12 @@ ReliefSample relief_level(ivec4 sprite, int mip, vec2 position, vec2 slope, vec3
     // A wet surface still has a height map with parallax disabled. Read
     // the column under the original UV without launching either ray.
     if (!enable_parallax) {
-        ivec2 texel = tile.xy + reliefCell(ivec2(floor(start)), tile.zw);
+        ivec2 texel = tile.xy + relief_cell(ivec2(floor(start)), tile.zw);
         float depth = 1.0 - texelFetch(normals, texel, mip).a;
         return ReliefSample(vec2(0.0), vec2(0.0), 1.0, depth);
     }
     ReliefHit hit;
-    if (!traceRelief(tile, mip, vec3(start, 0.0), slope * vec2(tile.zw), 1.000001, false, hit))
+    if (!trace_relief(tile, mip, vec3(start, 0.0), slope * vec2(tile.zw), 1.000001, false, hit))
         return ReliefSample(vec2(0.0), vec2(0.0), 1.0, 0.0);
 
     // On a wall use the occupied column. On top, leave the UV continuous
@@ -165,7 +165,7 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     vec2 slope = KV_HEIGHT * tangent_view.xy;
     float projected_depth = max(-tangent_view.z, max(abs(slope.x), abs(slope.y)));
     slope /= projected_depth;
-    vec3 tangent_light = keyDir() * texture_to_world;
+    vec3 tangent_light = key_light_direction() * texture_to_world;
     ivec4 sprite = ivec4(first_texel, sprite_size);
     vec2 position = (surface_uv * atlas_size - vec2(first_texel)) / vec2(sprite_size);
     ReliefSample fine = relief_level(sprite, mip, position, slope, tangent_light);

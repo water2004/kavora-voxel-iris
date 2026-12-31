@@ -24,7 +24,7 @@ float probe_sky_access(ivec3 cell, uvec2 origin_voxel) {
         uvec2 neighbor_voxel = load_voxel(cell + face_step(direction_index ^ 1));
         if (neighbor_voxel.x != 0u) best = max(best, voxel_sky_access(neighbor_voxel));
     }
-    return best >= 0.0 ? best : float(eyeBrightnessSmooth.y) / 240.0;
+    return best >= 0.0 ? best : eye_sky_access();
 }
 
 struct ProbeOrigin {
@@ -161,7 +161,7 @@ void main() {
         return;
     }
     vec3 sky = diffuse_sky_light();
-    vec3 light_direction = keyDir();
+    vec3 light_direction = key_light_direction();
     vec3 direct = surface_beam();
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.

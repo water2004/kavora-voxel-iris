@@ -6,7 +6,7 @@
 #include "/lib/iris/terrain.glsl"
 
 void main() {
-    vec4 camera_space_pos = init_surface_vertex(vaPosition + chunkOffset);
+    vec4 view_position = init_surface_vertex(vaPosition + chunkOffset);
     texture_right_dir_and_flip = world_texture_tangent(gbufferModelViewInverse);
 
     surface_class = terrain_block_class();
@@ -26,7 +26,7 @@ void main() {
         vec4 vertex = wind_vertex(pos_relative_to_camera, material_id, at_midBlock.y, block_and_sky_light.y);
         pos_relative_to_camera.xz += evaluate_wind(wind_basis[current_frame_slot()], vertex);
         wind_motion = normalized_wind_motion(vertex);
-        camera_space_pos = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
+        view_position = gbufferModelView * vec4(pos_relative_to_camera, 1.0);
     }
-    gl_Position = sceneClip(projectionMatrix * camera_space_pos);
+    gl_Position = scene_clip_position(projectionMatrix * view_position);
 }

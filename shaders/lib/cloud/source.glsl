@@ -35,7 +35,7 @@ vec3 apply_aerial_perspective(vec3 scene_radiance, vec3 ray, float meters) {
     vec3 density = air_path_density(eye_altitude_km(), ray.y, segment_length) * KV_AERIAL;
     vec3 optical_depth = air_extinction(density, rainStrength) * segment_length;
     vec3 transmittance = exp(-optical_depth);
-    float light_cosine = dot(ray, sunDir());
+    float light_cosine = dot(ray, world_sun_direction());
     vec3 source = air_scattering_source(density, air_phase(light_cosine, rainStrength), rainStrength) * sky_probe(sun_at_eye)
                   + air_scattering_source(density, air_phase(-light_cosine, rainStrength), rainStrength) * sky_probe(moon_at_eye)
                   + air_scattering(density, rainStrength) * sky_probe(air_multiple_scattering);

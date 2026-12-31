@@ -93,7 +93,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
         return fresh.radiance_opacity;
 
     float cloud_distance = fresh.cloud_distance;
-    vec3 view_ray = worldRay(raster_uv);
+    vec3 view_ray = world_view_ray(raster_uv);
     vec3 previous_position = view_ray * max(1.0, cloud_distance) + camera_motion;
     vec2 cloud_motion = cloud_displacement(cameraPosition.y + view_ray.y * cloud_distance);
     previous_position.xz -= cloud_motion;
@@ -150,7 +150,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
 }
 
 void main() {
-    // Depth uses the jittered raster grid. worldRay removes the jitter,
+    // Depth uses the jittered raster grid. world_view_ray removes the jitter,
     // so cloud history stays on fixed texel centers in both frames.
     vec2 raster_uv = uv + current_jitter_uv();
     float scene_distance = cloud_ray_limit(raster_uv);

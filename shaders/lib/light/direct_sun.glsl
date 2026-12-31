@@ -21,7 +21,7 @@ float foliage_response(int material_id, float cosine, float sun_height) {
 SunLighting sunlight(Surface surface, int material_id, float scattering, SolarVisibility visibility, Highlight highlight) {
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
-    vec3 light_direction = visibility.submerged ? refracted_sun_direction(keyDir()) : keyDir();
+    vec3 light_direction = visibility.submerged ? refracted_sun_direction(key_light_direction()) : key_light_direction();
     vec3 beam = surface_beam();
     bool leaves = is_foliage(material_id);
     float cosine = dot(face_normal, light_direction);

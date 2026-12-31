@@ -51,10 +51,10 @@ bool window_screen_hit(GlassExit leaving, SceneHit opaque, out ScreenHit hit) {
     float travel = dot(opaque.position - leaving.position, leaving.direction);
     for (int refinement = 0; refinement < 3; ++refinement) {
         if (travel < 0.0) return false;
-        vec3 projected = toScreen(leaving.position + travel * leaving.direction);
+        vec3 projected = project_to_screen(leaving.position + travel * leaving.direction);
         if (projected.z <= 0.0 || any(greaterThanEqual(abs(projected.xy - 0.5), vec2(0.5)))) return false;
-        ivec2 pixel = ivec2(projected.xy * renderSize());
-        vec2 sample_uv = (vec2(pixel) + 0.5) * pixelSize();
+        ivec2 pixel = ivec2(projected.xy * render_extent());
+        vec2 sample_uv = (vec2(pixel) + 0.5) * render_pixel_uv();
         SceneHit candidate = opaque_hit(sample_uv);
         if (!candidate.found) return false;
         travel = dot(candidate.position - leaving.position, leaving.direction);
@@ -144,7 +144,7 @@ WindowPath trace_window(WindowPane pane, vec3 incoming, SceneHit opaque, ivec2 p
             shade_missing_receiver(surface, hit, leaving.direction, DRY);
         } else if (surface.screen_weight <= 0.0) {
             // A confirmed screen crossing still has its original depth tap.
-            ivec2 source_pixel = ivec2(screen.uv * renderSize());
+            ivec2 source_pixel = ivec2(screen.uv * render_extent());
             surface.radiance = texelFetch(colortex0, source_pixel, 0).rgb;
             surface.motion = texelFetch(colortex23, source_pixel, 0);
         }

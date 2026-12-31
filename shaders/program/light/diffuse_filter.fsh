@@ -33,9 +33,9 @@ void main() {
     filtered_irradiance = vec4(0.0);
     if (receiver.w <= 0.0) return;
     ivec2 full_pixel = receiver_pixel(pixel, size);
-    vec3 position = opaque_hit((vec2(full_pixel) + 0.5) * pixelSize()).position;
+    vec3 position = opaque_hit((vec2(full_pixel) + 0.5) * render_pixel_uv()).position;
     float pixel_span = render_pixel_span(length(position));
-    vec3 face = octDecode(receiver.yz);
+    vec3 face = decode_octahedral(receiver.yz);
     vec4 center = texelFetch(IRRADIANCE_INPUT, pixel, 0);
 
     float local_variance = guide_variance(pixel, size);

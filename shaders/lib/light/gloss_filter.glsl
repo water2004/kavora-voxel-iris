@@ -8,7 +8,7 @@ float gloss_radius(vec3 ray, vec3 normal, float angular_width, int axis) {
     float inverse_depth = 1.0 / max(1e-6, dot(perspective, ray));
     vec3 gradient = row - dot(row, ray) * inverse_depth * perspective;
     float scale = length(dot(gradient, normal) * ray - dot(ray, normal) * gradient);
-    return 0.5 * renderSize()[axis] * inverse_depth * scale * angular_width;
+    return 0.5 * render_extent()[axis] * inverse_depth * scale * angular_width;
 }
 
 // Integrate a GGX marginal over pixel cells, including partial outer

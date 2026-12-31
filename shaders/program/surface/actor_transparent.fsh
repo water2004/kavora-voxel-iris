@@ -3,7 +3,7 @@
 /* RENDERTARGETS: 4,5,8 */
 layout(location = 2) out vec4 enchant_glint_out;
 void write_glint() {
-    enchant_glint_out = vec4(inlineGlint(), 0.0);
+    enchant_glint_out = vec4(inline_glint(), 0.0);
 }
 #else
 /* RENDERTARGETS: 4,5 */

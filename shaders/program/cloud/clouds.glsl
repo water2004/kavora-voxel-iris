@@ -15,7 +15,7 @@ void main() {
     vec4 cloud_layer_out;
     vec2 sample_uv = uv + cloud_jitter_pixels() / vec2(size) + current_jitter_uv();
     float max_ray_dist = cloud_ray_limit(sample_uv);
-    vec3 ray_dir = worldRay(sample_uv);
+    vec3 ray_dir = world_view_ray(sample_uv);
 
     float spatial_noise = hash12(vec2(pixel));
     float temporal_noise = fract(spatial_noise + 0.618033989 * float(frameCounter & 63));

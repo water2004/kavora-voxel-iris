@@ -92,7 +92,7 @@ void main() {
     uint job = group * (gl_WorkGroupSize.x * gl_WorkGroupSize.y) + gl_LocalInvocationIndex;
     if (job >= projection_count) return;
     uint index = projection_pixel[job];
-    uint width = uint(renderSize().x);
+    uint width = uint(render_extent().x);
     ivec2 pixel = ivec2(index % width, index / width);
     ProjectionReceiver receiver;
     vec3 irradiance = vec3(0.0), moment = vec3(0.0);

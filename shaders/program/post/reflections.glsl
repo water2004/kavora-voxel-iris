@@ -22,9 +22,9 @@ struct Reflection {
 };
 
 Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
-    vec3 face_normal = octDecode(face.xy);
+    vec3 face_normal = decode_octahedral(face.xy);
     float disturbance;
-    vec3 normal = puddle_normal(surface_position, face_normal, octDecode(surface.xy), response.a, disturbance);
+    vec3 normal = puddle_normal(surface_position, face_normal, decode_octahedral(surface.xy), response.a, disturbance);
     vec3 shading_normal = visible_normal(face_normal, normal, -view_ray);
     vec3 reflected = reflect(view_ray, shading_normal);
     if (dot(face_normal, reflected) < 0.0) reflected = reflect(view_ray, face_normal);
@@ -35,7 +35,7 @@ Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, ve
 // uses the same screen trace, world fallback and sky.
 vec4 reflected_light(ivec2 pixel) {
     vec2 pixel_center = vec2(pixel) + 0.5;
-    vec2 uv = pixel_center * pixelSize();
+    vec2 uv = pixel_center * render_pixel_uv();
     SceneHit front = front_hit(uv);
     if (!front.found) return vec4(0.0);
     InterfaceLayer layer = visible_interface(pixel, front.near_depth);
@@ -43,7 +43,7 @@ vec4 reflected_light(ivec2 pixel) {
     if (is_water_material(layer.material) || is_emissive_sheet(layer)) return vec4(0.0);
     if (unpack_surface_id(face) == MAT_HAND && layer.material != MAT_HAND) return vec4(0.0);
 
-    vec3 view_ray = worldRay(uv);
+    vec3 view_ray = world_view_ray(uv);
     Reflection reflection;
     float sky_access = layer.sky;
     float spread = 0.006;
@@ -57,7 +57,7 @@ vec4 reflected_light(ivec2 pixel) {
         sky_access = surface_sky(surface.w);
         reflection = glossy_reflection(front.position, view_ray, face, surface, response);
     } else {
-        vec3 normal = octDecode(layer.normal);
+        vec3 normal = decode_octahedral(layer.normal);
         vec3 direction = reflect(view_ray, normal);
         vec3 weight;
         if (is_window_glass(layer.material)) {
@@ -92,6 +92,6 @@ vec4 reflected_light(ivec2 pixel) {
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (KV_DEBUG != 0 || !camera_ready() || any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
+    if (KV_DEBUG != 0 || !camera_ready() || any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
     imageStore(colorimg22, pixel, reflected_light(pixel));
 }

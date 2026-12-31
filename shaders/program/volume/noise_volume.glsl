@@ -49,5 +49,5 @@ void main() {
     vec3 warped_uv = volume_uv + 0.089 * warp;
     vec4 field = vec4(billows(warped_uv, 4, 521u), billows(warped_uv, 8, 1932u), billows(warped_uv, 16, 827u),
                       billows(warped_uv, 32, 672u));
-    noise_volume[noise_voxel_index(output_cell)] = storeHalf4(field);
+    noise_volume[noise_voxel_index(output_cell)] = pack_half4(field);
 }

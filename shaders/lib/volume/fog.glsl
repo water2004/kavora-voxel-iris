@@ -7,7 +7,7 @@ uniform sampler2D colortex7;
 #endif
 const int fogSteps = 48;
 ivec2 fogCells() {
-    return max(ivec2(1), ivec2(renderSize()) / KV_FOG_PIXEL);
+    return max(ivec2(1), ivec2(render_extent()) / KV_FOG_PIXEL);
 }
 
 ivec2 fogTile(int slice_index) {

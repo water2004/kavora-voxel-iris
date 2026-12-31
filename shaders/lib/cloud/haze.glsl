@@ -16,13 +16,13 @@ vec3 apply_distant_haze(vec3 scene_radiance, vec3 ray, float meters, float start
     float prefix = reflected ? 0.0 : 124.0;
     if (meters <= prefix || KV_FOG <= 0.0) return scene_radiance;
     float mass = haze_column(start_altitude + prefix * ray.y, start_altitude + meters * ray.y, meters - prefix);
-    float dawn = smoothstep(-0.13, 0.03, sunDir().y) * (1.0 - smoothstep(0.17, 0.56, sunDir().y));
+    float dawn = smoothstep(-0.13, 0.03, world_sun_direction().y) * (1.0 - smoothstep(0.17, 0.56, world_sun_direction().y));
     vec4 climate = viewer_climate();
     float transmission =
         exp(-KV_FOG * mass * (haze_density(climate, rainStrength) + 0.00065 * KV_MORNING_MIST * dawn));
     // A horizontal band of pure sky colour makes successive ridges
     // disappear into each other. The lower atmosphere also sees the land.
-    vec3 horizon = atmospheric_radiance(ray, sunDir(), rainStrength);
+    vec3 horizon = atmospheric_radiance(ray, world_sun_direction(), rainStrength);
     float land = 1.0 - smoothstep(-0.4, 0.14, ray.y);
     vec3 source = mix(horizon, diffuse_air_light() * 0.78, land * 0.48) * haze_tint(climate);
     return mix(source, scene_radiance, transmission);

@@ -26,7 +26,7 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
     vec4 tinted_color = fragment_data.sampledColour * fragment_data.tinting;
 #ifdef KV_TRANSPARENT
     kvAlbedo = tinted_color;
-    kvSurface = packInterface(encoded_normal, uint(material), lightmap_uv.y, true, light / 15.0);
+    kvSurface = pack_interface(encoded_normal, uint(material), lightmap_uv.y, true, light / 15.0);
 #else
     kvAlbedo = vec4(tinted_color.rgb, 1.0);
     kvSurface = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0), pack_sky_and_relief(lightmap_uv.y, 0.0));

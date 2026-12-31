@@ -6,7 +6,7 @@ float cloud_limit(SceneHit endpoint) {
 
 // Water is the front endpoint. Glass is composed after its opaque background.
 float cloud_ray_limit(vec2 screen_uv) {
-    ivec2 size = ivec2(renderSize());
+    ivec2 size = ivec2(render_extent());
     ivec2 pixel = clamp(ivec2(screen_uv * size), ivec2(0), size - 1);
     float depth = front_depth(screen_uv);
     bool water = is_water_material(visible_interface(pixel, depth).material);

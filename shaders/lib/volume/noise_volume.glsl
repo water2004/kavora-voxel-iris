@@ -19,7 +19,7 @@ vec4 sample_noise_volume(vec3 uv) {
         ivec3 offset = (ivec3(corner_index) >> ivec3(0, 1, 2)) & 1;
         vec3 axis_weights = mix(1.0 - cell_fraction, cell_fraction, vec3(offset));
         ivec3 texel = (base_cell + offset + noise_volume_size) % noise_volume_size;
-        vec4 sample_value = loadHalf4(noise_volume[noise_voxel_index(texel)]);
+        vec4 sample_value = unpack_half4(noise_volume[noise_voxel_index(texel)]);
         sum += sample_value * (axis_weights.x * axis_weights.y * axis_weights.z);
     }
     return sum;

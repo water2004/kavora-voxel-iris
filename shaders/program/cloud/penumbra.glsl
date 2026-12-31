@@ -24,7 +24,7 @@ void accumulate_prefix(int lane, int first, int offset, inout vec4 sum) {
 }
 
 void main() {
-    float elevation_sine = keyDir().y;
+    float elevation_sine = key_light_direction().y;
     if (elevation_sine <= 0.04) return;
     int lane = int(gl_LocalInvocationIndex);
     int line = int(gl_WorkGroupID.x);

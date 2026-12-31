@@ -8,7 +8,7 @@ layout(rgba16f) uniform writeonly image2D cloudShadowOut;
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 shadow_size = imageSize(cloudShadowOut);
-    vec3 light = keyDir();
+    vec3 light = key_light_direction();
     if (light.y <= 0.04) {
         imageStore(cloudShadowOut, output_pixel, vec4(1.0));
         return;

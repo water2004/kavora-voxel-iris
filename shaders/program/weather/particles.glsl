@@ -3,7 +3,7 @@
 #include "/program/weather/visibility.glsl"
 
 void write_particle(ivec2 pixel, float depth, uint payload, float opacity) {
-    if (opacity < 0.5 / particle_opacity_levels || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
+    if (opacity < 0.5 / particle_opacity_levels || any(greaterThanEqual(uvec2(pixel), uvec2(display_extent())))) return;
     vec2 center = vec2(pixel) + 0.5;
     float transmission = weather_transmission(weather_raster_pixel(center), depth, 0.0);
     if (transmission == 0.0) return;

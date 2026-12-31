@@ -48,15 +48,15 @@ vec3 diffuse_direction(vec3 normal, vec3 face, vec2 sample_pair) {
 // missing from the voxel scene. Reject stale or obstructed hits.
 float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     radiance = vec3(0.0);
-    vec4 surface = texelFetch(colortex3, ivec2(hit.uv * renderSize()), 0);
-    vec3 face = octDecode(surface.xy);
+    vec4 surface = texelFetch(colortex3, ivec2(hit.uv * render_extent()), 0);
+    vec3 face = decode_octahedral(surface.xy);
     ivec3 owner = surface_cell(camera_to_grid(hit.position), face, unpack_surface_class(surface));
     if (held_light_change(hit.position) >= 1.0 || brick_was_edited(owner)) return 0.0;
     vec3 previous_position = hit.position + camera_displacement();
     if (is_foliage(unpack_surface_id(surface))) previous_position.xz += wind_displacement(surface);
     vec2 history_uv;
     if (!previous_projection(previous_position, history_uv)) return 0.0;
-    vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * renderSize()), 0);
+    vec4 sample_data = texelFetch(colortex6, ivec2(history_uv * render_extent()), 0);
     float expected_range = length(previous_position);
     float tolerance = 0.04 + 3.0 * render_pixel_span(expected_range);
     if (sample_data.a == 0.0 || abs(abs(sample_data.a) - expected_range) > tolerance) return 0.0;
@@ -87,16 +87,16 @@ void trace_receiver(ivec2 sample_pixel, ivec2 size, out vec3 incident_sample, ou
     // A single full-resolution texel owns each estimate. Fetch depth and
     // both normals at its center, even on an odd-sized render viewport.
     ivec2 pixel = receiver_pixel(sample_pixel, size);
-    vec2 receiver_uv = (vec2(pixel) + 0.5) * pixelSize();
+    vec2 receiver_uv = (vec2(pixel) + 0.5) * render_pixel_uv();
     SceneHit receiver = opaque_hit(receiver_uv);
     if (!receiver.found) return;
     vec4 face_data = texelFetch(colortex3, pixel, 0);
     int material_id = unpack_surface_id(face_data);
     if (material_id == MAT_HAND || material_id == MAT_NONE) return;
 
-    vec3 face = octDecode(face_data.xy);
+    vec3 face = decode_octahedral(face_data.xy);
     vec4 material = texelFetch(colortex1, pixel, 0);
-    vec3 normal = visible_normal(face, octDecode(material.xy), normalize(-receiver.position));
+    vec3 normal = visible_normal(face, decode_octahedral(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
     // This pass precedes the translucent raster. Use the same column as

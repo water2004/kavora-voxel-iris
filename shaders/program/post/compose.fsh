@@ -106,7 +106,7 @@ void compose_sheet(inout ViewLight light, vec3 position, vec3 ray, InterfaceLaye
         light.motion_tag = EMISSIVE_SHEET_TAG;
         return;
     }
-    light.radiance = tinted_overlay(light.radiance, position, ray, octDecode(layer.normal), layer, sprite,
+    light.radiance = tinted_overlay(light.radiance, position, ray, decode_octahedral(layer.normal), layer, sprite,
                                     light.scatter);
     light.motion_tag = layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
 }
@@ -124,7 +124,7 @@ float cloud_motion_tag(float surface_tag, float surface_distance, vec3 backgroun
 }
 
 void compose_forward(inout ViewLight light) {
-    vec4 overlay = textureLod(colortex8, sceneUV(uv), 0.0);
+    vec4 overlay = textureLod(colortex8, scene_texture_uv(uv), 0.0);
     if (overlay.a == 0.0) {
         light.scatter += overlay.rgb;
     } else {
@@ -158,7 +158,7 @@ void main() {
     bool transparent = front.found && layer.material != MAT_NONE && (!opaque_hand || layer.material == MAT_HAND);
     bool water = transparent && is_water_material(layer.material);
     bool window = transparent && is_window_glass(layer.material);
-    vec3 ray = worldRay(uv);
+    vec3 ray = world_view_ray(uv);
     float front_distance = front.found ? length(front.position) : 0.0;
     float fog_reach = front.found ? front_distance : fogRange(float(fogSteps));
     vec4 foreground = opaque_hand ? vec4(0.0, 0.0, 0.0, 1.0) : fogAt(uv, fog_reach);

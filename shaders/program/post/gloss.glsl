@@ -42,9 +42,9 @@ shared vec3 positions[span];
 
 void load_ray(ivec2 pixel, int index) {
     vec4 value = vec4(0.0);
-    if (all(lessThan(uvec2(pixel), uvec2(renderSize())))) value = read_gloss(pixel);
+    if (all(lessThan(uvec2(pixel), uvec2(render_extent())))) value = read_gloss(pixel);
     if (value.a < 0.0) {
-        positions[index] = front_hit((vec2(pixel) + 0.5) * pixelSize()).position;
+        positions[index] = front_hit((vec2(pixel) + 0.5) * render_pixel_uv()).position;
     } else {
         positions[index] = vec3(0.0);
         value = vec4(0.0);
@@ -71,8 +71,8 @@ void main() {
 
     vec4 result = rays[center];
     if (result.a >= 0.0) return;
-    vec3 ray = worldRay((vec2(pixel) + 0.5) * pixelSize());
-    vec3 normal = octDecode(texelFetch(colortex3, pixel, 0).xy);
+    vec3 ray = world_view_ray((vec2(pixel) + 0.5) * render_pixel_uv());
+    vec3 normal = decode_octahedral(texelFetch(colortex3, pixel, 0).xy);
     float radius = min(float(reach), gloss_radius(ray, normal, -result.a, axis_step.y));
     vec3 mean = result.rgb;
     if (radius > 0.5) {

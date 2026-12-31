@@ -19,8 +19,8 @@ layout(rgba16f) uniform image2D colorimg18;
 // point from the previous dispatch without touching any neighbour's data.
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (KV_DEBUG != 0 || !camera_ready() || any(greaterThanEqual(pixel, ivec2(renderSize())))) return;
-    vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
+    if (KV_DEBUG != 0 || !camera_ready() || any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
+    vec2 uv = (vec2(pixel) + 0.5) * render_pixel_uv();
     float depth = front_depth(uv);
     InterfaceLayer layer = visible_interface(pixel, depth);
     bool through_glass = is_window_glass(layer.material);
@@ -42,7 +42,7 @@ void main() {
     } else {
         SceneHit front = front_hit(uv, depth);
         if (!front.found) return;
-        water = WaterEntry(front.position, worldRay(uv), octDecode(layer.normal), layer.sky,
+        water = WaterEntry(front.position, world_view_ray(uv), decode_octahedral(layer.normal), layer.sky,
                            water_extinction(layer.material, texelFetch(colortex4, pixel, 0).rgb));
     }
 

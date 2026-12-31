@@ -23,13 +23,13 @@ struct WindowEndpoint {
 // A submerged exit is already travelling in water. Only an exposed
 // water surface needs a normal for its second Fresnel split.
 vec4 encode_water_axes(int target, vec3 direction, vec3 normal) {
-    vec2 boundary = target == window_water ? octEncode(normal) : vec2(0.5);
-    return vec4(octEncode(direction), boundary);
+    vec2 boundary = target == window_water ? encode_octahedral(normal) : vec2(0.5);
+    return vec4(encode_octahedral(direction), boundary);
 }
 
 void decode_water_axes(int target, vec4 axes, out vec3 direction, out vec3 normal) {
-    direction = octDecode(axes.xy);
-    normal = target == window_water ? octDecode(axes.zw) : vec3(0.0);
+    direction = decode_octahedral(axes.xy);
+    normal = target == window_water ? decode_octahedral(axes.zw) : vec3(0.0);
 }
 
 vec3 decode_window_reflectance(vec3 encoded) {

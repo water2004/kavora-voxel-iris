@@ -18,9 +18,9 @@ vec3 arc_noise(uint key) {
 }
 
 Strand strand_between(vec3 root, vec3 tip, uint id) {
-    vec3 axis = safeUnit(tip - root);
+    vec3 axis = safe_normalize(tip - root);
     vec3 up = abs(axis.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-    vec3 sideways = safeUnit(cross(axis, up));
+    vec3 sideways = safe_normalize(cross(axis, up));
     return Strand(root, tip, sideways, cross(sideways, axis), length(tip - root), id);
 }
 
@@ -69,7 +69,7 @@ Strand first_fork(Strand trunk, uint number) {
     vec3 root = channel_point(trunk, along, trunk_levels);
     float angle = variation.y * 6.2831853;
     vec3 spread = cos(angle) * trunk.sideways + sin(angle) * trunk.across;
-    vec3 direction = safeUnit(trunk.root - trunk.tip) + spread * (1.13 + variation.z);
+    vec3 direction = safe_normalize(trunk.root - trunk.tip) + spread * (1.13 + variation.z);
     float length_scale = min(along * 0.82, 0.155 + 0.19 * variation.x);
     vec3 tip = root + direction * (trunk.span * length_scale);
     if (is_ground_strike()) tip.y = max(tip.y, trunk.root.y + 0.09 * (root.y - trunk.root.y));
