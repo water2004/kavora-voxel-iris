@@ -1,3 +1,5 @@
+#include "/lib/volume/froxel_grid.glsl"
+
 // Integrate exp(-max(height,0)/scale) along a straight segment. Split
 // at sea level before integrating so a descending path through a valley
 // does not extrapolate an exponential profile underground.
@@ -13,7 +15,7 @@ float haze_column(float start, float finish, float distance) {
 // Apply the remaining low-altitude aerosol to a radiance that already
 // includes atmospheric scattering. Only the eye path has a froxel prefix.
 vec3 apply_distant_haze(vec3 scene_radiance, vec3 ray, float meters, float start_altitude, bool reflected) {
-    float prefix = reflected ? 0.0 : 124.0;
+    float prefix = reflected ? 0.0 : air_fog_limit;
     if (meters <= prefix || KV_FOG <= 0.0) return scene_radiance;
     float mass = haze_column(start_altitude + prefix * ray.y, start_altitude + meters * ray.y, meters - prefix);
     float dawn = smoothstep(-0.13, 0.03, world_sun_direction().y) * (1.0 - smoothstep(0.17, 0.56, world_sun_direction().y));

@@ -1,7 +1,7 @@
 #include "/lib/core/view.glsl"
 #include "/lib/sky/climate.glsl"
-#define KV_FOG_COMPUTE
-#include "/lib/volume/fog.glsl"
+#include "/lib/volume/froxel_grid.glsl"
+layout(rgba16f) uniform image2D colorimg7;
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(0.125, 0.125);
 
@@ -11,7 +11,7 @@ const vec2 workGroupsRender = vec2(0.125, 0.125);
 // Water carries incident radiance and length in blocks.
 void main() {
     ivec2 column = ivec2(gl_GlobalInvocationID.xy);
-    ivec2 columns = fogCells();
+    ivec2 columns = fog_grid_size();
     if (!camera_ready() || any(greaterThanEqual(column, columns))) return;
 
     vec3 accumulated_radiance = vec3(0.0);
@@ -20,8 +20,8 @@ void main() {
         vec3 extinction_per_block = biome_water_extinction(climate);
         vec3 scattering_albedo = water_particle_density(climate) / extinction_per_block;
         vec3 transmittance = vec3(1.0);
-        for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
-            ivec2 atlas_pixel = column + columns * fogTile(slice_index);
+        for (int slice_index = 0; slice_index < fog_slice_count; slice_index++) {
+            ivec2 atlas_pixel = column + columns * fog_tile(slice_index);
             vec4 incident_and_length = imageLoad(colorimg7, atlas_pixel);
             vec3 segment_transmittance = exp(-extinction_per_block * incident_and_length.a);
             accumulated_radiance += transmittance * (1.0 - segment_transmittance)
@@ -35,8 +35,8 @@ void main() {
     }
 
     float transmittance = 1.0;
-    for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
-        ivec2 atlas_pixel = column + columns * fogTile(slice_index);
+    for (int slice_index = 0; slice_index < fog_slice_count; slice_index++) {
+        ivec2 atlas_pixel = column + columns * fog_tile(slice_index);
         vec4 source_and_optical_depth = imageLoad(colorimg7, atlas_pixel);
         float optical_depth = source_and_optical_depth.a;
         float segment_transmittance = exp(-optical_depth);

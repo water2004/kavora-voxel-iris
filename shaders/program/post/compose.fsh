@@ -24,6 +24,15 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colorte
 
 #include "/lib/environment/reflection.glsl"
 #include "/lib/water/overlay.glsl"
+
+// Only surface radiance travels through history. Air light and additive
+// sprites stay in the current frame.
+struct ViewLight {
+    vec3 radiance;
+    vec3 scatter;
+    float motion_tag;
+};
+
 #include "/program/post/mist.glsl"
 
 // TAA and upscalers receive only radiance that moves with the visible
@@ -31,14 +40,6 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colorte
 /* RENDERTARGETS: 7,18 */
 layout(location = 0) out vec4 composed_hdr_out;
 layout(location = 1) out vec4 scatter_out;
-
-// Only radiance attached to a visible surface travels through its
-// history. Air light and additive sprites stay in the current frame.
-struct ViewLight {
-    vec3 radiance;
-    vec3 scatter;
-    float motion_tag;
-};
 
 struct CloudLayer {
     vec4 light;
@@ -54,8 +55,8 @@ CloudLayer view_clouds(SceneHit front, bool water, bool hand, float fog_reach, v
     if (render_clouds && isEyeInWater == 0 && !hand) {
         float limit = water ? cloud_limit(front) : cloud_limit(opaque_hit(uv));
         cloud.light = resolve_cloud_layer(uv, limit, cloud.distance_to_eye);
-        if (cloud.light.a > 0.0 && min(fog_reach, cloud.distance_to_eye) < fogRange(float(fogSteps)))
-            cloud.air = fogAt(uv, cloud.distance_to_eye).rgb;
+        if (cloud.light.a > 0.0 && min(fog_reach, cloud.distance_to_eye) < fog_limit())
+            cloud.air = sample_fog(uv, cloud.distance_to_eye).rgb;
     }
 #endif
     return cloud;
@@ -83,9 +84,8 @@ void compose_window(inout ViewLight light, vec3 ray, float front_distance, float
     if (redirected) light.radiance = reflected_sky(endpoint.rgb, 0.0, gl_FragCoord.xy);
 
     if (isEyeInWater == 0) {
-        float end = sky ? fogRange(float(fogSteps)) : front_distance + endpoint.a;
-        light.radiance = window_medium(light.radiance, ray, front_distance, end, sky, sky_access,
-                                       foreground, light.scatter);
+        float end = sky ? fog_limit() : front_distance + endpoint.a;
+        apply_window_medium(light, ray, front_distance, end, sky, sky_access, foreground);
         // A side reflection samples its own sky. A wet endpoint has
         // already integrated its own reflection and underwater path.
         if (!redirected && !reaches_water(target)) clouds_behind_interface(light, foreground, cloud);
@@ -160,8 +160,8 @@ void main() {
     bool window = transparent && is_window_glass(layer.material);
     vec3 ray = world_view_ray(uv);
     float front_distance = front.found ? length(front.position) : 0.0;
-    float fog_reach = front.found ? front_distance : fogRange(float(fogSteps));
-    vec4 foreground = opaque_hand ? vec4(0.0, 0.0, 0.0, 1.0) : fogAt(uv, fog_reach);
+    float fog_reach = front.found ? front_distance : fog_limit();
+    vec4 foreground = opaque_hand ? vec4(0.0, 0.0, 0.0, 1.0) : sample_fog(uv, fog_reach);
     CloudLayer cloud = view_clouds(front, water, opaque_hand, fog_reach, foreground);
 
     float sky_access = transparent ? layer.sky : 1.0;

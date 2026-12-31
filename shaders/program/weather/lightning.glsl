@@ -11,7 +11,7 @@ layout(local_size_x = 32) in;
 const ivec3 workGroups = ivec3(2560, 1, 1);
 
 float channel_visibility(vec2 uv, float distance_to_eye) {
-    float transmission = fogAt(uv, distance_to_eye).a;
+    float transmission = sample_fog(uv, distance_to_eye).a;
     if (render_clouds) {
         float cloud_depth = textureLod(colortex13, uv, 0.0).r;
         if (cloud_depth > 0.0) {

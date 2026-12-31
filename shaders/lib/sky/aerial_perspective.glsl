@@ -42,4 +42,4 @@ vec3 apply_aerial_perspective(vec3 scene_radiance, vec3 ray, float meters) {
     return scene_radiance * transmittance + source * scattering_step_weight(optical_depth, transmittance, segment_length);
 }
 
-#include "/lib/cloud/haze.glsl"
+#include "/lib/volume/haze.glsl"

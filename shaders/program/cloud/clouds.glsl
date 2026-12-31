@@ -26,7 +26,7 @@ void main() {
     cloud_layer_out = trace_clouds(ray_dir, max_ray_dist, ray_jitter, false, cloud_dist);
     // Only attenuate the cloud itself. Nearby in-scattering has unrelated
     // parallax and must never be carried by the cloud history.
-    if (cloud_layer_out.a > 0.0) cloud_layer_out.rgb *= fogAt(sample_uv, cloud_dist).a;
+    if (cloud_layer_out.a > 0.0) cloud_layer_out.rgb *= sample_fog(sample_uv, cloud_dist).a;
 #else
     cloud_layer_out = vec4(0.0);
 #endif

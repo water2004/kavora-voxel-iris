@@ -1,4 +1,4 @@
-#include "/lib/cloud/source.glsl"
+#include "/lib/sky/aerial_perspective.glsl"
 #include "/lib/sky/lightning.glsl"
 #include "/lib/cloud/liquid.glsl"
 #include "/lib/cloud/cirrus.glsl"
