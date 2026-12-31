@@ -138,16 +138,18 @@ float captured_sky_light(uint bounds) {
 //   bit  26:     non-water flag (so waterlogged blocks beat water)
 //   bits 18..25: block class (material and shape flag)
 //   bits  0..17: 6-bit-per-channel RGB color
+const uint cell_rgb_bits = 18u;
+
 uint encode_cell(int block_class, float light_level, vec3 block_color) {
     int material_id = block_material(block_class);
     if (material_id == MAT_COLORED_WATER) block_color = water_chroma(block_color);
     uvec3 rgb6 = uvec3(round(clamp(block_color, 0.0, 1.0) * 63.0));
     return (uint(round(light_level)) << 28u) | (1u << 27u) | (uint(!is_water_material(material_id)) << 26u)
-           | (uint(block_class & 255) << 18u) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
+           | (uint(block_class & 255) << cell_rgb_bits) | (rgb6.r << 12u) | (rgb6.g << 6u) | rgb6.b;
 }
 
 int cell_class(uint packed_cell) {
-    return int((packed_cell >> 18u) & 255u);
+    return int((packed_cell >> cell_rgb_bits) & 255u);
 }
 
 int cell_material(uint packed_cell) {

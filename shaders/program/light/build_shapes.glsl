@@ -41,10 +41,6 @@ bool paint_cutout(uint mask_address, ModelPanel panel, vec2 uv_start, vec2 uv_en
     return opaque;
 }
 
-uint next_corner(uint link) {
-    return directory[corner_address(link) + 1u];
-}
-
 // Sodium stores four consecutive vertices per quad, but a section can start
 // at any index in its arena. Merge by layer and index within this block only.
 // Runs live in the capture list itself, so models need no fixed face limit.
@@ -52,7 +48,7 @@ uint order_corners(uint head, bool needs_mask, out uint count) {
     count = 0u;
     for (uint link = head; link != 0u; link = next_corner(link)) {
         if (link == incomplete_model) return 0u;
-        needs_mask = needs_mask || (directory[corner_address(link)] >> corner_layer_shift) == cutout_layer;
+        needs_mask = needs_mask || corner_layer(corner_address(link)) == cutout_layer;
         count++;
     }
     if (!needs_mask) return 0u;
@@ -78,11 +74,11 @@ uint order_corners(uint head, bool needs_mask, out uint count) {
                     right_count--;
                 }
                 if (tail == 0u) head = corner;
-                else directory[corner_address(tail) + 1u] = corner;
+                else directory[corner_address(tail) + corner_link_word] = corner;
                 tail = corner;
             }
         }
-        directory[corner_address(tail) + 1u] = 0u;
+        directory[corner_address(tail) + corner_link_word] = 0u;
     }
     return head;
 }
@@ -129,14 +125,14 @@ bool assemble_face(uvec4 corners, uint mask_address, inout PanelRange panels, in
     ModelPanel panel = ModelPanel(side, layer, uvec2(lower_edge[horizontal], lower_edge[vertical]),
                                  uvec2(upper_edge[horizontal], upper_edge[vertical]) - 1u);
 
-    if ((directory[corners.x] >> corner_layer_shift) == cutout_layer) {
+    if (corner_layer(corners.x) == cutout_layer) {
         // Opposite corners give the UV endpoints. The adjacent corner
         // along the horizontal face axis reveals a rotated sprite.
         int start = first == lower ? 0 : second == lower ? 1 : third == lower ? 2 : 3;
         int right = (start + ((side & 1u) != 0u ? 1 : 3)) & 3;
-        vec2 uv_start = unpackUnorm2x16(directory[corners[start] + 3u]);
-        vec2 uv_end = unpackUnorm2x16(directory[corners[(start + 2) & 3] + 3u]);
-        vec2 edge = unpackUnorm2x16(directory[corners[right] + 3u]) - uv_start;
+        vec2 uv_start = corner_uv(corners[start]);
+        vec2 uv_end = corner_uv(corners[(start + 2) & 3]);
+        vec2 edge = corner_uv(corners[right]) - uv_start;
         bool face_opaque = paint_cutout(mask_address, panel, uv_start, uv_end, abs(edge.y) > abs(edge.x));
         opaque = opaque && face_opaque;
     } else {

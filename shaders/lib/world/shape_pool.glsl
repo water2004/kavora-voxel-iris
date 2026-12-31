@@ -25,8 +25,23 @@ uint corner_address(uint link) {
 
 // Each corner occupies four words: layer and vertex ID, next link,
 // position in 1/64 blocks (both endpoints fit in seven bits), and cutout UV.
+const uint corner_link_word = 1u;
+const uint corner_position_word = 2u;
+const uint corner_uv_word = 3u;
 const uint corner_layer_shift = 30u;
 const uvec3 corner_shifts = uvec3(0, 7, 14);
+
+uint next_corner(uint link) {
+    return directory[corner_address(link) + corner_link_word];
+}
+
+uint corner_layer(uint address) {
+    return directory[address] >> corner_layer_shift;
+}
+
+vec2 corner_uv(uint address) {
+    return unpackUnorm2x16(directory[address + corner_uv_word]);
+}
 
 uint encode_corner_position(ivec3 position) {
     uvec3 fields = uvec3(position) << corner_shifts;
@@ -34,7 +49,7 @@ uint encode_corner_position(ivec3 position) {
 }
 
 ivec3 corner_position(uint address) {
-    return ivec3((uvec3(directory[address + 2u]) >> corner_shifts) & 127u);
+    return ivec3((uvec3(directory[address + corner_position_word]) >> corner_shifts) & 127u);
 }
 
 const uint mask_words = 16u * 16u * 16u / 32u;

@@ -17,9 +17,9 @@ void record_corner(ivec3 cell, vec3 offset_to_center, vec2 uv) {
     }
     uint slot = corner_address(index + 1u);
     directory[slot] = (terrain_layer << corner_layer_shift) | uint(gl_VertexID);
-    directory[slot + 1u] = atomicExchange(directory[address], index + 1u);
-    directory[slot + 2u] = encode_corner_position(position);
-    if (terrain_layer == cutout_layer) directory[slot + 3u] = packUnorm2x16(uv);
+    directory[slot + corner_link_word] = atomicExchange(directory[address], index + 1u);
+    directory[slot + corner_position_word] = encode_corner_position(position);
+    if (terrain_layer == cutout_layer) directory[slot + corner_uv_word] = packUnorm2x16(uv);
 }
 
 // The zero rectangle is the empty slot. Compare both words so cropped
