@@ -23,6 +23,10 @@ int hand_history_index(int frame_slot, int hand) {
     return 2 * frame_slot + hand;
 }
 
+// Beyond this per-frame translation the exposure, cloud and resolved
+// colour histories no longer describe the same view. Distances are in blocks.
+const float camera_cut_distance = 12.0;
+
 // An invalid camera publishes a zero-sized viewport. Its successor must
 // start a new screen history, even when Iris did not reset frameCounter.
 bool has_view_history() {

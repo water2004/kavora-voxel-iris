@@ -90,7 +90,7 @@ void main() {
     // Start at the target after a camera cut. Otherwise darken faster than
     // we brighten, holding the previous gain for the duration of a flash.
     float next_ev = target_ev;
-    if (has_view_history() && length(camera_displacement()) < 12.0) {
+    if (has_view_history() && length(camera_displacement()) < camera_cut_distance) {
         float prev_ev = exposure.x;
         float adapt_rate = target_ev > prev_ev ? 2.12 : 4.35;
         next_ev = flash_active() ? prev_ev : mix(target_ev, prev_ev, exp(-frameTime * adapt_rate));

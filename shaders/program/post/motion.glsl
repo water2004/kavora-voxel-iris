@@ -8,10 +8,10 @@
 // direction only. A cloud instead has a finite position along that ray.
 struct Reprojection {
     vec3 position;
-    vec3 previous_position;  // physical surface crossing used for depth tests
-    vec3 face;               // normal of the surface at position
+    vec3 previous_position;    // physical surface crossing used for depth tests
+    vec3 face;                 // normal of the surface at position
     vec2 history_uv;           // previous resolved image, without jitter
-    vec2 pixels;               // current to previous in internal render pixels
+    float travel_pixels;       // reprojection distance on the internal render grid
     float optical_confidence;  // agreement of the two water paths
     float parallax_depth;      // distance along the view ray in blocks
     float light_change;        // changing light at the optical receiver
@@ -58,7 +58,7 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     vec4 receiver = visible_receiver(pixel, tag, optical, sky || hand);
     bool actor = hand || receiver_is_actor(receiver);
     if (!has_view_history())
-        return Reprojection(front.position, front.position, vec3(0.0), screen_uv, vec2(0.0),
+        return Reprojection(front.position, front.position, vec3(0.0), screen_uv, 0.0,
                             0.0, 0.0, 0.0, false, false, sky, actor, hand, liquid);
 
     // Edits and motion refer to the same physical face. Behind an
@@ -114,7 +114,7 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
         history_uv = screen_uv;
         previous_surface = position;
     }
-    vec2 motion_pixels = (history_uv - screen_uv) * renderSize();
-    return Reprojection(position, previous_surface, face, history_uv, motion_pixels, confidence, parallax_depth,
+    float travel_pixels = length((history_uv - screen_uv) * renderSize());
+    return Reprojection(position, previous_surface, face, history_uv, travel_pixels, confidence, parallax_depth,
                         receiver.w, tracks_wind, previous_clip.w > 0.0, sky, actor, hand, liquid);
 }
