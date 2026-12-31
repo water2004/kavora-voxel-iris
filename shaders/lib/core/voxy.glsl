@@ -3,34 +3,40 @@
 #include "/lib/core/gbuffer.glsl"
 // Voxy emits faces in Y, Z, X order. Store the same octahedral normal
 // and light levels as the Iris terrain program before any scene lighting.
-layout(location = 0) out vec4 kvAlbedo;
-layout(location = 1) out vec4 kvSurface;
-#ifndef KV_TRANSPARENT
-layout(location = 2) out vec4 kvSpecular;
-layout(location = 3) out vec4 kvFace;
+#ifdef KV_TRANSPARENT
+layout(location = 0) out vec4 transparent_color_out;
+layout(location = 1) out vec4 transparent_surface_out;
+#else
+layout(location = 0) out vec4 color_and_material_ao;
+layout(location = 1) out vec4 normal_and_light_out;
+layout(location = 2) out vec4 material_pbr_out;
+layout(location = 3) out vec4 extra_surface_data_out;
 #endif
+
 void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
-    const vec2 axis[6] =
+    const vec2 encoded_face_normals[6] =
         vec2[6](vec2(0.5, 0.0), vec2(0.5, 1.0), vec2(1.0), vec2(0.5), vec2(0.0, 0.5), vec2(1.0, 0.5));
-    vec2 encoded_normal = axis[fragment_data.face];
+    vec2 encoded_normal = encoded_face_normals[fragment_data.face];
     vec2 lightmap_uv = clamp((fragment_data.lightMap - 1.0 / 32.0) * (16.0 / 15.0), 0.0, 1.0);
     int surface_class = terrain_class(int(fragment_data.customId));
     int material = block_material(surface_class);
     // Voxy supplies illumination at the surface. Only a mapped source can
     // use that value as its own emission level.
-    float light = 0.0;
+    float emitted_level = 0.0;
     if (default_emission_mask(material) > 0.0)
-        light = enhanced_lamp_level(material);
+        emitted_level = enhanced_lamp_level(material);
     else if (material >= MAT_WARM_LIGHT)
-        light = vanilla_lamp_level(material, round(lightmap_uv.x * 15.0));
+        emitted_level = vanilla_lamp_level(material, round(lightmap_uv.x * 15.0));
     vec4 tinted_color = fragment_data.sampledColour * fragment_data.tinting;
 #ifdef KV_TRANSPARENT
-    kvAlbedo = tinted_color;
-    kvSurface = pack_interface(encoded_normal, uint(material), lightmap_uv.y, true, light / 15.0);
+    transparent_color_out = tinted_color;
+    transparent_surface_out = pack_interface(encoded_normal, uint(material), lightmap_uv.y, true, emitted_level / 15.0);
 #else
-    kvAlbedo = vec4(tinted_color.rgb, 1.0);
-    kvSurface = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0), pack_sky_and_relief(lightmap_uv.y, 0.0));
-    kvSpecular = vec4(0.0, 0.0, 0.0, 1.0);
-    kvFace = vec4(encoded_normal, pack_surface_meta(surface_class, 0.0, 1.0, light / 15.0, 0.0, vec2(0.0)));
+    color_and_material_ao = vec4(tinted_color.rgb, 1.0);
+    normal_and_light_out = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0),
+                                pack_sky_and_relief(lightmap_uv.y, 0.0));
+    material_pbr_out = vec4(0.0, 0.0, 0.0, 1.0);
+    vec2 metadata = pack_surface_meta(surface_class, 0.0, 1.0, emitted_level / 15.0, 0.0, vec2(0.0));
+    extra_surface_data_out = vec4(encoded_normal, metadata);
 #endif
 }

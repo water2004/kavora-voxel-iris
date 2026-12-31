@@ -33,53 +33,57 @@ void arc_fragment(ivec2 pixel, float depth, float distance_to_eye, float intensi
 
 // Clip at the eye before projection. Work follows the major axis, so a
 // long diagonal costs as much as a vertical streak of the same length.
-void raster_channel(vec3 first, vec3 last, float thickness, float power) {
+void raster_channel(vec3 start_position, vec3 end_position, float thickness, float power) {
     mat4 world_to_clip = gbufferProjection * gbufferModelView;
-    vec4 start = world_to_clip * vec4(first, 1.0);
-    vec4 end = world_to_clip * vec4(last, 1.0);
-    if (max(start.w, end.w) < 0.12) return;
-    if (start.w < 0.12) start = mix(start, end, (0.12 - start.w) / (end.w - start.w));
-    if (end.w < 0.12) end = mix(end, start, (0.12 - end.w) / (start.w - end.w));
-    vec3 start_ndc = 0.5 + 0.5 * start.xyz / start.w;
-    vec3 end_ndc = 0.5 + 0.5 * end.xyz / end.w;
-    vec2 p0 = start_ndc.xy * display_extent();
-    vec2 p1 = end_ndc.xy * display_extent();
-    vec2 direction = p1 - p0;
-    float distance_to_eye = length(0.5 * (first + last));
-    float screen_width = thickness * viewHeight / projected_view_height(0.5 * (start.w + end.w));
+    vec4 clip_start = world_to_clip * vec4(start_position, 1.0);
+    vec4 clip_end = world_to_clip * vec4(end_position, 1.0);
+    if (max(clip_start.w, clip_end.w) < 0.12) return;
+    if (clip_start.w < 0.12)
+        clip_start = mix(clip_start, clip_end, (0.12 - clip_start.w) / (clip_end.w - clip_start.w));
+    if (clip_end.w < 0.12)
+        clip_end = mix(clip_end, clip_start, (0.12 - clip_end.w) / (clip_start.w - clip_end.w));
+    vec3 start_viewport = 0.5 + 0.5 * clip_start.xyz / clip_start.w;
+    vec3 end_viewport = 0.5 + 0.5 * clip_end.xyz / clip_end.w;
+    vec2 start_pixel = start_viewport.xy * display_extent();
+    vec2 end_pixel = end_viewport.xy * display_extent();
+    vec2 direction = end_pixel - start_pixel;
+    float distance_to_eye = length(0.5 * (start_position + end_position));
+    float screen_width = thickness * viewHeight / projected_view_height(0.5 * (clip_start.w + clip_end.w));
     float radius = clamp(screen_width, 0.45, viewHeight * 0.003);
     float spread = radius + 4.0 * max(0.85, viewHeight * 0.0018);
-    if (any(lessThan(max(p0, p1), vec2(-spread))) || any(greaterThan(min(p0, p1), display_extent() + spread))) return;
+    if (any(lessThan(max(start_pixel, end_pixel), vec2(-spread)))
+        || any(greaterThan(min(start_pixel, end_pixel), display_extent() + spread))) return;
 
-    vec2 uv = clamp(0.5 * (start_ndc.xy + end_ndc.xy), 0.0, 1.0);
+    vec2 uv = clamp(0.5 * (start_viewport.xy + end_viewport.xy), 0.0, 1.0);
     float strength = power * channel_visibility(uv, distance_to_eye) * min(1.0, screen_width / radius);
     if (strength < 0.00035) return;
+    // Scan along the longer axis, swapping the pixel axes back on write.
     bool horizontal = abs(direction.x) > abs(direction.y);
     if (horizontal) {
-        p0 = p0.yx;
-        p1 = p1.yx;
+        start_pixel = start_pixel.yx;
+        end_pixel = end_pixel.yx;
         direction = direction.yx;
     }
     float slope = abs(direction.y) > 0.0001 ? direction.x / direction.y : 0.0;
-    float inv_length2 = 1.0 / max(dot(direction, direction), 0.0001);
-    int low = max(0, int(floor(min(p0.y, p1.y) - spread)));
-    int high = min(int(horizontal ? viewWidth : viewHeight), int(ceil(max(p0.y, p1.y) + spread)));
+    float inverse_length_squared = 1.0 / max(dot(direction, direction), 0.0001);
+    int first_row = max(0, int(floor(min(start_pixel.y, end_pixel.y) - spread)));
+    int row_limit = min(int(horizontal ? viewWidth : viewHeight), int(ceil(max(start_pixel.y, end_pixel.y) + spread)));
     int half_strip = int(ceil(1.415 * spread));
     int stride = half_strip * 2 + 1;
-    int area = (high - low) * stride;
+    int area = (row_limit - first_row) * stride;
     for (int index = int(gl_LocalInvocationIndex); index < area; index += int(gl_WorkGroupSize.x)) {
-        int row = low + index / stride;
-        float row_coord = clamp(float(row) + 0.5, min(p0.y, p1.y), max(p0.y, p1.y));
-        float center = p0.x + (row_coord - p0.y) * slope;
+        int row = first_row + index / stride;
+        float row_coord = clamp(float(row) + 0.5, min(start_pixel.y, end_pixel.y), max(start_pixel.y, end_pixel.y));
+        float center = start_pixel.x + (row_coord - start_pixel.y) * slope;
         int column = int(floor(center)) + (index % stride) - half_strip;
-        vec2 relative = vec2(column, row) + 0.5 - p0;
-        float along = saturate(dot(relative, direction) * inv_length2);
-        float separation = length(relative - along * direction);
+        vec2 from_start = vec2(column, row) + 0.5 - start_pixel;
+        float along = saturate(dot(from_start, direction) * inverse_length_squared);
+        float separation = length(from_start - along * direction);
         if (separation > spread) continue;
         float core = saturate(radius + 0.5 - separation);
         float corona = max(0.0, separation - radius) / (spread - radius);
         float halo = 0.085 * exp2(-9.5 * corona * corona);
-        float depth = mix(start_ndc.z, end_ndc.z, along);
+        float depth = mix(start_viewport.z, end_viewport.z, along);
         ivec2 pixel = horizontal ? ivec2(row, column) : ivec2(column, row);
         arc_fragment(pixel, depth, distance_to_eye, strength * (core + halo));
     }

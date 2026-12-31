@@ -23,12 +23,14 @@ vec4 medium_lengths(vec3 lower, vec3 to_face, int axis, float radius) {
     vec2 axial = (lower[axis] + vec2(0.0, 1.0)) / to_face[axis];
     vec4 enter = vec4(max(0.0, min(axial.x, axial.y)));
     vec4 leave = vec4(min(1.0, max(axial.x, axial.y)));
-    vec4 inv_u = 1.0 / mix(horizontal_delta, vec4(1e-20), equal(horizontal_delta, vec4(0.0)));
-    vec4 inv_v = 1.0 / mix(vertical_delta, vec4(1e-20), equal(vertical_delta, vec4(0.0)));
-    vec4 u0 = lower[horizontal] * inv_u, u1 = (lower[horizontal] + 1.0) * inv_u;
-    vec4 v0 = lower[vertical] * inv_v, v1 = (lower[vertical] + 1.0) * inv_v;
-    enter = max(enter, max(min(u0, u1), min(v0, v1)));
-    leave = min(leave, min(max(u0, u1), max(v0, v1)));
+    vec4 inverse_horizontal = 1.0 / mix(horizontal_delta, vec4(1e-20), equal(horizontal_delta, vec4(0.0)));
+    vec4 inverse_vertical = 1.0 / mix(vertical_delta, vec4(1e-20), equal(vertical_delta, vec4(0.0)));
+    vec4 left = lower[horizontal] * inverse_horizontal;
+    vec4 right = (lower[horizontal] + 1.0) * inverse_horizontal;
+    vec4 bottom = lower[vertical] * inverse_vertical;
+    vec4 top = (lower[vertical] + 1.0) * inverse_vertical;
+    enter = max(enter, max(min(left, right), min(bottom, top)));
+    leave = min(leave, min(max(left, right), max(bottom, top)));
     vec4 lengths = sqrt(horizontal_delta * horizontal_delta + vertical_delta * vertical_delta
                         + to_face[axis] * to_face[axis]);
     return lengths * max(vec4(0.0), leave - enter);

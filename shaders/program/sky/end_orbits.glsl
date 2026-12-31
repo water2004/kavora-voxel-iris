@@ -27,7 +27,7 @@ void main() {
     int orbit_index = int(gl_GlobalInvocationID.y) * 128 + int(gl_GlobalInvocationID.x);
     float alpha = clamp(orbit_angle(orbit_index), 0.0001, ORBIT_PI - 0.0001);
     vec2 initial = vec2(OBSERVER_U, ORBIT_FACTOR * cos(alpha) / sin(alpha));
-    vec2 orbit_state = initial, halfTurn = orbit_state, escape = vec2(0.0);
+    vec2 orbit_state = initial, half_turn_state = orbit_state, escape = vec2(0.0);
     // A plane through the origin intersects a ray once every half turn.
     // Save the two dominant disk images. Continue tracing to the celestial
     // sphere so a narrow arc of lensed stars can still escape beyond them.
@@ -38,14 +38,14 @@ void main() {
             escape = vec2(cos(angle), sin(angle));
         }
         orbit_state = next_state;
-        if (step_index == ORBIT_ARC - 1) halfTurn = orbit_state;
+        if (step_index == ORBIT_ARC - 1) half_turn_state = orbit_state;
         if (step_index >= ORBIT_ARC - 1 && (orbit_state.x <= 0.0 || orbit_state.x >= 1.0)) break;
     }
     // Re-evaluation keeps the 129-row working set out of private memory.
     for (int arc_index = 0; arc_index <= ORBIT_ARC; arc_index++) {
-        vec2 inverse_radii = clamp(vec2(initial.x, halfTurn.x), 0.0, 1.0);
+        vec2 inverse_radii = clamp(vec2(initial.x, half_turn_state.x), 0.0, 1.0);
         paths[arc_index * ORBIT_WIDTH + orbit_index] = uvec2(packHalf2x16(inverse_radii), packHalf2x16(escape));
         initial = integrate_orbit_step(initial);
-        halfTurn = integrate_orbit_step(halfTurn);
+        half_turn_state = integrate_orbit_step(half_turn_state);
     }
 }
