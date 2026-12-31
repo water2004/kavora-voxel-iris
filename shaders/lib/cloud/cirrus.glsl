@@ -1,27 +1,6 @@
-#ifndef KAVORA_HIGH_ICE_GLSL
-#define KAVORA_HIGH_ICE_GLSL
-
-const float ICE_ELEVATION = 5504.0;
-const float ICE_TILT = 0.0062;
-
-#ifdef BAKE_CIRRUS
-// Store the direct irradiance at the two ends of the useful twilight arc.
-// Both camera and reflection interpolate the same irradiance from skyView.
-void iceBeams(uint lut_index, float sun_height, float rain) {
-    if (lut_index < 9u || lut_index > 12u) return;
-    bool moon = lut_index >= 11u;
-    float beam_height = (moon ? -sun_height : sun_height) + (((lut_index & 1u) != 0u) ? -ICE_TILT : ICE_TILT);
-    vec3 flux = moon ? FLUX_M * smoothstep(0.074, 0.14, -sun_height) : FLUX_S;
-    // The rain deck lies below the ice. Wet air attenuates sunlight
-    // on its way in, but only the view ray crosses the liquid deck.
-    imageStore(skyViewOut, ivec2(int(lut_index), 0),
-               vec4(flux * clearBeam((ICE_ELEVATION - 63.0) * 0.001, beam_height, rain), 1.0));
-}
-#else
-
 #include "/lib/cloud/ice_field.glsl"
 
-float iceAngular(float light_cosine, float anisotropy) {
+float ice_phase(float light_cosine, float anisotropy) {
     float inverse_phase_root = inversesqrt(1.0 + anisotropy * (anisotropy - 2.0 * light_cosine));
     return (1.0 - anisotropy * anisotropy) * (0.07957747155 * inverse_phase_root) * inverse_phase_root
            * inverse_phase_root;
@@ -30,7 +9,7 @@ float iceAngular(float light_cosine, float anisotropy) {
 // Approximate the curved layer by a parabola in the viewer's tangent plane.
 // Choose the root whose numerator adds like signs, then recover the other
 // from their product. A missed layer collapses to the closest approach.
-vec2 iceRoots(float vertical_speed, float curvature, float height_delta) {
+vec2 ice_crossings(float vertical_speed, float curvature, float height_delta) {
     float discriminant = vertical_speed * vertical_speed + 4.0 * curvature * height_delta;
     if (discriminant <= 0.0) return vec2(-0.5 * vertical_speed / curvature);
     float stable_numerator =
@@ -42,22 +21,22 @@ vec2 iceRoots(float vertical_speed, float curvature, float height_delta) {
 
 // The two monotone branches remain separate at tangency. Splitting here
 // avoids losing a distant upward crossing as a downward ray grazes a bank.
-vec4 iceBounds(vec2 deck, float vertical_speed, float curvature, float reach) {
+vec4 ice_intervals(vec2 deck, float vertical_speed, float curvature, float reach) {
     float height_delta = deck.x - cameraPosition.y;
-    vec2 bottom_crossings = iceRoots(vertical_speed, curvature, height_delta);
-    vec2 top_crossings = iceRoots(vertical_speed, curvature, height_delta + deck.y);
+    vec2 bottom_crossings = ice_crossings(vertical_speed, curvature, height_delta);
+    vec2 top_crossings = ice_crossings(vertical_speed, curvature, height_delta + deck.y);
     return clamp(vec4(top_crossings.x, bottom_crossings.x, bottom_crossings.y, top_crossings.y), 0.0, reach);
 }
 
 struct IceLight {
-    vec2 sun;
-    vec3 beamA;
-    vec3 beamB;
+    vec2 horizontal_direction;  // unit light direction projected into the ice plane
+    vec3 lower_beam;
+    vec3 upper_beam;
     vec3 sky;
     float phase;
-    float tilt;
-    float below;
-    float inverseY;
+    float beam_gradient;   // change in interpolation weight per metre
+    float ground_weight;
+    float inverse_vertical;
 };
 
 struct IceBank {
@@ -66,13 +45,13 @@ struct IceBank {
     float distance;
 };
 
-IceBank noIce() {
+IceBank empty_ice() {
     return IceBank(vec3(0.0), 0.0, 0.0);
 }
 
 // Alpha compositing using the expected foreground in overlap. The short
 // transition covers the case where both populations surround the observer.
-IceBank joinIce(IceBank first_bank, IceBank second_bank, float overlap_distance) {
+IceBank combine_ice(IceBank first_bank, IceBank second_bank, float overlap_distance) {
     float order = smoothstep(-overlap_distance, overlap_distance, second_bank.distance - first_bank.distance);
     float first_weight = 1.0 - second_bank.opacity * (1.0 - order);
     float second_weight = 1.0 - first_bank.opacity * order;
@@ -83,10 +62,16 @@ IceBank joinIce(IceBank first_bank, IceBank second_bank, float overlap_distance)
                    moment / max(opacity, 1.0e-8));
 }
 
+struct IceProfile {
+    float slant_mass;
+    float mean_distance;
+    float height_fraction;
+};
+
 // q=140[h(1-h)]^3. Four nodes integrate the profile and its first moment
 // exactly along an uncurved ray. At grazing angles they also sample height
 // curvature. No density texture is read for this scalar quadrature.
-vec3 iceMass(vec2 span, vec2 deck, float vertical_speed, float curvature) {
+IceProfile integrate_ice_profile(vec2 span, vec2 deck, float vertical_speed, float curvature) {
     const vec4 sample_fractions = vec4(0.0694318442, 0.3300094782, 0.6699905218, 0.9305681558);
     const vec4 quadrature_weights = vec4(0.1739274226, 0.3260725774, 0.3260725774, 0.1739274226);
     float path_length = span.y - span.x;
@@ -101,15 +86,15 @@ vec3 iceMass(vec2 span, vec2 deck, float vertical_speed, float curvature) {
     float mean_height_fraction =
         clamp(((cameraPosition.y - deck.x) + mean_distance * (vertical_speed + curvature * mean_distance)) / deck.y,
               0.0, 1.0);
-    return vec3(140.0 * total * path_length / deck.y, mean_distance, mean_height_fraction);
+    return IceProfile(140.0 * total * path_length / deck.y, mean_distance, mean_height_fraction);
 }
 
 // For q above, the surviving mass above horizontal level h equals
 // r^4*(35-84*r+70*r^2-20*r^3). Its own first moment gives the location
 // of the beam sample. The lower bank can therefore receive shade from
 // the actual feeder above it even when that feeder is outside the view.
-// Return slanted optical depth and the vertical column towards the sun.
-vec2 iceOcclusion(IceRegion region, IceLight sun, float height, bool upper, float shift) {
+// Return slanted optical depth and the vertical column towards the light.
+vec2 ice_occlusion(IceRegion region, IceLight light, float height, bool upper, float shift) {
     vec2 deck = upper ? ICE_HEAD : ICE_FALL;
     float height_fraction = clamp((height - deck.x) / deck.y, 0.0, 1.0);
     float remaining_fraction = 1.0 - height_fraction;
@@ -119,10 +104,10 @@ vec2 iceOcclusion(IceRegion region, IceLight sun, float height, bool upper, floa
     float height_squared = height_fraction * height_fraction;
     float mean_height_fraction = 0.5 + 17.5 * height_squared * height_squared / profile_integral;
     float delta = max(0.0, deck.x - height + deck.y * mean_height_fraction);
-    vec2 offset = sun.sun * (delta * sun.inverseY) + vec2(shift, 0.0);
-    float width = delta * sun.inverseY * (16.0 / 176.0);
-    float sun_column = iceColumn(region, offset, upper, width);
-    float depth = remaining_squared * remaining_squared * profile_integral * sun.inverseY * sun_column;
+    vec2 offset = light.horizontal_direction * (delta * light.inverse_vertical) + vec2(shift, 0.0);
+    float width = delta * light.inverse_vertical * (16.0 / 176.0);
+    float sun_column = ice_column(region, offset, upper, width);
+    float depth = remaining_squared * remaining_squared * profile_integral * light.inverse_vertical * sun_column;
     return vec2(depth, sun_column);
 }
 
@@ -130,9 +115,9 @@ vec2 iceOcclusion(IceRegion region, IceLight sun, float height, bool upper, floa
 // fills the view, resolve the ice into 3D tufts, moving with the bank.
 // Both repeats divide the ice period. The mean of the BA channels in
 // the billow texture is 0.39, so this redistributes ice within a column.
-float iceTufts(vec3 ray, float distance, float path_length, float pixel_span) {
+float ice_tufts(vec3 ray, float distance, float path_length, float pixel_span) {
     vec2 origin = fract(icePhaseUV.xy * 256.0);
-    vec2 horizontal = origin + iceAxes(ray.xz) * (distance / 192.0);
+    vec2 horizontal = origin + ICE_AXES * ray.xz * (distance / 192.0);
     float altitude = (cameraPosition.y + ray.y * distance) / 192.0;
     vec3 uv = vec3(horizontal.x + horizontal.y, horizontal.x - horizontal.y, 1.75 * altitude);
     float footprint = max(pixel_span, 0.005 * path_length);
@@ -144,35 +129,38 @@ float iceTufts(vec3 ray, float distance, float path_length, float pixel_span) {
     return 1.2 * (tufts - 0.389) + 1.5 * (strands - 0.397);
 }
 
-IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, vec2 salt, IceLight sun) {
+IceBank shade_ice_interval(vec3 ray_direction, float curvature, vec2 span, bool upper, IceLight light) {
     vec2 deck = upper ? ICE_HEAD : ICE_FALL;
-    vec3 band = iceMass(span, deck, ray_direction.y, curvature);
-    if (band.x < 1.0e-5) return noIce();
-    float sample_distance = band.y;
-    float height_fraction = band.z;
+    IceProfile profile = integrate_ice_profile(span, deck, ray_direction.y, curvature);
+    if (profile.slant_mass < 1.0e-5) return empty_ice();
+    float sample_distance = profile.mean_distance;
+    float height_fraction = profile.height_fraction;
     float height = deck.x + deck.y * height_fraction;
-    float along = (span.y - span.x) * length(ray_direction.xz);
-    float pitch = 1.4 * sample_distance / (max(1.0, renderSize().y) * viewMagnification());
-    float area = max(pitch * inversesqrt(max(0.085, abs(ray_direction.y + 2.0 * curvature * sample_distance))),
-                     along * mix(0.023, 0.083, smoothstep(1350.0, 9700.0, along)));
-    IceRegion region = iceRegion(ray_direction.xz * sample_distance, area, salt);
-    if (region.amount.x + (upper ? 0.0 : region.amount.y) <= 0.0) return noIce();
+    float horizontal_length = (span.y - span.x) * length(ray_direction.xz);
+    float pixel_width = 1.4 * sample_distance / (max(1.0, renderSize().y) * viewMagnification());
+    float incidence = abs(ray_direction.y + 2.0 * curvature * sample_distance);
+    float blur = mix(0.023, 0.083, smoothstep(1350.0, 9700.0, horizontal_length));
+    float footprint_width = max(pixel_width * inversesqrt(max(0.085, incidence)), horizontal_length * blur);
+    IceRegion region = ice_region(ray_direction.xz * sample_distance, footprint_width);
+    if (region.cirrus + (upper ? 0.0 : region.cirrocumulus) <= 0.0) return empty_ice();
     float shear = 46.0 * (height_fraction - 0.5);
-    float column = iceColumn(region, vec2(shear, 0.0), upper, 0.0);
-    float optical_depth = icePathDepth(column, band.x);
-    if (optical_depth < 0.00002) return noIce();
+    float column = ice_column(region, vec2(shear, 0.0), upper, 0.0);
+    float optical_depth = ice_path_depth(column, profile.slant_mass);
+    if (optical_depth < 0.00002) return empty_ice();
 
     // The small crystals follow the same phase as their parent even as
     // the large weather system drifts across it.
-    float footprint = max(1.16 * area, min(0.034 * along, pitch + 0.020 * along));
+    float detail_width = min(0.034 * horizontal_length, pixel_width + 0.020 * horizontal_length);
+    float footprint = max(1.16 * footprint_width, detail_width);
     if (footprint < 61.0 && KV_ICE_DETAIL > 0.0) {
         vec2 wave = region.ripple_uv + vec2(shear, upper ? 40.0 : -37.0) / 16384.0;
-        float fine = iceField(vec3(wave * 3.0 + salt, 0.0), log2(max(1.0, footprint * (3.0 / 16.0)))).a;
+        float lod = log2(max(1.0, footprint * (3.0 / 16.0)));
+        float fine = iceField(vec3(wave * 3.0 + weather_seed_offset(), 0.0), lod).a;
         float contrast = 1.14 * (1.0 - smoothstep(13.0, 61.0, footprint)) * (fine - 0.5);
         float proximity = (1.0 - smoothstep(230.0, 820.0, sample_distance))
-                          * (1.0 - smoothstep(360.0, 660.0, along));
+                          * (1.0 - smoothstep(360.0, 660.0, horizontal_length));
         if (proximity > 0.0)
-            contrast += proximity * iceTufts(ray_direction, sample_distance, span.y - span.x, pitch);
+            contrast += proximity * ice_tufts(ray_direction, sample_distance, span.y - span.x, pixel_width);
         optical_depth *= 1.0 + clamp(contrast * KV_ICE_DETAIL, -0.78, 0.78);
     }
 
@@ -186,16 +174,17 @@ IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, v
         optical_depth < 0.035 ? 0.5 - optical_depth / 12.0 : 1.0 / optical_depth - transmittance / alpha;
     float distance_blend = clamp(2.0 * mean_fraction, 0.0, 1.0);
     float relative_height_span = (span.y - span.x) * abs(ray_direction.y + curvature * (span.y + span.x)) / deck.y;
-    float first = mix(span.x, sample_distance,
-                      mix(distance_blend, sqrt(distance_blend), smoothstep(0.14, 0.80, relative_height_span)));
+    float ramp = smoothstep(0.14, 0.80, relative_height_span);
+    float event_distance = mix(span.x, sample_distance, mix(distance_blend, sqrt(distance_blend), ramp));
 
     // Each source samples its own integrated light column. Falling crystals
     // also receive the shadow of the higher crystals from which they came.
-    vec2 occluder = iceOcclusion(region, sun, height, upper, shear);
+    vec2 occluder = ice_occlusion(region, light, height, upper, shear);
     float shadow = occluder.x;
-    if (!upper && region.amount.x > 0.0) shadow += iceOcclusion(region, sun, height, true, 0.0).x;
+    if (!upper && region.cirrus > 0.0) shadow += ice_occlusion(region, light, height, true, 0.0).x;
     float direct = exp(-shadow);
-    vec3 flux = mix(sun.beamA, sun.beamB, clamp(0.5 + sun.tilt * first, 0.0, 1.0));
+    float beam_weight = saturate(0.5 + light.beam_gradient * event_distance);
+    vec3 flux = mix(light.lower_beam, light.upper_beam, beam_weight);
     // Isotropized fraction of light lost from the direct beam. The lower
     // hemisphere contributes reflected daylight from land and water clouds.
     float multiple = 0.082 * (1.0 - exp(-0.94 * shadow - 0.64 * column)) / (1.0 + 0.34 * shadow);
@@ -204,24 +193,24 @@ IceBank iceSection(vec3 ray_direction, float curvature, vec2 span, bool upper, v
     // shoulder, attenuating both sides under a thick overlying bank.
     if (!upper) {
         float relief = clamp(column - occluder.y, -0.55, 0.55);
-        multiple *= 1.0 + 1.52 * relief * region.amount.y * direct;
+        multiple *= 1.0 + 1.52 * relief * region.cirrocumulus * direct;
     }
-    float bounce = KV_CLOUD_BOUNCE * sun.below * (0.18 + 0.10 * min(1.0, region.amount.x + region.amount.y))
+    float bounce = KV_CLOUD_BOUNCE * light.ground_weight * (0.18 + 0.10 * min(1.0, region.cirrus + region.cirrocumulus))
                    * exp(-0.33 * column * height_fraction);
-    vec3 energy = flux * (sun.phase * direct + multiple + bounce);
-    energy += sun.sky * (0.86 - 0.20 * column * (1.0 - height_fraction));
-    return IceBank(energy * alpha, alpha, first);
+    vec3 energy = flux * (light.phase * direct + multiple + bounce);
+    energy += light.sky * (0.86 - 0.20 * column * (1.0 - height_fraction));
+    return IceBank(energy * alpha, alpha, event_distance);
 }
 
-IceBank icePopulation(vec4 bounds, vec3 ray_direction, float curvature, bool upper, vec2 salt, IceLight sun) {
+IceBank trace_ice_layer(vec4 bounds, vec3 ray_direction, float curvature, bool upper, IceLight light) {
     bool descends = bounds.y - bounds.x > 0.001;
     bool rises = bounds.w - bounds.z > 0.001;
-    if (!(descends || rises)) return noIce();
+    if (!(descends || rises)) return empty_ice();
     // A downward ray may traverse both sides of the tangent. Splitting
     // only when exactly one side exists makes the foreground disappear
     // as the vanishingly short incoming half enters the integration.
     int arcs = descends && rises ? 2 : 1;
-    IceBank gas = noIce();
+    IceBank combined = empty_ice();
     for (int sample_index = 0; sample_index < arcs; ++sample_index) {
         vec2 span = (sample_index == 0 && descends) ? bounds.xy : bounds.zw;
         float span_length = span.y - span.x;
@@ -229,52 +218,49 @@ IceBank icePopulation(vec4 bounds, vec3 ray_direction, float curvature, bool upp
         float split = smoothstep(0.86 * limit, 2.15 * limit, span_length * length(ray_direction.xz));
         split *= 1.0 - smoothstep(2600.0, 6000.0, span.x);
         float cut = mix(span.y, span.x + min(0.5 * span_length, limit), split);
-        IceBank bank = iceSection(ray_direction, curvature, vec2(span.x, cut), upper, salt, sun);
+        IceBank bank = shade_ice_interval(ray_direction, curvature, vec2(span.x, cut), upper, light);
         if (span.y - cut > 0.001 && bank.opacity < 0.9999) {
-            IceBank tail = iceSection(ray_direction, curvature, vec2(cut, span.y), upper, salt, sun);
-            bank = joinIce(bank, tail, 0.01);
+            IceBank tail = shade_ice_interval(ray_direction, curvature, vec2(cut, span.y), upper, light);
+            bank = combine_ice(bank, tail, 0.01);
         }
         if (sample_index == 0)
-            gas = bank;
+            combined = bank;
         else
-            gas = joinIce(gas, bank, 0.01);
-        if (gas.opacity > 0.9999) break;
+            combined = combine_ice(combined, bank, 0.01);
+        if (combined.opacity > 0.9999) break;
     }
-    return gas;
+    return combined;
 }
 
-vec4 iceVeil(vec3 ray_direction, float reach, out float distance) {
+vec4 trace_ice_clouds(vec3 ray_direction, float reach, out float distance) {
     distance = 0.0;
     if (KV_ICE_DENSITY == 0.0 || KV_ICE_COVER == 0.0 || cloudCover() <= 0.0 || reach <= 0.0) return vec4(0.0);
     if (reach == CLOUD_SKY) reach = ICE_HORIZON;
     float curvature = max(1.0e-12, 0.5 * dot(ray_direction.xz, ray_direction.xz) / ICE_RADIUS);
-    vec4 fall = iceBounds(ICE_FALL, ray_direction.y, curvature, reach);
-    vec4 head = iceBounds(ICE_HEAD, ray_direction.y, curvature, reach);
+    vec4 fall = ice_intervals(ICE_FALL, ray_direction.y, curvature, reach);
+    vec4 head = ice_intervals(ICE_HEAD, ray_direction.y, curvature, reach);
     vec4 support = vec4(fall.yw - fall.xz, head.yw - head.xz);
     if (all(lessThanEqual(support, vec4(0.001)))) return vec4(0.0);
 
-    bool lunar = sunDir().y < -0.074;
+    bool lunar = sunDir().y < ICE_TWILIGHT;
     vec3 light_direction = lunar ? -sunDir() : sunDir();
-    int base = lunar ? 11 : 9;
+    int base = int(lunar ? ICE_MOON_BEAM : ICE_SUN_BEAM);
     float light_cosine = clamp(dot(ray_direction, light_direction), -1.0, 1.0);
-    IceLight sun;
-    sun.sun = iceAxes(light_direction.xz);
-    sun.sky = airLight(4) * KV_SKY;
-    sun.beamA = airLight(base);
-    sun.beamB = airLight(base + 1);
-    sun.phase = 0.53 * iceAngular(light_cosine, 0.62) + 0.13 * iceAngular(light_cosine, 0.912)
-                + 0.34 * iceAngular(light_cosine, -0.20);
-    sun.tilt = dot(ray_direction.xz, light_direction.xz) / (ICE_RADIUS * (2.0 * ICE_TILT));
-    sun.inverseY = 1.0 / max(0.085, light_direction.y);
-    sun.below = (0.5 - 0.5 * ray_direction.y) * max(0.0, light_direction.y) * 0.31830988618;
-    vec2 salt = weather_seed_offset();
-    IceBank lower = icePopulation(fall, ray_direction, curvature, false, salt, sun);
-    IceBank upper = icePopulation(head, ray_direction, curvature, true, salt, sun);
-    IceBank gas = joinIce(lower, upper, 60.0);
-    if (gas.opacity < 0.0001) return vec4(0.0);
-    distance = gas.distance;
-    vec3 rgb = airPerspective(gas.source / gas.opacity, ray_direction, distance);
-    return vec4(rgb, 1.0) * (gas.opacity * iceRangeWeight(distance));
+    IceLight light;
+    light.horizontal_direction = ICE_AXES * light_direction.xz;
+    light.sky = airLight(4) * KV_SKY;
+    light.lower_beam = airLight(base);
+    light.upper_beam = airLight(base + 1);
+    light.phase = 0.53 * ice_phase(light_cosine, 0.62) + 0.13 * ice_phase(light_cosine, 0.912)
+                + 0.34 * ice_phase(light_cosine, -0.20);
+    light.beam_gradient = dot(ray_direction.xz, light_direction.xz) / (ICE_RADIUS * (2.0 * ICE_TILT));
+    light.inverse_vertical = 1.0 / max(0.085, light_direction.y);
+    light.ground_weight = (0.5 - 0.5 * ray_direction.y) * max(0.0, light_direction.y) * 0.31830988618;
+    IceBank lower = trace_ice_layer(fall, ray_direction, curvature, false, light);
+    IceBank upper = trace_ice_layer(head, ray_direction, curvature, true, light);
+    IceBank combined = combine_ice(lower, upper, 60.0);
+    if (combined.opacity < 0.0001) return vec4(0.0);
+    distance = combined.distance;
+    vec3 rgb = airPerspective(combined.source / combined.opacity, ray_direction, distance);
+    return vec4(rgb, 1.0) * (combined.opacity * ice_range_weight(distance));
 }
-#endif
-#endif

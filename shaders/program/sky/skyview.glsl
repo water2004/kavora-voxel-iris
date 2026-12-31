@@ -84,12 +84,25 @@ vec3 clearBeam(float altitude_km, float zenith_cosine, float rain) {
 // No reads from concurrent writes to this image, no per-fragment quadrature.
 shared vec4 samplesSky[64];
 shared vec3 beams[4];
-#define BAKE_CIRRUS
-#include "/lib/cloud/cirrus.glsl"
+
+// Store the direct irradiance at the two ends of the useful twilight arc.
+// Both camera and reflection interpolate the same irradiance from skyView.
+void store_ice_beams(uint lut_index, float sun_height, float rain) {
+    if (lut_index < ICE_SUN_BEAM || lut_index > ICE_MOON_BEAM + 1u) return;
+    bool moon = lut_index >= ICE_MOON_BEAM;
+    float tilt = lut_index == (moon ? ICE_MOON_BEAM : ICE_SUN_BEAM) ? -ICE_TILT : ICE_TILT;
+    float beam_height = (moon ? -sun_height : sun_height) + tilt;
+    vec3 flux = moon ? FLUX_M * smoothstep(-ICE_TWILIGHT, 0.14, -sun_height) : FLUX_S;
+    // The rain deck lies below the ice. Wet air attenuates sunlight
+    // on its way in, but only the view ray crosses the liquid deck.
+    imageStore(skyViewOut, ivec2(int(lut_index), 0),
+               vec4(flux * clearBeam((ICE_BEAM_ALTITUDE - 63.0) * 0.001, beam_height, rain), 1.0));
+}
+
 void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     uint lane_index = gl_LocalInvocationIndex;
     float veil = overheadRain();
-    iceBeams(lane_index, light_elevation_sine, rain);
+    store_ice_beams(lane_index, light_elevation_sine, rain);
     // Deterministic 16x16 quadrature of E_sky/pi. The elevation measure is
     // mu dmu, and a cosine warp resolves both forward scattering lobes.
     vec4 weighted_sky = vec4(0.0);

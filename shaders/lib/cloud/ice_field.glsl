@@ -7,26 +7,24 @@ const float ICE_HORIZON = 102400.0;
 const vec2 ICE_FALL = vec2(5320.0, 232.0);
 const vec2 ICE_HEAD = vec2(5468.0, 224.0);
 
-vec2 iceAxes(vec2 horizontal_vector) {
-    return vec2(dot(horizontal_vector, vec2(0.8, 0.6)), dot(horizontal_vector, vec2(-0.6, 0.8)));
-}
-
 // RG stores Cloud Lab's upper/lower streamers at 48 m per texel.
 // B is a continuous ripple field at 16 m per texel. The weather page
 // assigns the banks. Sampling the pattern never moves a region boundary.
 struct IceRegion {
     vec2 stream_uv;
     vec2 ripple_uv;
-    vec2 amount;
-    vec2 lod;
+    float cirrus;
+    float cirrocumulus;
+    vec2 lod;   // streamers, ripples
 };
 
-IceRegion iceRegion(vec2 horizontal, float footprint, vec2 salt) {
-    vec2 travel = iceAxes(horizontal);
-    vec2 climate = icePhaseUV.zw + travel / 131072.0 + salt;
+IceRegion ice_region(vec2 horizontal, float footprint) {
+    vec2 seed_offset = weather_seed_offset();
+    vec2 travel = ICE_AXES * horizontal;
+    vec2 climate = icePhaseUV.zw + travel / float(ICE_REGION_PERIOD) + seed_offset;
     float weather_lod = log2(max(1.0, footprint / 128.0));
     vec4 weather = iceField(vec3(climate, 1.0), weather_lod);
-    vec2 material = icePhaseUV.xy + travel / 49152.0 + salt.yx;
+    vec2 material = icePhaseUV.xy + travel / float(ICE_PATTERN_PERIOD) + seed_offset.yx;
     vec2 knots = mat2(5.0, -3.0, 3.0, 5.0) * material;
     vec2 turbulence = iceField(vec3(knots, 1.0), log2(max(1.0, footprint / 8.0))).ba - 0.5;
     weather.rg = clamp(weather.rg + 0.34 * turbulence, 0.0, 1.0);
@@ -37,43 +35,44 @@ IceRegion iceRegion(vec2 horizontal, float footprint, vec2 salt) {
     // Use the broad front beneath the ice, rather than the weather at
     // the observer. Moist air with a strong water deck mutes the ice.
     vec2 origin = vec2((cloudWindow[0].xy * int(cloudResidual[0].z)) & 32767) + cloudResidual[0].xy;
-    vec2 forecast = (origin + horizontal) / 32768.0 + weather_seed_offset();
+    vec2 forecast = (origin + horizontal) / 32768.0 + seed_offset;
     float humid = sample_front(forecast + weatherDrift.xy).humidity;
     float low_cover = smoothstep(0.38, 0.72, humid);
     vec2 amount = vec2(1.0 - ripples, ripples) * (cloudy * (1.0 - 0.47 * low_cover));
     vec2 flow = weather.ba - 0.5;
     vec2 stream = material + vec2(0.047, 0.082) * flow + 0.0034 * turbulence;
     vec2 ripple = material * 3.0 + 0.055 * flow + 0.005 * turbulence;
-    return IceRegion(stream, ripple, amount, log2(max(vec2(1.0), footprint / vec2(48.0, 16.0))));
+    vec2 lod = log2(max(vec2(1.0), footprint / vec2(48.0, 16.0)));
+    return IceRegion(stream, ripple, amount.x, amount.y, lod);
 }
 
-float iceColumn(IceRegion region, vec2 offset, bool upper, float cone_width) {
+float ice_column(IceRegion region, vec2 offset, bool upper, float cone_width) {
     float column = 0.0;
-    if (region.amount.x > 0.0) {
-        vec2 uv = region.stream_uv + offset / 49152.0;
+    if (region.cirrus > 0.0) {
+        vec2 uv = region.stream_uv + offset / float(ICE_PATTERN_PERIOD);
         float lod = max(region.lod.x, log2(max(1.0, cone_width / 48.0)));
         vec2 streams = iceField(vec3(uv, 0.0), lod).rg;
-        column = 0.91 * region.amount.x * (upper ? streams.r : streams.g);
+        column = 0.91 * region.cirrus * (upper ? streams.r : streams.g);
     }
-    if (!upper && region.amount.y > 0.0) {
+    if (!upper && region.cirrocumulus > 0.0) {
         vec2 uv = region.ripple_uv + offset / 16384.0;
         float lod = max(region.lod.y, log2(max(1.0, cone_width / 16.0)));
         float mass = iceField(vec3(uv, 0.0), lod).b;
         // Cells first shrink towards their crests as air dries. The
         // remaining wisps fade without drawing the region contour.
-        float coverage = region.amount.y;
+        float coverage = region.cirrocumulus;
         column += 0.96 * coverage * mass * mix(mass * mass, 1.0, coverage);
     }
     return column * KV_ICE_DENSITY;
 }
 
-float iceRangeWeight(float distance_to_ice) {
+float ice_range_weight(float distance_to_ice) {
     return 1.0 - smoothstep(42000.0, ICE_HORIZON, distance_to_ice);
 }
 
 // Sparse columns transmit more light through the gaps than a uniform slab
 // of the same mass. Use the same oblique-ray response for view and light.
-float icePathDepth(float column, float path) {
+float ice_path_depth(float column, float path) {
     return column * path * inversesqrt(1.0 + 0.084 * path * path);
 }
 
@@ -91,8 +90,8 @@ float incidentIceDepth(vec3 origin, vec3 light) {
     float distance_to_ice = 2.0 * climb / (slope + incidence);
     if (distance_to_ice >= ICE_HORIZON) return 0.0;
     float disk_width = 2.0 * SUN_RADIUS * distance_to_ice * inversesqrt(incidence);
-    IceRegion region = iceRegion(origin.xz + light.xz * distance_to_ice, disk_width, weather_seed_offset());
-    vec2 shift = iceAxes(light.xz) * (0.5 * (head_center - fall_center) / incidence);
-    float column = iceColumn(region, -shift, false, disk_width) + iceColumn(region, shift, true, disk_width);
-    return iceRangeWeight(distance_to_ice) * icePathDepth(column, 1.0 / incidence);
+    IceRegion region = ice_region(origin.xz + light.xz * distance_to_ice, disk_width);
+    vec2 shift = ICE_AXES * light.xz * (0.5 * (head_center - fall_center) / incidence);
+    float column = ice_column(region, -shift, false, disk_width) + ice_column(region, shift, true, disk_width);
+    return ice_range_weight(distance_to_ice) * ice_path_depth(column, 1.0 / incidence);
 }

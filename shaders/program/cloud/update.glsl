@@ -15,6 +15,17 @@ ivec2 periodicOrigin(ivec2 position, int period) {
     return remainder + ivec2(lessThan(remainder, ivec2(0))) * period;
 }
 
+// Apply ICE_AXES in integer fifths before converting the wrapped camera
+// position to float. This preserves texture phase at the world border.
+vec4 ice_coordinates(float seconds) {
+    ivec2 eye = cameraPositionInt.xz;
+    ivec2 fifths = ivec2(4 * eye.x + 3 * eye.y, -3 * eye.x + 4 * eye.y);
+    vec2 residual = ICE_AXES * cameraPositionFract.xz;
+    vec2 pattern = vec2(periodicOrigin(fifths, 5 * ICE_PATTERN_PERIOD)) * 0.2 + residual - seconds * ICE_WIND;
+    vec2 region = vec2(periodicOrigin(fifths, 5 * ICE_REGION_PERIOD)) * 0.2 + residual - seconds * ICE_REGION_WIND;
+    return fract(vec4(pattern / float(ICE_PATTERN_PERIOD), region / float(ICE_REGION_PERIOD)));
+}
+
 void main() {
 #ifdef RESET_CLIPMAP
     validCloudState = 0;
@@ -63,13 +74,7 @@ void main() {
     lastThunder = thunderStrength;
     detailOrigin = vec2(periodicOrigin(origin, 1000)) + residual;
     updraftTurns = fract(simulation_time / 384.0);
-    // Rotate in integer fifths to preserve the exact phase at the world border.
-    ivec2 camera_cell = cameraPositionInt.xz;
-    ivec2 axes = ivec2(4 * camera_cell.x + 3 * camera_cell.y, -3 * camera_cell.x + 4 * camera_cell.y);
-    vec2 rotated_offset = mat2(0.8, -0.6, 0.6, 0.8) * cameraPositionFract.xz;
-    icePhaseUV = fract(vec4(vec2(periodicOrigin(axes, 245760)) * 0.2 + rotated_offset - simulation_time * vec2(31.0, -2.0),
-                            vec2(periodicOrigin(axes, 655360)) * 0.2 + rotated_offset - simulation_time * vec2(18.0, 3.0))
-                       / vec4(49152.0, 49152.0, 131072.0, 131072.0));
+    icePhaseUV = ice_coordinates(simulation_time);
     weatherDrift = fract(vec4(3.3, -1.4, -2.1, 2.8) * (simulation_time / 32768.0));
     // Precipitation and lightning share the weather column even when
     // clouds are hidden. Fade particles as the observer crosses the deck.

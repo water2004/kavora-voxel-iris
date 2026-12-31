@@ -22,8 +22,8 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
     vec2 detailOrigin;
     float updraftTurns;
     float precipitationCeiling; // metres relative to the eye
-    vec4 icePhaseUV;
-    vec4 weatherDrift;
+    vec4 icePhaseUV;    // XY carries the ice texture, ZW its regional weather map
+    vec4 weatherDrift;  // two independent wind offsets in normalized FFT coordinates
     vec3 previousSun;
     int refreshOpticalDepth;
     int cloudRelight;
@@ -58,6 +58,14 @@ const vec2 CLOUD_BEAM_HEIGHTS = vec2(224.0, 1764.0);
 // to moon shadows. Hand over when both liquid probes are dark.
 const float LIQUID_TWILIGHT = -0.061;
 
+// Each light has two adjacent sky-view texels spanning the change in
+// incidence angle across a high cloud bank near the horizon.
+const uint ICE_SUN_BEAM = 9u;
+const uint ICE_MOON_BEAM = 11u;
+const float ICE_BEAM_ALTITUDE = 5504.0;  // metres above world zero
+const float ICE_TILT = 0.0062;
+const float ICE_TWILIGHT = -0.074;
+
 vec3 cloudLight() {
     vec3 sun = sunDir();
     return sun.y < LIQUID_TWILIGHT ? -sun : sun;
@@ -71,7 +79,7 @@ const int cloudQuality = KV_CLOUD_QUALITY;
 // simulationDelta already includes the user's wind speed. Both history
 // lookups need displacement in blocks over this frame, including at zero wind.
 vec2 cloud_displacement(float altitude) {
-    vec2 velocity = mix(CLOUD_WIND, vec2(26.0, 17.0), smoothstep(3300.0, 5100.0, altitude));
+    vec2 velocity = mix(CLOUD_WIND, transpose(ICE_AXES) * ICE_WIND, smoothstep(3300.0, 5100.0, altitude));
     return velocity * simulationDelta;
 }
 

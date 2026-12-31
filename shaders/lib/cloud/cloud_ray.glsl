@@ -368,7 +368,7 @@ vec4 traceDecks(vec3 ray_direction, float max_distance, vec2 jitter, bool reflec
     vec4 liquid_clouds = traceCumulus(ray_direction, max_distance, jitter, reflection, mean_distance);
     if (liquid_clouds.a > 0.999 && ray_direction.y > 0.0) return liquid_clouds;
     float ice_distance;
-    vec4 ice_clouds = iceVeil(ray_direction, max_distance, ice_distance);
+    vec4 ice_clouds = trace_ice_clouds(ray_direction, max_distance, ice_distance);
     if (ice_clouds.a <= 0.0) return liquid_clouds;
     bool behind = mean_distance > 0.0 && ice_distance > mean_distance;
     vec4 combined = behind ? liquid_clouds + (1.0 - liquid_clouds.a) * ice_clouds
