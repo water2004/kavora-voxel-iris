@@ -186,8 +186,15 @@ void main() {
     // Blend forward-rendered particles, enchantment glint, beacon beams, and selection lines on top.
     vec4 forward_overlay = textureLod(colortex8, sceneUV(uv), 0.0);
     float visible = 1.0 - saturate(forward_overlay.a);
-    hdr_color = hdr_color * visible + forward_overlay.rgb;
-    scatter_out = vec4(clamp(scatter * visible, vec3(0.0), vec3(4096.0)), 0.0);
+    // Additive light has no surface to reproject. Keep it out of the
+    // background's history, alongside the current frame's air light.
+    if (forward_overlay.a == 0.0) {
+        scatter += forward_overlay.rgb;
+    } else {
+        hdr_color = hdr_color * visible + forward_overlay.rgb;
+        scatter *= visible;
+    }
+    scatter_out = vec4(clamp(scatter, vec3(0.0), vec3(4096.0)), 0.0);
 
     composed_hdr_out = vec4(clamp(hdr_color, vec3(0.0), vec3(4096.0)), motion_tag);
 }

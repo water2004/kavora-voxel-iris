@@ -32,21 +32,31 @@ vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incid
 }
 
 #ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
+#include "/program/forward/particle_ids.glsl"
 in vec2 mc_Entity;
+out vec2 sprite_position;
+flat out int particle_kind;
 #endif
 
 void main() {
     vec4 camera_space_pos = init_forward_vertex();
+    vec3 pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
 #ifdef IRIS_PARTICLE_PROPERTIES_SUPPORT
-    // Some game versions spawn rain particles even with weather particles off.
-    if (is_overworld && mc_Entity.x == 1.0 && rainStrength > 0.0) {
+    particle_kind = int(mc_Entity.x);
+    // The rain field creates its own splashes. Keep other water particles.
+    if (is_overworld && particle_kind == RAIN_SPLASH && rainStrength > 0.0) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    if (is_firework(particle_kind)) {
+        // Opposite corners of a particle quad are two vertices apart.
+        int corner = gl_VertexID & 3;
+        sprite_position = vec2(corner < 2 ? 1.0 : -1.0, corner == 0 || corner == 3 ? 1.0 : -1.0);
+        vertex_illumination = apply_underwater_particle_transport(pos_relative_to_camera, vec3(1.0));
         return;
     }
 #endif
     vec2 block_and_sky_light = vertex_light_levels();
-    vec3 pos_relative_to_camera = (gbufferModelViewInverse * camera_space_pos).xyz;
-
     vec3 light = compute_forward_light(pos_relative_to_camera, block_and_sky_light, vec3(0.0, 1.0, 0.0), 0.28);
     if (block_and_sky_light.x >= 1.0) light = max(light, vec3(1.0));
     vertex_illumination = apply_underwater_particle_transport(pos_relative_to_camera, light);

@@ -5,7 +5,7 @@ in vec4 vertex_illumination;
 uniform sampler2D gtexture;
 uniform float alphaTestRef;
 
-// Textured forward-lit geometry (particles, damaged block overlay, generic textured quads).
+// Textured forward-lit geometry (damaged block overlay, generic textured quads).
 /* RENDERTARGETS: 8 */
 layout(location = 0) out vec4 forward_layer_out;
 

@@ -37,7 +37,7 @@ const bool colortex21Clear = false;
 const int colortex22Format = RGBA32F;
 */
 const bool colortex22Clear = false;
-/* Opaque receiver motion, history class and light changes at the hit pixel.
+/* Interface depth during particle drawing, then receiver motion, history class and light changes.
 const int colortex23Format = RGBA8;
 */
 const bool colortex23Clear = false;
