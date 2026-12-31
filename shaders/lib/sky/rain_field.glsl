@@ -3,6 +3,11 @@
 #include "/lib/core/bindings.glsl"
 const int WEATHER_WIDTH = 32;
 const int WEATHER_COLUMNS = WEATHER_WIDTH * WEATHER_WIDTH;
+// A 16-block square stores the slope and its time derivative in two planes.
+// The narrowest ring spans five texels even for the smallest drops.
+const int RIPPLE_SIDE = 1024;
+const float RIPPLE_TEXELS_PER_BLOCK = float(RIPPLE_SIDE) / 16.0;
+const int RIPPLE_PLANE = RIPPLE_SIDE * RIPPLE_SIDE;
 const uint NO_PRECIPITATION = 0u;
 const uint RAIN_COLUMN = 1u;
 const uint SNOW_COLUMN = 2u;
@@ -20,11 +25,11 @@ layout(std430, binding = KV_BIND_RAIN_FIELD) buffer RainField {
 
 // Keep at least half a block of storage beyond the visible disc as the eye moves.
 vec2 rain_texel_center(vec2 position, vec2 eye) {
-    return (position - (floor(eye) + 0.5)) * 32.0 + 256.0;
+    return (position - (floor(eye) + 0.5)) * RIPPLE_TEXELS_PER_BLOCK + 0.5 * float(RIPPLE_SIDE);
 }
 
 int slopeIndex(ivec2 column) {
-    return column.y * 512 + column.x;
+    return column.y * RIPPLE_SIDE + column.x;
 }
 
 int weather_column_index(ivec2 offset) {

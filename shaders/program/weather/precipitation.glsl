@@ -30,10 +30,23 @@ uint slopePair(vec2 slope, float scale) {
 
 const float ripple_lifetime = 0.65;
 
+// Each incoming drop can land once. Share its crest with the workgroup
+// so a single old, wide ring doesn't keep the entire group waiting.
+struct RainRipple {
+    vec2 center;
+    float front;
+    float width;
+    float speed;
+    float amplitude;
+    float amplitude_rate;
+};
+shared RainRipple ripples[gl_WorkGroupSize.x * gl_WorkGroupSize.y];
+shared uint ripple_count;
+
 // Use the two sides of one travelling crest for the reflected and
 // refracted images. Both the slope and its derivative vanish at the rim.
 // The time derivative drives the same optical motion as the wind waves.
-void ripple(vec2 point, float age, float strength, float drop_size) {
+void queue_ripple(vec2 point, float age, float strength, float drop_size) {
     const float rise = 0.065;
     float attack = smoothstep(0.0, rise, age);
     float decay = 1.0 - smoothstep(rise, ripple_lifetime, age);
@@ -44,32 +57,44 @@ void ripple(vec2 point, float age, float strength, float drop_size) {
     float amplitude_rate = energy * 6.0 * (attack_time * (1.0 - attack_time) / rise
                                           - decay_time * (1.0 - decay_time) / (ripple_lifetime - rise));
     float speed = mix(0.32, 0.44, drop_size);
-    float front = 0.035 + age * speed;
-    float width = mix(0.077, 0.100, drop_size);
+    float width = mix(0.040, 0.053, drop_size);
+    float front = 0.5 * width + age * speed;
     vec2 center = rain_texel_center(point, eye_in_grid().xz);
-    vec2 extent = vec2(32.0 * (front + width));
-    ivec2 low = max(ivec2(0), ivec2(ceil(center - extent - 0.5)));
-    ivec2 high = min(ivec2(511), ivec2(floor(center + extent - 0.5)));
-    for (int row = low.y; row <= high.y; row++)
-        for (int column = low.x; column <= high.x; column++) {
-            vec2 delta = (vec2(column, row) + 0.5 - center) / 32.0;
+    float extent = (front + width) * RIPPLE_TEXELS_PER_BLOCK;
+    if (any(lessThan(center + extent, vec2(0.0))) || any(greaterThan(center - extent, vec2(RIPPLE_SIDE)))) return;
+    uint index = atomicAdd(ripple_count, 1u);
+    ripples[index] = RainRipple(center, front, width, speed, amplitude, amplitude_rate);
+}
+
+void draw_ripple(RainRipple ring) {
+    float extent = (ring.front + ring.width) * RIPPLE_TEXELS_PER_BLOCK;
+    ivec2 low = max(ivec2(0), ivec2(ceil(ring.center - extent - 0.5)));
+    ivec2 high = min(ivec2(RIPPLE_SIDE - 1), ivec2(floor(ring.center + extent - 0.5)));
+    ivec2 first = low + ivec2(gl_LocalInvocationID.xy);
+    ivec2 stride = ivec2(gl_WorkGroupSize.xy);
+    for (int row = first.y; row <= high.y; row += stride.y)
+        for (int column = first.x; column <= high.x; column += stride.x) {
+            vec2 delta = (vec2(column, row) + 0.5 - ring.center) / RIPPLE_TEXELS_PER_BLOCK;
             float radius = length(delta);
-            float offset = (radius - front) / width;
+            float offset = (radius - ring.front) / ring.width;
             float window = 1.0 - offset * offset;
             if (window <= 0.0) continue;
 
             // Height follows (1 - offset²)^4. Its radial derivative rises
             // inside the crest and falls outside. Peak slope is at ±1/√7.
-            vec2 radial = delta / max(1.0 / 32.0, radius);
+            vec2 radial = delta / max(1.0 / RIPPLE_TEXELS_PER_BLOCK, radius);
             float slope_scale = -4.2013 * window * window;
             float slope = slope_scale * window * offset;
-            float slope_rate = slope_scale * (1.0 - 7.0 * offset * offset) * (-speed / width);
-            vec2 gradient = radial * (amplitude * slope);
-            vec2 velocity = radial * (amplitude_rate * slope + amplitude * slope_rate);
+            float slope_rate = slope_scale * (1.0 - 7.0 * offset * offset) * (-ring.speed / ring.width);
+            vec2 gradient = radial * (ring.amplitude * slope);
+            vec2 velocity = radial * (ring.amplitude_rate * slope + ring.amplitude * slope_rate);
             uint packed_slope = slopePair(gradient, 16384.0);
             uint packed_velocity = slopePair(velocity, 1024.0);
-            if (packed_slope != 0u) atomicAdd(slopes[slopeIndex(ivec2(column, row))], packed_slope);
-            if (packed_velocity != 0u) atomicAdd(slopes[slopeIndex(ivec2(column, row + 512))], packed_velocity);
+            // Add signed gradients before reconstructing the normal, so
+            // crossing waves can reinforce or cancel one another.
+            int texel = slopeIndex(ivec2(column, row));
+            if (packed_slope != 0u) atomicAdd(slopes[texel], packed_slope);
+            if (packed_velocity != 0u) atomicAdd(slopes[texel + RIPPLE_PLANE], packed_velocity);
         }
 }
 
@@ -78,8 +103,7 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     float distance_to_camera = length(impact_position - eye_in_grid());
     float fade = (1.0 - smoothstep(0.67 * radius, radius, distance_to_camera)) * rainStrength;
     if (fade <= 0.001) return;
-    if (KV_RIPPLES > 0.0 && seed.w > 0.44)
-        ripple(impact_position.xz, age, fade, seed.w);
+    if (KV_RIPPLES > 0.0) queue_ripple(impact_position.xz, age, fade, seed.w);
     if (KV_SPLASHES == 0.0 || age > 0.234 || distance_to_camera > 7.0) return;
     float splash_height = age * (1.15 - 4.905 * age);
     vec2 side = vec2(cos(6.283 * seed.z), sin(6.283 * seed.z)) * 0.52 * age;
@@ -111,26 +135,28 @@ bool intercepted(vec3 impact_position, ivec2 column, int height, float speed) {
     return false;
 }
 
-void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lane) {
-    if (lane >= 36u) return;
+void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed) {
     // During the .65 s shown after impact, both wind components move
     // less than one metre. Invert each candidate's height independently.
     for (int candidate = 0; candidate < 4; candidate++) {
         ivec2 column = cell - ivec2(candidate & 1, candidate >> 1);
         WeatherColumn hit = precipitationAt(column);
         float elapsed_time = clock - (base.y - float(hit.roof_height)) / speed;
-        if (hit.kind != RAIN_COLUMN || elapsed_time < 0.0 || elapsed_time > 0.67) continue;
+        const float water_inset = 1.0 / 9.0;
+        if (hit.kind != RAIN_COLUMN || elapsed_time < 0.0 || elapsed_time > ripple_lifetime + water_inset / speed)
+            continue;
         ivec3 ground = ivec3(column.x, hit.roof_height - 1, column.y);
         uvec2 block = load_voxel(ground);
         bool water = voxel_kind(block) == KV_WATER;
         if (!water && (voxel_kind(block) != KV_SOLID || cell_light_fraction(block.x) > 0.0)) continue;
-        float impact_time = (base.y - float(hit.roof_height) + (water ? 1.0 / 9.0 : 0.0)) / speed;
+        float impact_time = (base.y - float(hit.roof_height) + (water ? water_inset : 0.0)) / speed;
         float age = clock - impact_time;
         if (age < 0.0 || age >= ripple_lifetime) continue;
         vec3 impact_position = base + impact_time * vec3(RAIN_WIND.x, -speed, RAIN_WIND.y);
         if (any(notEqual(ivec2(floor(impact_position.xz)), column))) continue;
-        if (!intercepted(impact_position, column, hit.roof_height, speed))
-            splash(impact_position, age, ground, seed);
+        if (intercepted(impact_position, column, hit.roof_height, speed)) continue;
+        splash(impact_position, age, ground, seed);
+        return;
     }
 }
 
@@ -168,7 +194,7 @@ void launch_particle(int rain_radius) {
     float height_offset = base - speed * clock - eye_in_grid().y;
     vec3 start = vec3(horizontal_offset.x, height_offset, horizontal_offset.y);
     if (!snow && (KV_SPLASHES != 0.0 || KV_RIPPLES > 0.0))
-        impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed, lane);
+        impact(cell, vec3(launch.x, base, launch.y), clock, speed, seed);
     if (!snow && KV_RAIN_OPACITY == 0.0) return;
     float above_roof = eye_in_grid().y + height_offset - float(column.roof_height);
     if (above_roof < 0.0 || height_offset >= precipitationCeiling) return;
@@ -206,9 +232,14 @@ void main() {
     int rain_radius = int(columnRadius);
     if (rain_radius == 0 || precipitationCeiling <= -float(rain_radius)
         || any(greaterThanEqual(gl_WorkGroupID.xy, uvec2(2 * rain_radius + 5)))) return;
-    if (gl_LocalInvocationIndex == 0u) crystal_mask = 0u;
+    if (gl_LocalInvocationIndex == 0u) {
+        crystal_mask = 0u;
+        ripple_count = 0u;
+    }
     barrier();
     launch_particle(rain_radius);
     barrier();
+    for (uint index = 0u; index < ripple_count; ++index)
+        draw_ripple(ripples[index]);
     draw_crystals();
 }
