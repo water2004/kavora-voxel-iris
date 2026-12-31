@@ -1,3 +1,4 @@
+#include "/lib/core/bindings.glsl"
 #include "/lib/core/view.glsl"
 #include "/lib/core/targets.glsl"
 #include "/lib/post/film.glsl"

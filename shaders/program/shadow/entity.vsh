@@ -1,3 +1,4 @@
+#include "/lib/surface/emitter_material.glsl"
 #include "/program/shadow/common_vertex.glsl"
 #include "/lib/world/item_capture.glsl"
 

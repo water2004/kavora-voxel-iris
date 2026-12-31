@@ -20,7 +20,7 @@ uint voxel_kind(uvec2 voxel) {
     if (thin_cover(cell_class(voxel.x))) return KV_THIN;
     if (material_id == MAT_LEAVES) return KV_LEAVES;
     if (is_glass_block(material_id)) return KV_GLASS;
-    if (material_id == MAT_FOLIAGE || coral(material_id)) return KV_THIN;
+    if (material_id == MAT_FOLIAGE || is_coral(material_id)) return KV_THIN;
     uvec3 axes = unpack_model_axes(voxel.y);
     ivec3 span = findMSB(axes) - findLSB(axes);
     if (all(greaterThan(axes, uvec3(0u)))) {

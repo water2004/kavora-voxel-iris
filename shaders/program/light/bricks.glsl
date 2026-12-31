@@ -70,7 +70,7 @@ bool publish_lamp(ivec3 cell, uint slot, uvec2 voxel, uint kind, uint lane) {
         uint bit = 1u << (lane & 31u);
         atomicOr(emitter_mask[lane >> 5u], bit);
         BlockLamp source = placed ? block_lamp(voxel) : item_lamp(item);
-        if (placed && !is_foliage(cell_material(voxel.x)) && !coral(cell_material(voxel.x)))
+        if (placed && !is_foliage(cell_material(voxel.x)) && !is_coral(cell_material(voxel.x)))
             source.shape = painted_aperture(cell, voxel.y, source.shape);
         if (prepare_lamp(cell, source, aperture_changed) > 0.0)
             atomicOr(extended_mask[lane >> 5u], bit);

@@ -1,5 +1,6 @@
 #ifndef KV_VIEW
 #define KV_VIEW
+#include "/lib/core/settings.glsl"
 #include "/lib/core/math.glsl"
 #include "/lib/core/projection.glsl"
 

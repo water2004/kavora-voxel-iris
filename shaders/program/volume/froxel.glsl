@@ -1,3 +1,4 @@
+#include "/lib/light/field.glsl"
 #include "/lib/light/daylight.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/sky/lightning.glsl"

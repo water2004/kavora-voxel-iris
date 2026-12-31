@@ -1,3 +1,4 @@
+#include "/lib/light/field.glsl"
 #include "/lib/core/gbuffer.glsl"
 #include "/lib/temporal/surface_tag.glsl"
 #include "/lib/core/scene_depth.glsl"

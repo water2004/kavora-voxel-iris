@@ -1,5 +1,6 @@
 #ifndef KV_LIGHTING
 #define KV_LIGHTING
+#include "/lib/light/field.glsl"
 #include "/lib/light/sun_visibility.glsl"
 #include "/lib/light/lobe.glsl"
 #include "/lib/light/specular.glsl"

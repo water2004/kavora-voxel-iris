@@ -1,5 +1,7 @@
 #ifndef KV_LAMP_CACHE_STORAGE
 #define KV_LAMP_CACHE_STORAGE
+#include "/lib/core/bindings.glsl"
+#include "/lib/surface/emission.glsl"
 #include "/lib/world/directory.glsl"
 // A tile can be rebuilt without changing any light at its receivers.
 const uint lamp_field_changed = 16u;

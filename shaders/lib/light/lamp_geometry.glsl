@@ -1,5 +1,6 @@
 #ifndef KV_LAMP_GEOMETRY
 #define KV_LAMP_GEOMETRY
+#include "/lib/surface/emission.glsl"
 #include "/lib/core/cell.glsl"
 
 // Center is relative to the cell corner. A sheet has a fixed projection
@@ -27,7 +28,7 @@ LampGeometry model_geometry(int material, uint model) {
 
     ivec3 lower = findLSB(axes), upper = findMSB(axes);
     ivec3 span = upper - lower;
-    bool sprite = is_foliage(material) || coral(material) || crystal(material);
+    bool sprite = is_foliage(material) || is_coral(material) || is_amethyst_growth(material);
     // A buried cube may submit only its exposed side. Do not move its
     // source as neighbours hide or reveal faces.
     bool boundary_only = all(equal(axes & 254u, uvec3(0u)));
@@ -65,7 +66,8 @@ BlockLamp block_lamp(int block_class, uint model, float normalized_level, vec3 t
 }
 
 BlockLamp block_lamp(uvec2 voxel) {
-    return block_lamp(cell_class(voxel.x), voxel.y, cell_light_fraction(voxel.x), emitter_tint(voxel.x));
+    vec3 tint = emitter_tint(cell_material(voxel.x), cell_color(voxel.x));
+    return block_lamp(cell_class(voxel.x), voxel.y, cell_light_fraction(voxel.x), tint);
 }
 
 LampGeometry take_lamp_part(inout BlockLamp lamp) {

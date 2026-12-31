@@ -2,27 +2,21 @@
 #define KV_EMITTER_MATERIAL
 #include "/lib/core/settings.glsl"
 #include "/lib/core/materials.glsl"
-bool crystal(int material_id) {
-    return material_id >= MAT_SMALL_BUD && material_id <= MAT_AMETHYST_CLUSTER;
-}
-
-bool coral(int material_id) {
-    return material_id >= MAT_BRAIN_CORAL && material_id <= MAT_TUBE_FAN;
-}
 
 // The optional glow for coral and amethyst affects two different things.
 // This mask controls the visible surface. The light level below controls
 // the illumination cast onto neighbors, in Minecraft's 0..15 units.
 float default_emission_mask(int material_id) {
-    if (enable_coral_glow && coral(material_id)) return 0.035;
-    if (enable_amethyst_glow && crystal(material_id))
+    if (enable_coral_glow && is_coral(material_id)) return 0.035;
+    if (enable_amethyst_glow && is_amethyst_growth(material_id))
         return vec4(0.025, 0.032, 0.04, 0.05)[material_id - MAT_SMALL_BUD];
     return 0.0;
 }
 
 float vanilla_lamp_level(int material_id, float vanilla_level) {
-    if (coral(material_id)) return 0.0;
-    if (crystal(material_id)) return float(material_id - MAT_SMALL_BUD + 1 + int(material_id >= MAT_LARGE_BUD));
+    if (is_coral(material_id)) return 0.0;
+    if (is_amethyst_growth(material_id))
+        return float(material_id - MAT_SMALL_BUD + 1 + int(material_id >= MAT_LARGE_BUD));
     return clamp(vanilla_level, 0.0, 15.0);
 }
 
@@ -32,7 +26,7 @@ bool is_panel_light(int material_id) {
 }
 
 float enhanced_lamp_level(int material_id) {
-    return crystal(material_id) ? float(material_id - MAT_SMALL_BUD + 8) : 9.0;
+    return is_amethyst_growth(material_id) ? float(material_id - MAT_SMALL_BUD + 8) : 9.0;
 }
 
 float emitted_light_level(int material_id, float vanilla_level) {
@@ -59,7 +53,7 @@ vec3 mapped_lamp_color(int material_id) {
     if (material_id == MAT_TEAL_LIGHT || material_id == MAT_VERDANT_FROGLIGHT)
         return vec3(0.384, 0.961, 0.784);                                       // Copper torch, verdant froglight
     if (material_id == MAT_PEARLESCENT_FROGLIGHT) return vec3(0.97, 0.72, 1.0); // Pearlescent froglight
-    if (crystal(material_id)) return vec3(0.65, 0.35, 1.0);                     // Amethyst buds & clusters
+    if (is_amethyst_growth(material_id)) return vec3(0.65, 0.35, 1.0);                     // Amethyst buds & clusters
     if (material_id >= MAT_BRAIN_FAN && material_id <= MAT_TUBE_FAN)
         material_id -= MAT_BRAIN_FAN - MAT_BRAIN_CORAL; // Coral fans share coral colors
     if (material_id == MAT_BRAIN_CORAL) return vec3(1.0, 0.318, 0.518);
@@ -87,9 +81,9 @@ vec3 normalized_sprite_tint(vec3 srgb_color) {
 vec3 mapped_lamp_flux(int material_id) {
     float power = 1.0;
     if (material_id == MAT_END_ROD) power = 0.20;
-    if (crystal(material_id) && default_emission_mask(material_id) > 0.0)
+    if (is_amethyst_growth(material_id) && default_emission_mask(material_id) > 0.0)
         power = vec4(0.32, 0.34, 0.36, 0.38)[material_id - MAT_SMALL_BUD];
-    if (coral(material_id)) power = 0.40;
+    if (is_coral(material_id)) power = 0.40;
     return mapped_lamp_color(material_id) * power;
 }
 

@@ -1,3 +1,4 @@
+#include "/lib/light/field.glsl"
 #include "/lib/core/procedural_seed.glsl"
 #include "/lib/world/scene.glsl"
 #include "/lib/light/daylight.glsl"

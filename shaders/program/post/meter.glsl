@@ -1,3 +1,4 @@
+#include "/lib/core/bindings.glsl"
 #include "/lib/sky/lightning.glsl"
 #include "/lib/core/frame_history.glsl"
 #include "/lib/post/local_exposure.glsl"

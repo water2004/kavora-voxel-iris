@@ -1,5 +1,6 @@
 #ifndef KV_HELD_LIGHTS
 #define KV_HELD_LIGHTS
+#include "/lib/surface/emission.glsl"
 #include "/lib/core/cell.glsl"
 uniform int heldBlockLightValue, heldBlockLightValue2, heldItemId, heldItemId2;
 // Inventory contents persist in spectator mode even though the hands and

@@ -2,9 +2,9 @@
 #define KV_CELLS
 #include "/lib/core/view.glsl"
 #include "/lib/water/dye.glsl"
+
 const uint KV_UNKNOWN = 0u, KV_AIR = 1u, KV_SOLID = 2u, KV_WATER = 3u, KV_LEAVES = 4u, KV_GLASS = 5u,
            KV_PARTIAL = 6u, KV_THIN = 7u;
-#include "/lib/surface/emission.glsl"
 
 // One cell per block. The window scrolls in whole tiles, which also
 // defines the guaranteed overlap used by every near-field receiver.
@@ -162,10 +162,6 @@ float cell_light_fraction(uint packed_cell) {
 
 vec3 cell_color(uint packed_cell) {
     return vec3((uvec3(packed_cell) >> uvec3(12, 6, 0)) & 63u) / 63.0;
-}
-
-vec3 emitter_tint(uint packed_cell) {
-    return emitter_tint(cell_material(packed_cell), cell_color(packed_cell));
 }
 
 // Fraction of light transmitted through a voxel cell during GI / shadow ray marching (1 = air, 0 = opaque solid).

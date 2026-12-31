@@ -104,6 +104,14 @@ bool indexed_lamp(int material_id, bool emits_light) {
     return emits_light && material_id != MAT_LAVA && material_id != MAT_ENTITY;
 }
 
+bool is_amethyst_growth(int material_id) {
+    return material_id >= MAT_SMALL_BUD && material_id <= MAT_AMETHYST_CLUSTER;
+}
+
+bool is_coral(int material_id) {
+    return material_id >= MAT_BRAIN_CORAL && material_id <= MAT_TUBE_FAN;
+}
+
 bool is_foliage(int id) {
     return id == MAT_LEAVES || id == MAT_FOLIAGE;
 }

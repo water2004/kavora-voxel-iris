@@ -1,6 +1,7 @@
 #ifndef KV_SURFACE_FINISH
 #define KV_SURFACE_FINISH
 #include "/lib/core/math.glsl"
+#include "/lib/core/materials.glsl"
 
 // Perceptual roughness, linear reflectance at normal incidence and porosity.
 // These defaults apply to unannotated art, including missing LabPBR channels.

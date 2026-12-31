@@ -48,7 +48,7 @@ void main() {
     if (in_voxel_window(voxel_cell)) {
         bool water = is_water_material(material_id);
         if (detailed_block_shadows && !water && !thin_cover(block_class)
-            && !is_foliage(material_id) && !is_glass_block(material_id) && !coral(material_id))
+            && !is_foliage(material_id) && !is_glass_block(material_id) && !is_coral(material_id))
             record_corner(voxel_cell, at_midBlock.xyz, texture_uv);
         // Each wall owns the face looking into this cell. Ignore the
         // duplicate back of a sheet so it cannot replace the opposite wall.

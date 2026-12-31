@@ -1,5 +1,6 @@
 #ifndef KV_ITEM_CAPTURE
 #define KV_ITEM_CAPTURE
+#include "/lib/core/bindings.glsl"
 #include "/lib/world/directory.glsl"
 
 // Iris has an item type but no instance ID. Shadow vertices contribute

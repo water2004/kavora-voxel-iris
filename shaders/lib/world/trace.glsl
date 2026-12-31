@@ -142,7 +142,7 @@ bool trace_world_ray(vec3 ray_origin, vec3 ray_direction, float reach, int query
             uvec2 voxel = load_voxel(cell);
             int material_id = cell_material(voxel.x);
             if (attached_faces(cell_class(voxel.x)) || material_id == MAT_FOLIAGE
-                || crystal(material_id) || coral(material_id)) {
+                || is_amethyst_growth(material_id) || is_coral(material_id)) {
                 if (cutout_hit(ray, cell, voxel, walk.entry_distance, segment_end, surface_hit)) return true;
             } else if (walk.entry_distance > 0.0 || exiting_glass) {
                 float hit_distance = walk.entry_distance;

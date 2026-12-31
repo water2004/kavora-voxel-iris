@@ -1,6 +1,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(8, 320, 1);
 
+#include "/lib/light/field.glsl"
 #include "/lib/world/scene.glsl"
 #include "/lib/light/daylight.glsl"
 #include "/lib/light/lattice.glsl"
@@ -79,8 +80,8 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
         flux += illumination.direct * cosine * sun_transmission;
     }
     vec3 albedo = cell_color(voxel.x);
-    vec3 outgoing =
-        min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * emitter_tint(voxel.x) * cell_light_fraction(voxel.x) * 0.06;
+    vec3 tint = emitter_tint(cell_material(voxel.x), albedo);
+    vec3 outgoing = min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * tint * cell_light_fraction(voxel.x) * 0.06;
     if (kind == KV_LEAVES && !submerged) outgoing += albedo * albedo * foliage_skylight(face_normal, sky_access);
     return min(vec3(3.0), outgoing);
 }

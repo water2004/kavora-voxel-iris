@@ -1,3 +1,4 @@
+#include "/lib/surface/emission.glsl"
 #include "/lib/surface/finish.glsl"
 #include "/lib/surface/wetness.glsl"
 #include "/lib/water/medium.glsl"

@@ -1,8 +1,5 @@
 #ifndef KV_MATH
 #define KV_MATH
-#include "/lib/core/settings.glsl"
-#include "/lib/core/materials.glsl"
-#include "/lib/core/bindings.glsl"
 
 float saturate(float value) {
     return clamp(value, 0.0, 1.0);

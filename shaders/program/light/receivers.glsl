@@ -1,3 +1,4 @@
+#include "/lib/core/bindings.glsl"
 #include "/lib/core/gbuffer.glsl"
 #include "/lib/core/scene_depth.glsl"
 #include "/lib/light/lamp_cache.glsl"

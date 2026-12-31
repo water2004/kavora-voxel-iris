@@ -1,5 +1,6 @@
 #ifndef KV_WORLD_DIRECTORY
 #define KV_WORLD_DIRECTORY
+#include "/lib/core/bindings.glsl"
 #include "/lib/core/cell.glsl"
 #include "/lib/core/storage.glsl"
 

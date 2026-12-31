@@ -1,5 +1,6 @@
 #ifndef KV_FRAME_HISTORY
 #define KV_FRAME_HISTORY
+#include "/lib/core/bindings.glsl"
 #include "/lib/core/view.glsl"
 
 // The upscaler supplies only this frame's jitter. Store the offset used

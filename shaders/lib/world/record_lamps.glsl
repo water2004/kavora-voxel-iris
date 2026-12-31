@@ -1,3 +1,4 @@
+#include "/lib/surface/emitter_material.glsl"
 #include "/lib/world/regional_lamps.glsl"
 #include "/lib/world/face_material.glsl"
 

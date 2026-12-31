@@ -1,9 +1,7 @@
 #ifndef KV_DAYLIGHT
 #define KV_DAYLIGHT
-#include "/lib/core/cell.glsl"
 #include "/lib/sky/sky_air.glsl"
 #include "/lib/sky/climate.glsl"
-#include "/lib/light/field.glsl"
 
 // Beam visibility controls sharp highlights. A blocked path through a
 // thin crown can still illuminate another leaf diffusely. Coverage marks

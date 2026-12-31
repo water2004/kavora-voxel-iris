@@ -1,6 +1,7 @@
 // Highest area coverage wins. A single word per output pixel survives
 // until final, where a bead can refract the resolved scene without
 // introducing rain motion into the temporal history.
+#include "/lib/core/bindings.glsl"
 #include "/lib/sky/lightning.glsl"
 layout(std430, binding = KV_BIND_WEATHER_PX) buffer WeatherPixels {
     uint weather_pixels[];

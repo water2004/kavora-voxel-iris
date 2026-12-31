@@ -1,5 +1,6 @@
 #ifndef KV_CLOUD_STATE
 #define KV_CLOUD_STATE
+#include "/lib/core/bindings.glsl"
 #include "/lib/core/view.glsl"
 
 // The four near cascades scroll in whole workgroups of material columns.
