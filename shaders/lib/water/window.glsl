@@ -117,23 +117,17 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
             }
         }
 
-        // Both kinds of hit use the same footprint. Only a voxel hit
-        // knows the receiver plane and can shade missing samples.
-        vec3 receiver_face = found ? hit.face : vec3(0.0);
-        // Motion follows the same taps that supplied transmitted light.
-        // The opaque pixel directly behind the pane can be a different object.
-        vec4 sampled = screen_hit_radiance(receiver_position, receiver_face, colortex0, receiver);
-        path.endpoint = sampled.rgb;
-        if (found && sampled.a < 0.999) {
-            Shading world = shade_hit(hit, leaving.direction, DRY, transmitted_view);
-            path.endpoint = mix(world.camera, sampled.rgb, sampled.a);
-            vec4 world_receiver = receiver_motion(cell_material(hit.cell.x), vec2(0.0), world.light_change);
-            receiver = combine_receivers(world_receiver, receiver, sampled.a);
-        } else if (!found && sampled.a <= 0.0) {
+        ReceiverSample surface = screen_receiver(receiver_position, found ? hit.face : vec3(0.0));
+        if (found) {
+            shade_missing_receiver(surface, hit, leaving.direction, DRY);
+        } else if (surface.screen_weight <= 0.0) {
+            // A confirmed screen crossing still has its original depth tap.
             ivec2 source_pixel = ivec2(screen.uv * renderSize());
-            path.endpoint = texelFetch(colortex0, source_pixel, 0).rgb;
-            receiver = texelFetch(colortex23, source_pixel, 0);
+            surface.radiance = texelFetch(colortex0, source_pixel, 0).rgb;
+            surface.motion = texelFetch(colortex23, source_pixel, 0);
         }
+        path.endpoint = surface.radiance;
+        receiver = surface.motion;
         break;
     }
     path.on_print = print_distance > 0.0;

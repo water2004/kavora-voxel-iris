@@ -15,17 +15,22 @@ float receiver_support(SceneHit surface, ivec2 pixel, vec3 hit_position, vec3 fa
     return 1.0 - smoothstep(1.0, 2.0, length(offset) / pixel_span);
 }
 
-// Alpha measures bilinear support. Never borrow foreground color from
-// across an occlusion or a missing depth sample.
-vec4 screen_hit_radiance(vec3 hit_position, vec3 face, sampler2D image, out vec4 receiver) {
-    receiver = static_receiver;
+// Motion follows the same taps as transmitted light. The pixel directly
+// behind the interface can belong to a different object.
+struct ReceiverSample {
+    vec3 radiance;
+    vec4 motion;
+    float screen_weight;
+};
+
+ReceiverSample screen_receiver(vec3 hit_position, vec3 face) {
+    ReceiverSample result = ReceiverSample(vec3(0.0), static_receiver, 0.0);
     vec3 projected_hit = toScreen(hit_position);
-    if (projected_hit.z <= 0.0 || any(greaterThanEqual(abs(projected_hit.xy - 0.5), vec2(0.5)))) return vec4(0.0);
+    if (projected_hit.z <= 0.0 || any(greaterThanEqual(abs(projected_hit.xy - 0.5), vec2(0.5)))) return result;
     vec2 pixel = projected_hit.xy / pixelSize() - 0.5;
     ivec2 base_pixel = ivec2(floor(pixel));
     vec2 fraction = fract(pixel);
     float pixel_span = max(1e-6, render_pixel_span(length(hit_position)));
-    vec4 radiance_and_weight = vec4(0.0);
     for (int corner = 0; corner < 4; corner++) {
         ivec2 corner_offset = ivec2(corner & 1, corner >> 1);
         ivec2 sample_pixel = base_pixel + corner_offset;
@@ -36,10 +41,23 @@ vec4 screen_hit_radiance(vec3 hit_position, vec3 face, sampler2D image, out vec4
         float support = receiver_support(surface, sample_pixel, hit_position, face, pixel_span);
         float sample_weight = axis_weight.x * axis_weight.y * support;
         if (sample_weight <= 0.0) continue;
-        receiver = combine_receivers(receiver, texelFetch(colortex23, sample_pixel, 0),
-                                     sample_weight / (radiance_and_weight.a + sample_weight));
-        radiance_and_weight += sample_weight * vec4(texelFetch(image, sample_pixel, 0).rgb, 1.0);
+        float total_weight = result.screen_weight + sample_weight;
+        result.motion = combine_receivers(result.motion, texelFetch(colortex23, sample_pixel, 0),
+                                          sample_weight / total_weight);
+        result.radiance += sample_weight * texelFetch(colortex0, sample_pixel, 0).rgb;
+        result.screen_weight = total_weight;
     }
-    return vec4(radiance_and_weight.rgb / max(radiance_and_weight.a, 1e-6),
-                min(1.0, radiance_and_weight.a) * screen_edge_support(projected_hit.xy));
+    result.radiance /= max(result.screen_weight, 1e-6);
+    result.screen_weight = min(1.0, result.screen_weight) * screen_edge_support(projected_hit.xy);
+    return result;
+}
+
+// Only a world hit supplies the material and face needed to fill samples
+// outside the viewport or across a depth discontinuity.
+void shade_missing_receiver(inout ReceiverSample result, OpticalHit hit, vec3 direction, WaterColumn medium) {
+    if (result.screen_weight >= 0.999) return;
+    Shading world = shade_hit(hit, direction, medium, transmitted_view);
+    vec4 motion = receiver_motion(cell_material(hit.cell.x), vec2(0.0), world.light_change);
+    result.radiance = mix(world.camera, result.radiance, result.screen_weight);
+    result.motion = combine_receivers(motion, result.motion, result.screen_weight);
 }

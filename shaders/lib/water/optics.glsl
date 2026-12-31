@@ -17,17 +17,10 @@ OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPa
     OpticalHit hit;
     OpticalPath fallback = background;
     if (trace_world_ray(origin, direction, 36.0, hit)) {
-        vec4 bed_receiver;
-        vec4 screen_bed = screen_hit_radiance(hit.point, hit.face, colortex0, bed_receiver);
-        fallback = OpticalPath(screen_bed.rgb, length(hit.point - origin), bed_receiver);
-        if (screen_bed.a < 0.999) {
-            float vertical_depth = max(0.01, origin.y - hit.point.y);
-            WaterColumn column = WaterColumn(vertical_depth, extinction, sky_access);
-            Shading world_bed = shade_hit(hit, direction, column, transmitted_view);
-            vec4 world_receiver = receiver_motion(cell_material(hit.cell.x), vec2(0.0), world_bed.light_change);
-            fallback.receiver = combine_receivers(world_receiver, bed_receiver, screen_bed.a);
-            fallback.radiance = mix(world_bed.camera, screen_bed.rgb, screen_bed.a);
-        }
+        ReceiverSample bed = screen_receiver(hit.point, hit.face);
+        float vertical_depth = max(0.01, origin.y - hit.point.y);
+        shade_missing_receiver(bed, hit, direction, WaterColumn(vertical_depth, extinction, sky_access));
+        fallback = OpticalPath(bed.radiance, length(hit.point - origin), bed.motion);
     } else if (background.travel <= 0.0) {
         fallback = OpticalPath(vec3(0.0), 32.0, static_receiver);
     }
