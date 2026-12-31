@@ -1,4 +1,5 @@
 #include "/lib/surface/finish.glsl"
+#include "/lib/surface/wetness.glsl"
 #include "/lib/water/medium.glsl"
 #include "/lib/surface/lab_pbr.glsl"
 
@@ -88,8 +89,7 @@ SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool s
     finish.roughness = saturate(KV_ROUGHNESS * finish.roughness);
 
     // Wetting affects both reflected and emitted colour. Evaluate emission last.
-    float wet_film = submerged ? 0.0 : saturate(wetness * KV_WET * smoothstep(0.8, 0.99, surface.sky_access)
-                              * max(0.0, surface.face_normal.y));
+    float wet_film = submerged ? 0.0 : rain_film(surface.sky_access, surface.face_normal.y);
     if (submerged && finish.metallic < 1.0) {
         float in_air = finish.metallic > 0.0 ? 0.043 : finish.f0.x;
         finish.f0 += (submerged_reflectance(in_air) - in_air) * (1.0 - finish.metallic);
@@ -99,10 +99,12 @@ SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool s
     // surfaces hold less standing water, but a filled recess reflects like
     // water regardless of the material lining its bottom.
     float retention = 1.0 - 0.7 * finish.porosity;
-    float fill = surface.depression + 0.005 * wet_film * retention;
-    bool pools = surface.face_normal.y > 0.9 && source.id != MAT_HAND && source.id != MAT_ENTITY
-                 && !is_foliage(source.id);
-    float puddle = pools ? wet_film * smoothstep(-0.006, 0.009, fill) : 0.0;
+    float puddle = 0.0;
+    if (can_pool(source.id, surface.face_normal.y, wet_film)) {
+        float fill = surface.depression + 0.005 * wet_film * retention;
+        // Direct highlights and reflected rays must use the same stored coverage.
+        puddle = round(255.0 * wet_film * smoothstep(-0.006, 0.009, fill)) / 255.0;
+    }
     float smoothing = mix(0.74 * wet_film * retention, 1.0, puddle);
     finish.roughness = mix(finish.roughness, 0.08, smoothing);
     float scattering = max(0.0, (specular.b * 255.0 - 65.0) / 190.0);

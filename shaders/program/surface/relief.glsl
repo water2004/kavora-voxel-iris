@@ -1,3 +1,5 @@
+#include "/lib/surface/wetness.glsl"
+
 // Keep the ray continuous across sprite boundaries. Only the atlas
 // lookup wraps, including when the ray crosses a negative texel index.
 ivec2 reliefCell(ivec2 cell, ivec2 sprite_size) {
@@ -127,9 +129,11 @@ float relief_depression(ivec4 sprite, int last_mip, vec2 position, float lod, fl
 
 ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y, bool has_sprite) {
     ReliefSurface surface = ReliefSurface(surface_uv, vec3(0.0), 1.0, 0.0, 0.0);
-    bool wet_top = is_overworld && KV_WET > 0.0 && wetness > 0.0 && texture_to_world[2].y > 0.9;
-    if (!has_sprite || !(enable_parallax || wet_top) || is_foliage(block_material(surface_class))
-        || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
+    int material = block_material(surface_class);
+    if (!has_sprite || is_foliage(material) || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
+    float face_up = texture_to_world[2].y;
+    bool wet_top = can_pool(material, face_up, rain_film(block_and_sky_light.y, face_up));
+    if (!enable_parallax && !wet_top) return surface;
     vec3 tangent_view = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * texture_to_world;
     if (tangent_view.z >= 0.0) return surface;
     vec2 atlas_size = vec2(textureSize(normals, 0));
