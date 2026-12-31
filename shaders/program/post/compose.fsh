@@ -12,7 +12,7 @@ in vec2 uv;
 // Scene inputs:
 //   colortex0: camera radiance (rgb) + roughness (a)
 //   colortex1: detailed normal & lightmap
-//   colortex2: sharp reflection & wet film factor
+//   colortex2: sharp reflection & puddle coverage
 //   colortex3: flat face normal & material_id
 //   colortex4: transparent surface color (window pixels contain the lit print)
 //   colortex22: weighted reflection radiance and path length
@@ -146,7 +146,7 @@ void main() {
             motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
         }
     } else if (front.found && !opaque_hand) {
-        surface_sky_light = texelFetch(colortex1, pixel_xy, 0).w;
+        surface_sky_light = surface_sky(texelFetch(colortex1, pixel_xy, 0).w);
     }
 
     vec4 reflected = texelFetch(colortex22, pixel_xy, 0);

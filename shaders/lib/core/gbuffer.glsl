@@ -15,6 +15,25 @@ vec2 unpack_block_and_corner(float encoded) {
     return vec2(word & 255u, word >> 8u) / 255.0;
 }
 
+// colortex1.w carries sky light and the signed relief of the visible
+// surface. The latter is measured perpendicular to the block face, unlike
+// the along-ray distance in colortex3 used for parallax reprojection.
+float pack_sky_and_relief(float sky, float depression) {
+    // The sky range keeps all 16 game levels exact. The film transition fits
+    // within +/-16 mm. Beyond it the ground is either dry or fully covered.
+    float level = round(clamp(sky, 0.0, 1.0) * 1020.0);
+    float height = round(clamp(depression * 2000.0, -32.0, 31.0));
+    return (level * 64.0 + height + 32.0) / 65535.0;
+}
+
+float surface_sky(float packed_light) {
+    return float(uint(round(packed_light * 65535.0)) >> 6u) / 1020.0;
+}
+
+float surface_depression(float packed_light) {
+    return (float(uint(round(packed_light * 65535.0)) & 63u) - 32.0) * 0.0005;
+}
+
 // Packing and unpacking for colortex3 (RGBA16):
 //   xy: oct-encoded geometric face normal
 //   z:  (surface class including shape flags << 8) | relief depth

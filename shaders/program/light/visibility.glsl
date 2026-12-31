@@ -35,7 +35,7 @@ void main() {
     vec4 face_meta = texelFetch(colortex3, pixel, 0);
     vec3 face = octDecode(face_meta.xy);
     SurfaceLighting lighting = unpack_surface_lighting(face_meta);
-    float sky_light = texelFetch(colortex1, pixel, 0).w;
+    float sky_light = surface_sky(texelFetch(colortex1, pixel, 0).w);
     WaterColumn water = DRY;
     if (lighting.material != MAT_HAND) water = receiver_water(pixel, uv, opaque.position, face, sky_light);
     SolarVisibility visibility = trace_sunlight(opaque.position, face, lighting.material, lighting.parallax_visibility,

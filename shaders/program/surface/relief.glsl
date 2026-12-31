@@ -67,6 +67,7 @@ struct ReliefSurface {
     vec3 wall_normal;
     float sun_visibility;
     float displacement;
+    float depression; // metres below the surrounding relief, negative on raised areas
 };
 
 // Keep offsets in the continuous sprite domain. Two mip levels may hit
@@ -83,6 +84,13 @@ ReliefSample relief_level(ivec4 sprite, int mip, vec2 position, vec2 slope, vec3
     // extent in texels. The alignment check below makes the shift lossless.
     ivec4 tile = sprite >> mip;
     vec2 start = position * vec2(tile.zw);
+    // A wet surface still has a height map with parallax disabled. Read
+    // the column under the original UV without launching either ray.
+    if (!enable_parallax) {
+        ivec2 texel = tile.xy + reliefCell(ivec2(floor(start)), tile.zw);
+        float depth = 1.0 - texelFetch(normals, texel, mip).a;
+        return ReliefSample(vec2(0.0), vec2(0.0), 1.0, depth);
+    }
     ReliefHit hit;
     if (!traceRelief(tile, mip, vec3(start, 0.0), slope * vec2(tile.zw), 1.000001, false, hit))
         return ReliefSample(vec2(0.0), vec2(0.0), 1.0, 0.0);
@@ -95,10 +103,33 @@ ReliefSample relief_level(ivec4 sprite, int mip, vec2 position, vec2 slope, vec3
                         relief_visibility(tile, mip, hit, tangent_light), hit.position.z);
 }
 
-ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y, bool enabled) {
-    ReliefSurface surface = ReliefSurface(surface_uv, vec3(0.0), 1.0, 0.0);
-    if (!enabled || is_foliage(block_material(surface_class)) || dot(texture_to_world[0], texture_to_world[0]) < 0.5)
-        return surface;
+// Average the surrounding height at the scale of a puddle. The block
+// atlas can use nearest filtering. Interpolate explicitly inside the
+// aligned sprite so a mip texel edge never becomes a step in water level.
+float relief_depression(ivec4 sprite, int last_mip, vec2 position, float lod, float depth) {
+    int basin_mip = min(last_mip, max(0, findMSB(min(sprite.z, sprite.w)) - 2));
+    float resolved = smoothstep(0.0, 1.0, float(basin_mip + 1) - lod);
+    if (resolved == 0.0) return 0.0;
+
+    ivec4 tile = sprite >> basin_mip;
+    vec2 sample_texel = fract(position) * vec2(tile.zw) - 0.5;
+    ivec2 lower = ivec2(floor(sample_texel));
+    ivec2 upper = tile.xy + min(lower + 1, tile.zw - 1);
+    lower = tile.xy + max(lower, ivec2(0));
+    vec2 blend = fract(sample_texel);
+    float row0 = mix(texelFetch(normals, lower, basin_mip).a,
+                     texelFetch(normals, ivec2(upper.x, lower.y), basin_mip).a, blend.x);
+    float row1 = mix(texelFetch(normals, ivec2(lower.x, upper.y), basin_mip).a,
+                     texelFetch(normals, upper, basin_mip).a, blend.x);
+    float mean_depth = 1.0 - mix(row0, row1, blend.y);
+    return (depth - mean_depth) * KV_HEIGHT * resolved;
+}
+
+ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y, bool has_sprite) {
+    ReliefSurface surface = ReliefSurface(surface_uv, vec3(0.0), 1.0, 0.0, 0.0);
+    bool wet_top = is_overworld && KV_WET > 0.0 && wetness > 0.0 && texture_to_world[2].y > 0.9;
+    if (!has_sprite || !(enable_parallax || wet_top) || is_foliage(block_material(surface_class))
+        || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
     vec3 tangent_view = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * texture_to_world;
     if (tangent_view.z >= 0.0) return surface;
     vec2 atlas_size = vec2(textureSize(normals, 0));
@@ -143,8 +174,10 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     // A flat texel in a partially mapped pack must preserve the mesh UV,
     // including sub-texel edges on cropped or rotated faces.
     float depth = mix(fine.depth, coarse.depth, blend);
-    if (depth == 0.0) return surface;
     vec2 offset = mix(fine.offset, coarse.offset, blend);
+    if (wet_top)
+        surface.depression = relief_depression(sprite, last_mip, position + offset, lod, depth);
+    if (!enable_parallax || depth == 0.0) return surface;
     vec2 hit_texel = fract(position + offset) * vec2(sprite_size);
     surface.uv = (vec2(first_texel) + clamp(hit_texel, vec2(0.5), vec2(sprite_size) - 0.5)) / atlas_size;
     surface.wall_normal = texture_to_world * vec3(mix(fine.wall, coarse.wall, blend), 0.0);

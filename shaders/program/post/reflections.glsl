@@ -22,15 +22,9 @@ struct Reflection {
 
 Reflection glossy_reflection(vec3 surface_position, vec3 view_ray, vec4 face, vec4 surface, vec4 response) {
     vec3 face_normal = octDecode(face.xy);
-    vec3 shading_normal = visible_normal(face_normal, octDecode(surface.xy), -view_ray);
-    // The lighting pass stores sqrt(mirror energy) in RGB and wet film in alpha.
-    float film_weight = response.a;
-    if (film_weight > 0.001 && face_normal.y > 0.9) {
-        float pixel_footprint = 2.0 * length(surface_position) / renderSize().y;
-        vec2 slope = rainPatch(camera_to_grid(surface_position), pixel_footprint, false)[2].xz;
-        shading_normal = normalize(mix(shading_normal, face_normal, 0.7 * film_weight)
-                                   - vec3(slope.x, 0.0, slope.y) * film_weight);
-    }
+    float disturbance;
+    vec3 normal = puddle_normal(surface_position, face_normal, octDecode(surface.xy), response.a, disturbance);
+    vec3 shading_normal = visible_normal(face_normal, normal, -view_ray);
     vec3 reflected = reflect(view_ray, shading_normal);
     if (dot(face_normal, reflected) < 0.0) reflected = reflect(view_ray, face_normal);
     return Reflection(surface_position + face_normal * 0.049, reflected, response.rgb * response.rgb);
@@ -59,7 +53,7 @@ vec4 reflected_light(ivec2 pixel) {
         vec4 response = texelFetch(colortex2, pixel, 0);
         if (peak(response.rgb) <= 0.0) return vec4(0.0);
         vec4 surface = imageLoad(colorimg1, pixel);
-        sky_access = surface.w;
+        sky_access = surface_sky(surface.w);
         reflection = glossy_reflection(front.position, view_ray, face, surface, response);
     } else {
         vec3 normal = octDecode(layer.normal);

@@ -22,7 +22,7 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, int vie
             decode_surface_normal(normal_sample, mat3(hit.tangent, hit.bitangent, hit.face), ambient_occlusion);
     }
     Surface surface =
-        Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, 1.0, voxel_sky_access(hit.cell), 0.0);
+        Surface(hit.point, hit.face, shading_normal, ambient_occlusion, 1.0, 1.0, 0.0, voxel_sky_access(hit.cell), 0.0);
     MaterialSample source = MaterialSample(cell_material(hit.cell.x), hit.base, specular_map,
                                            cell_light_fraction(hit.cell.x), hit.mask_coverage);
     // A secondary hit need not have a screen pixel. Query the same regional
@@ -39,7 +39,8 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, int vie
     // Refraction sees a camera-facing bed. GI and reflection queries
     // consume outgoing radiance and never spawn a second mirror ray.
     bool submerged = water.depth > 0.0;
-    SurfaceResponse response = surface_response(surface, source, -ray_direction, submerged, view_path);
+    SurfaceMaterial material = evaluate_material(surface, source, submerged);
+    SurfaceResponse response = surface_response(surface, source, material, -ray_direction, submerged, view_path);
     SolarVisibility visibility = trace_sunlight(surface.position, surface.face_normal, source.id,
                                                 surface.height_visibility, surface.sky_access, water, 1);
     return shade_surface(surface, source.id, response, local, visibility, vec4(0.0), view_path != diffuse_return);

@@ -34,7 +34,7 @@ float surface_glow(int item_mapping, vec3 color, vec4 specular_map) {
     return default_emission_gain(block_material(item_mapping), color * color, level) / actor_emission_scale;
 }
 
-void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, vec4 overlay, int item_mapping) {
+void write_opaque_surface(vec4 tint, float vertex_occlusion, bool has_sprite, vec4 overlay, int item_mapping) {
     vec3 flat_face_normal = compute_flat_face_normal();
     mat3 texture_to_world_basis = surface_texture_basis(flat_face_normal, texture_right_dir_and_flip);
 
@@ -43,7 +43,7 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     vec2 uv_step_x, uv_step_y;
     compute_uv_steps(uv_step_x, uv_step_y);
 
-    ReliefSurface relief = relief_surface(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, trace_height);
+    ReliefSurface relief = relief_surface(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, has_sprite);
 
     vec4 base_color = apply_surface_tint(textureGrad(gtexture, relief.uv, uv_step_x, uv_step_y), tint, overlay);
     if (base_color.a < max(0.01, alphaTestRef)) discard;
@@ -68,7 +68,8 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool trace_height, 
     float block_and_corner = pack_block_and_corner(block_and_sky_light.x, vertex_occlusion);
 
     color_and_material_ao = vec4(base_color.rgb, material_ao);
-    normal_and_light_out = vec4(octEncode(detailed_normal), block_and_corner, block_and_sky_light.y);
+    normal_and_light_out = vec4(octEncode(detailed_normal), block_and_corner,
+                                pack_sky_and_relief(block_and_sky_light.y, relief.depression));
     material_pbr_out = pbr_texture_sample;
     float emission = surface_glow(item_mapping, base_color.rgb, pbr_texture_sample);
     vec2 metadata = pack_surface_meta(surface_class, relief.displacement, relief.sun_visibility,

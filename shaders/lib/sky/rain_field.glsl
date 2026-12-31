@@ -17,6 +17,12 @@ layout(std430, binding = KV_BIND_RAIN_FIELD) buffer RainField {
     uint columnRadius;
     uint slopes[];
 };
+
+// Keep at least half a block of storage beyond the visible disc as the eye moves.
+vec2 rain_texel_center(vec2 position, vec2 eye) {
+    return (position - (floor(eye) + 0.5)) * 32.0 + 256.0;
+}
+
 int slopeIndex(ivec2 column) {
     return column.y * 512 + column.x;
 }

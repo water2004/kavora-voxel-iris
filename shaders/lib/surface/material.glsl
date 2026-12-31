@@ -11,6 +11,7 @@ struct Surface {
     float material_ao;
     float corner_visibility;
     float height_visibility;
+    float depression;
     float sky_access;
     float block_light;
 };
@@ -30,6 +31,7 @@ struct SurfaceMaterial {
     vec3 albedo;
     vec3 emission;
     float wet_film;
+    float puddle;
     float scattering;
     bool has_specular_map;
 };
@@ -93,7 +95,16 @@ SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool s
         finish.f0 += (submerged_reflectance(in_air) - in_air) * (1.0 - finish.metallic);
     }
     albedo *= 1.0 - 0.46 * wet_film * finish.porosity;
-    finish.roughness = mix(finish.roughness, 0.08, wet_film * (1.0 - 0.7 * finish.porosity));
+    // Wet stone darkens even where it protrudes through the film. Absorbent
+    // surfaces hold less standing water, but a filled recess reflects like
+    // water regardless of the material lining its bottom.
+    float retention = 1.0 - 0.7 * finish.porosity;
+    float fill = surface.depression + 0.005 * wet_film * retention;
+    bool pools = surface.face_normal.y > 0.9 && source.id != MAT_HAND && source.id != MAT_ENTITY
+                 && !is_foliage(source.id);
+    float puddle = pools ? wet_film * smoothstep(-0.006, 0.009, fill) : 0.0;
+    float smoothing = mix(0.74 * wet_film * retention, 1.0, puddle);
+    finish.roughness = mix(finish.roughness, 0.08, smoothing);
     float scattering = max(0.0, (specular.b * 255.0 - 65.0) / 190.0);
-    return SurfaceMaterial(finish, albedo, surface_emission(source, albedo), wet_film, scattering, mapped);
+    return SurfaceMaterial(finish, albedo, surface_emission(source, albedo), wet_film, puddle, scattering, mapped);
 }

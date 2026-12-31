@@ -95,6 +95,7 @@ option.KV_SWELL=长波起伏
 option.KV_CHOP=短波起伏
 option.KV_CAUSTICS=水下焦散
 option.KV_RIPPLES=雨滴涟漪
+option.KV_RIPPLES.comment=调节水面和地面积水上的涟漪强度。材质带有高度图时，积水会汇集在低洼处。
 option.KV_WATER_DENSITY=水体吸收
 option.KV_SSR_STEPS=屏幕空间追踪步数
 option.KV_TAA=时域抗锯齿

@@ -17,7 +17,7 @@ vec4 filteredBand(sampler2D field, vec2 coord, vec2 axis, vec2 footprint, float 
 }
 
 vec3 waveNormal(vec3 surface_position, vec3 view_ray, float distance_to_eye, float sky_access,
-                vec3 geometric_normal, out float slope_deviation) {
+                vec3 geometric_normal, out float slope_deviation, out float disturbance) {
     vec2 world_xz = cameraPosition.xz + surface_position.xz;
     float minor_axis_width = render_pixel_span(distance_to_eye);
     vec2 footprint = vec2(minor_axis_width / max(0.012, abs(dot(geometric_normal, view_ray))), minor_axis_width);
@@ -28,8 +28,9 @@ vec3 waveNormal(vec3 surface_position, vec3 view_ray, float distance_to_eye, flo
     float wind = waveStrength(world_xz) * mix(0.22, 1.0, sky_access);
     vec4 wave = (KV_SWELL * swell_sample + KV_CHOP * chop_sample) * wind;
     vec2 slope = wave.zw;
-    if (geometric_normal.y > 0.92)
-        slope += rainPatch(eye_in_grid() + surface_position, footprint.x, false)[2].xz * sky_access;
+    vec2 rain_slope = rainPatch(eye_in_grid() + surface_position, footprint.x, false)[2].xz * sky_access;
+    slope += rain_slope;
+    disturbance = ripple_sheen(rain_slope, view_ray.xz);
     vec3 wave_normal = normalize(geometric_normal - vec3(slope.x, 0.0, slope.y));
     slope_deviation = 0.004
                       + wind * 0.031

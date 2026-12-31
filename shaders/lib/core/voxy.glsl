@@ -22,7 +22,7 @@ void voxy_emitFragment(VoxyFragmentParameters fragment_data) {
     kvSurface = packInterface(encoded_normal, uint(material), lightmap_uv.y, true);
 #else
     kvAlbedo = vec4(tinted_color.rgb, 1.0);
-    kvSurface = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0), lightmap_uv.y);
+    kvSurface = vec4(encoded_normal, pack_block_and_corner(lightmap_uv.x, 1.0), pack_sky_and_relief(lightmap_uv.y, 0.0));
     kvSpecular = vec4(0.0, 0.0, 0.0, 1.0);
     // Voxy supplies illumination at the surface. Only a mapped source can
     // use that value as its own emission level.

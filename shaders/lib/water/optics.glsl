@@ -59,10 +59,11 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_cen
     bool horizontal_surface = outward_normal.y > horizontal_threshold;
     float camera_distance = length(surface_position);
     float slope_deviation = 0.006;
+    float disturbance = 0.0;
     vec3 wave_normal = outward_normal;
     if (horizontal_surface)
         wave_normal = waveNormal(surface_position, view_ray, camera_distance, sky_access, outward_normal,
-                                 slope_deviation);
+                                 slope_deviation, disturbance);
 
     // Wave slopes use the outward normal. Reflection and refraction need
     // the normal facing the viewer, even when looking up through the surface.
@@ -105,5 +106,8 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_cen
     vec4 receiver = water_dominates ? water.receiver : air.receiver;
     float air_share = air_light / max(1e-6, water_light + air_light);
     receiver.w = mix(water.receiver.w, air.receiver.w, air_share);
-    return OpticalPath(mix(water.radiance, air.radiance, air_weight), travel, receiver);
+    vec3 radiance = mix(water.radiance, air.radiance, air_weight);
+    if (!view_from_below && disturbance > 0.0)
+        radiance += skyIrradiance() * sky_access * (1.0 - air_weight) * disturbance * 0.62;
+    return OpticalPath(radiance, travel, receiver);
 }

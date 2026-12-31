@@ -104,7 +104,7 @@ void trace_receiver(ivec2 sample_pixel, ivec2 size, out vec3 incident_sample, ou
     for (int index = 0; index < KV_DIFFUSE_SAMPLES; ++index) {
         vec2 sample_pair = fract(sequence + float(index) * vec2(1.0 / float(KV_DIFFUSE_SAMPLES), 0.61803399));
         vec3 direction = diffuse_direction(normal, face, sample_pair);
-        estimate += trace_irradiance(origin, direction, material.w);
+        estimate += trace_irradiance(origin, direction, surface_sky(material.w));
     }
     incident_sample = estimate / float(KV_DIFFUSE_SAMPLES);
     receiver_geometry = receiver_plane(receiver.position, face);

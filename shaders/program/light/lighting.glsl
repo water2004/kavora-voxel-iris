@@ -5,6 +5,7 @@
 #include "/lib/sky/sky.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/temporal/receiver.glsl"
+#include "/lib/water/ripple.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
@@ -13,7 +14,7 @@ uniform sampler2D colortex1, colortex3, colortex12, colortex22;
 // Each invocation reads its own albedo/AO and LabPBR sample exactly once.
 // The neighbouring normal samples for GI stay read-only in colortex1.
 // After shading, 0 holds camera light and roughness, 2 holds sqrt(mirror)
-// and wet film, and 6 supplies outgoing radiance to other rays.
+// and puddle coverage, and 6 supplies outgoing radiance to other rays.
 layout(rgba8) uniform writeonly image2D colorimg23;
 layout(rgba16f) uniform image2D colorimg0;
 layout(rgba8) uniform image2D colorimg2;
@@ -48,7 +49,7 @@ void main() {
 
     SurfaceLighting lighting = unpack_surface_lighting(extra_surface_data);
     int material_id = lighting.material;
-    float sky_light = is_end ? 1.0 : normal_and_light.w;
+    float sky_light = is_end ? 1.0 : surface_sky(normal_and_light.w);
 
     // The Overworld shadow pass writes only opaque receivers. Other dimensions
     // have no shadow atlas and evaluate their light directly.
@@ -66,7 +67,8 @@ void main() {
     }
 
     Surface surface = Surface(opaque.position, flat_face_normal, detailed_normal, color_and_ao.a,
-                              block_and_corner.y, lighting.parallax_visibility, sky_light, block_and_corner.x);
+                              block_and_corner.y, lighting.parallax_visibility, surface_depression(normal_and_light.w),
+                              sky_light, block_and_corner.x);
     MaterialSample source =
         MaterialSample(material_id, color_and_ao.rgb, pbr_sample, lighting.emission, lighting.mask_coverage);
     // A refracted camera path still has direct highlights. Reserve a
@@ -75,7 +77,12 @@ void main() {
         dir_to_camera = vec3(dir_to_camera.x * WATER_ETA, underwater_cosine(dir_to_camera.y),
                              dir_to_camera.z * WATER_ETA);
     int view_path = behind_water ? transmitted_view : camera_view;
-    SurfaceResponse response = surface_response(surface, source, dir_to_camera, visibility.submerged, view_path);
+    SurfaceMaterial material = evaluate_material(surface, source, visibility.submerged);
+    float disturbance;
+    surface.shading_normal = puddle_normal(opaque.position, flat_face_normal, detailed_normal, material.puddle,
+                                          disturbance);
+    SurfaceResponse response =
+        surface_response(surface, source, material, dir_to_camera, visibility.submerged, view_path);
     vec4 irradiance = vec4(0.0);
     if (trace_diffuse && material_id != MAT_HAND)
         irradiance = upsample_irradiance(pixel, opaque.position, flat_face_normal, response.highlight.normal);
@@ -83,6 +90,17 @@ void main() {
     LampOwner owner = emitter_owner(camera_to_grid(opaque.position), flat_face_normal, lighting.emitter_class);
     LocalLighting local = camera_lamps(pixel, surface, owner, response);
     Shading shaded = shade_surface(surface, material_id, response, local, visibility, irradiance, true);
+    // The terrain stays fixed while the moving water changes its radiance.
+    // Let TAA keep the undisturbed parts of the same paving stone.
+    if (disturbance > 0.0) {
+        // Unlike deep water the film also catches light returned by the
+        // stone just beneath it. Keep the crest in the local light's colour.
+        vec3 film_light = 2.0 * skyIrradiance() * sky_light + 5.0 * shaded.indirect * response.diffuse;
+        vec3 sheen = film_light * disturbance;
+        shaded.camera += sheen;
+        float change = luminance(sheen) / max(0.001, luminance(shaded.camera));
+        shaded.light_change = max(shaded.light_change, min(0.25, max(change, 2.0 * disturbance)));
+    }
     vec3 final_radiance = display_lighting(shaded, surface, source, opaque.near_depth >= 1.0);
     // Reflections keep the whole radiance. A negative range tells diffuse
     // rays to resolve this lamp in the world, where emission is separable.
@@ -92,5 +110,5 @@ void main() {
                                                shaded.light_change));
     imageStore(colorimg6, pixel, vec4(shaded.outgoing, range));
     imageStore(colorimg0, pixel, vec4(KV_DEBUG == 0 ? shaded.camera : final_radiance, shaded.roughness));
-    imageStore(colorimg2, pixel, vec4(sqrt(shaded.sharp), shaded.film));
+    imageStore(colorimg2, pixel, vec4(sqrt(shaded.sharp), shaded.puddle));
 }

@@ -25,7 +25,7 @@ struct Shading {
     vec3 sharp;
     vec3 transmittance;
     float roughness;
-    float film;
+    float puddle;
     float light_change;
 };
 
@@ -69,8 +69,8 @@ const int transmitted_view = 1;
 const int camera_view = 2;
 const int reflected_return = 3;
 
-SurfaceResponse surface_response(Surface surface, MaterialSample source, vec3 to_viewer, bool submerged, int view_path) {
-    SurfaceMaterial material = evaluate_material(surface, source, submerged);
+SurfaceResponse surface_response(Surface surface, MaterialSample source, SurfaceMaterial material,
+                                 vec3 to_viewer, bool submerged, int view_path) {
     vec3 face_normal = surface.face_normal;
     vec3 shading_normal = visible_normal(face_normal, surface.shading_normal, to_viewer);
     float roughness = max(0.045, material.finish.roughness);
@@ -154,6 +154,6 @@ Shading shade_surface(Surface surface, int material_id, SurfaceResponse response
     }
     float light_change = changed_sunlight > 0.0 ? saturate(changed_sunlight / max(0.001, luminance(camera))) : 0.0;
     return Shading(ambient * KV_BOUNCE, outgoing, emitted, camera, response.mirror, sun.transmission,
-                  response.roughness, material.wet_film, light_change);
+                  response.roughness, material.puddle, light_change);
 }
 #endif

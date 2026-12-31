@@ -95,6 +95,7 @@ option.KV_SWELL=Swell
 option.KV_CHOP=Short waves
 option.KV_CAUSTICS=Caustics
 option.KV_RIPPLES=Rain ripples
+option.KV_RIPPLES.comment=Changes ripple strength on water and in puddles. With a height map, puddles collect in low spots.
 option.KV_WATER_DENSITY=Water absorption
 option.KV_SSR_STEPS=Screen trace steps
 option.KV_TAA=Temporal anti-aliasing

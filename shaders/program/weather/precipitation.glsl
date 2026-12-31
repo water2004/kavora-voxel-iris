@@ -28,37 +28,47 @@ uint slopePair(vec2 slope, float scale) {
     return (uint(quantized_slope.y) << 16u) + uint(quantized_slope.x);
 }
 
-void ripple(vec2 point, float age, float energy) {
-    // Short dispersive wave packet. Phase and group velocities are
-    // distinct. Differentiate the moving envelope for optical motion.
-    float life_fraction = clamp(age / 0.65, 0.0, 1.0);
-    float attack_fraction = clamp(age / 0.072, 0.0, 1.0);
-    float attack = attack_fraction * attack_fraction * (3.0 - 2.0 * attack_fraction);
-    float tail = (1.0 - life_fraction) * (1.0 - life_fraction);
-    float amplitude = energy * attack * tail;
-    float amplitude_rate = energy
-                           * (6.0 * attack_fraction * (1.0 - attack_fraction) * tail / 0.072
-                              - 2.0 * attack * (1.0 - life_fraction) / 0.65);
-    float front = 0.027 + age * 0.23;
-    vec2 center = (point - floor(eye_in_grid().xz)) * 32.0 + 256.0;
-    ivec2 low = max(ivec2(0), ivec2(floor(center - 32.0 * (front + 0.095))));
-    ivec2 high = min(ivec2(511), ivec2(ceil(center + 32.0 * (front + 0.095))));
+const float ripple_lifetime = 0.65;
+
+// Use the two sides of one travelling crest for the reflected and
+// refracted images. Both the slope and its derivative vanish at the rim.
+// The time derivative drives the same optical motion as the wind waves.
+void ripple(vec2 point, float age, float strength, float drop_size) {
+    const float rise = 0.065;
+    float attack = smoothstep(0.0, rise, age);
+    float decay = 1.0 - smoothstep(rise, ripple_lifetime, age);
+    float attack_time = min(age / rise, 1.0);
+    float decay_time = max((age - rise) / (ripple_lifetime - rise), 0.0);
+    float energy = strength * mix(0.036, 0.090, drop_size);
+    float amplitude = energy * attack * decay;
+    float amplitude_rate = energy * 6.0 * (attack_time * (1.0 - attack_time) / rise
+                                          - decay_time * (1.0 - decay_time) / (ripple_lifetime - rise));
+    float speed = mix(0.32, 0.44, drop_size);
+    float front = 0.035 + age * speed;
+    float width = mix(0.077, 0.100, drop_size);
+    vec2 center = rain_texel_center(point, eye_in_grid().xz);
+    vec2 extent = vec2(32.0 * (front + width));
+    ivec2 low = max(ivec2(0), ivec2(ceil(center - extent - 0.5)));
+    ivec2 high = min(ivec2(511), ivec2(floor(center + extent - 0.5)));
     for (int row = low.y; row <= high.y; row++)
         for (int column = low.x; column <= high.x; column++) {
             vec2 delta = (vec2(column, row) + 0.5 - center) / 32.0;
-            float radial_distance = length(delta);
-            float distance_from_crest = radial_distance - front;
-            if (abs(distance_from_crest) > 0.095) continue;
-            float envelope = exp(-600.0 * distance_from_crest * distance_from_crest);
-            float phase = radial_distance * 54.0 - age * 23.3;
-            float wave_sine = sin(phase);
-            vec2 radial = envelope * delta / max(0.018, radial_distance);
-            vec2 slope = radial * (amplitude * wave_sine);
-            vec2 velocity = radial
-                            * ((amplitude_rate + 276.0 * distance_from_crest * amplitude) * wave_sine
-                               - 23.3 * amplitude * cos(phase));
-            atomicAdd(slopes[slopeIndex(ivec2(column, row))], slopePair(slope, 16384.0));
-            atomicAdd(slopes[slopeIndex(ivec2(column, row + 512))], slopePair(velocity, 1024.0));
+            float radius = length(delta);
+            float offset = (radius - front) / width;
+            float window = 1.0 - offset * offset;
+            if (window <= 0.0) continue;
+
+            // The peak of x (1 - x²)³ lies at |x| = 1/sqrt(7).
+            vec2 radial = delta / max(1.0 / 32.0, radius);
+            float scale = 4.2013 * window * window;
+            float slope = scale * window * offset;
+            float slope_rate = scale * (1.0 - 7.0 * offset * offset) * (-speed / width);
+            vec2 gradient = radial * (amplitude * slope);
+            vec2 velocity = radial * (amplitude_rate * slope + amplitude * slope_rate);
+            uint packed_slope = slopePair(gradient, 16384.0);
+            uint packed_velocity = slopePair(velocity, 1024.0);
+            if (packed_slope != 0u) atomicAdd(slopes[slopeIndex(ivec2(column, row))], packed_slope);
+            if (packed_velocity != 0u) atomicAdd(slopes[slopeIndex(ivec2(column, row + 512))], packed_velocity);
         }
 }
 
@@ -67,8 +77,8 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     float distance_to_camera = length(impact_position - eye_in_grid());
     float fade = (1.0 - smoothstep(0.67 * radius, radius, distance_to_camera)) * rainStrength;
     if (fade <= 0.001) return;
-    if (KV_RIPPLES > 0.0 && seed.w > 0.25 && distance_to_camera < 8.0)
-        ripple(impact_position.xz, age, fade * mix(0.04, 0.083, seed.w));
+    if (KV_RIPPLES > 0.0 && seed.w > 0.44)
+        ripple(impact_position.xz, age, fade, seed.w);
     if (KV_SPLASHES == 0.0 || age > 0.234 || distance_to_camera > 7.0) return;
     float splash_height = age * (1.15 - 4.905 * age);
     vec2 side = vec2(cos(6.283 * seed.z), sin(6.283 * seed.z)) * 0.52 * age;
@@ -115,7 +125,7 @@ void impact(ivec2 cell, vec3 base, float clock, float speed, vec4 seed, uint lan
         if (!water && (voxel_kind(block) != KV_SOLID || cell_light_fraction(block.x) > 0.0)) continue;
         float impact_time = (base.y - float(hit.roof_height) + (water ? 1.0 / 9.0 : 0.0)) / speed;
         float age = clock - impact_time;
-        if (age < 0.0 || age >= 0.65) continue;
+        if (age < 0.0 || age >= ripple_lifetime) continue;
         vec3 impact_position = base + impact_time * vec3(RAIN_WIND.x, -speed, RAIN_WIND.y);
         if (any(notEqual(ivec2(floor(impact_position.xz)), column))) continue;
         if (!intercepted(impact_position, column, hit.roof_height, speed))
