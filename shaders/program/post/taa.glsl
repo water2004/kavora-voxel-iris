@@ -88,12 +88,12 @@ const float edited_depth_break = 0.025;
 // Reconstructing a voxel address from half-float history range creates
 // concentric acceptance bands on block planes. Classify the two sides of
 // the current face. Consult an old blocker only for an actual depth break.
-bool receiver_was_edited(Reprojection motion, HistorySurface previous, vec3 face, float expected_distance,
+bool receiver_was_edited(Reprojection motion, HistorySurface previous, float expected_distance,
                          float distance_error) {
     if (motion.sky) return false;
     vec3 receiver = camera_to_grid(motion.position);
-    if (brick_was_edited(ivec3(floor(receiver - face * lamp_receiver_bias)))
-        || brick_was_edited(ivec3(floor(receiver + face * lamp_receiver_bias)))) return true;
+    if (brick_was_edited(ivec3(floor(receiver - motion.face * lamp_receiver_bias)))
+        || brick_was_edited(ivec3(floor(receiver + motion.face * lamp_receiver_bias)))) return true;
     if (previous.sky || distance_error <= edited_depth_break) return false;
     // The measured depth belongs to the previous camera. Convert the
     // possible blocker back to the current frame before indexing its brick.
@@ -113,7 +113,7 @@ struct HistoryValidity {
     bool receiver_edited;
 };
 
-HistoryValidity assess_history(Reprojection motion, HistorySurface previous, vec3 face, float camera_travel,
+HistoryValidity assess_history(Reprojection motion, HistorySurface previous, float camera_travel,
                                float image_height) {
     float expected_distance = motion.sky ? sky_history_distance : max(length(motion.previous_position), 0.1);
     float distance_error =
@@ -130,7 +130,7 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, vec
         disocclusion = max(disocclusion, different_layer * smoothstep(0.0, 1.0, sway_pixels));
     }
     float history_weight = 1.0 - disocclusion;
-    bool receiver_edited = receiver_was_edited(motion, previous, face, expected_distance, distance_error);
+    bool receiver_edited = receiver_was_edited(motion, previous, expected_distance, distance_error);
     if (receiver_edited && distance_error > edited_depth_break) history_weight = 0.0;
 
     // Focused sunlight slides over otherwise fixed surfaces. Compare
@@ -173,13 +173,10 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(history.a);
-    bool interface_normal = current_sample.w >= GLASS_TAG || current_sample.w == EMISSIVE_SHEET_TAG;
-    vec3 face = interface_normal ? octDecode(texelFetch(colortex5, pixel, 0).xy)
-                                 : octDecode(texelFetch(colortex3, pixel, 0).xy);
-    HistoryValidity validity = assess_history(motion, previous, face, camera_travel, float(render_size.y));
+    HistoryValidity validity = assess_history(motion, previous, camera_travel, float(render_size.y));
     float history_weight = validity.weight;
     if (render_clouds && isEyeInWater != 1 && !motion.actor && !previous.actor && overlay_alpha == 0.0) {
-        bool can_recover_background = !motion.liquid && current_sample.w < GLASS_TAG
+        bool can_recover_background = !motion.liquid && !is_glass_tag(current_sample.w)
                                       && (!motion.sky || neighborhood.only_sky) && previous.sky == motion.sky;
         history_weight *= adjust_cloud_history(uv, motion, neighborhood, can_recover_background, camera_travel,
                                                motion_weight, previous_color);
@@ -189,15 +186,15 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // The clipping decision is separate. Thin edges can miss the whole
     // current 3x3 footprint at one jitter phase and still be valid.
     vec3 clamped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
-    bool moving_interface = (motion.liquid || current_sample.w >= GLASS_TAG) && (motion.foliage || previous.foliage);
+    bool moving_interface = (motion.liquid || is_glass_tag(current_sample.w)) && (motion.foliage || previous.foliage);
     if (moving_interface && motion.foliage != previous.foliage) history_weight = 0.0;
     bool stable_geometry =
         !motion.actor && !previous.actor && !motion.liquid && (!neighborhood.only_sky || !previous.sky);
     // A glass edit can affect only a fraction of the lamp as seen from
     // here. Limit reuse to colours supported by the current footprint.
     // Unchanged pixels keep their subpixel samples, even in a rebuilt tile.
-    bool lamp_path_changed =
-        !motion.sky && lamp_paths_edited(ivec3(floor(camera_to_grid(motion.position) + face * lamp_receiver_bias)));
+    vec3 lamp_receiver = camera_to_grid(motion.position) + motion.face * lamp_receiver_bias;
+    bool lamp_path_changed = !motion.sky && lamp_paths_edited(ivec3(floor(lamp_receiver)));
     bool edit_requires_clipping = validity.receiver_edited || lamp_path_changed;
     float unclipped_weight = stable_geometry && !edit_requires_clipping
                                  ? (1.0 - validity.disocclusion) / (1.0 + 0.5 * motion_pixels)

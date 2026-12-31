@@ -73,7 +73,7 @@ vec4 reflected_light(ivec2 pixel) {
     if (layer.material != MAT_NONE) {
         vec3 light = reflection.weight * reflected.radiance;
         bool window = is_window_glass(layer.material);
-        bool moving_reflection = reflected.receiver.z > 0.0 && luminance(light) > 0.0;
+        bool moving_reflection = reflected.receiver.z > FIXED_RECEIVER && luminance(light) > 0.0;
         // Other translucent sheets transmit the original opaque pixel.
         if (layer.material != MAT_HAND && (!window || moving_reflection)) {
             vec4 receiver = window ? imageLoad(colorimg1, pixel) : texelFetch(colortex23, pixel, 0);

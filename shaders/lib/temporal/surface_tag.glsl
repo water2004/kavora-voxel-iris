@@ -10,6 +10,10 @@ const float OPAQUE_TAG = 1.0;
 const float WATER_TAG = 2.0;
 const float GLASS_TAG = 4.0;
 const float CLOUD_DISTANCE_SCALE = 4096.0;
+bool is_glass_tag(float tag) {
+    return tag >= GLASS_TAG;
+}
+
 bool is_water_tag(float tag) {
     return tag > 1.5 && tag < GLASS_TAG;
 }

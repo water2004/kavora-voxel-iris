@@ -20,6 +20,19 @@ vec4 receiver_motion(int material, vec2 wind, float light_change) {
     return receiver;
 }
 
+// UNORM storage may round the wind code either side of 0.5.
+bool receiver_is_actor(vec4 receiver) {
+    return receiver.z > 0.5 * (WIND_RECEIVER + ACTOR_RECEIVER);
+}
+
+bool receiver_has_wind(vec4 receiver) {
+    return receiver.z > 0.5 * (FIXED_RECEIVER + WIND_RECEIVER) && !receiver_is_actor(receiver);
+}
+
+vec2 receiver_wind(vec4 receiver) {
+    return (receiver.xy * 255.0 - 128.0) / 127.0;
+}
+
 // Never interpolate two classes or opposite plant velocities. Preserve
 // moving silhouettes even when both the world and screen paths contribute.
 vec4 combine_receivers(vec4 first, vec4 second, float second_weight) {

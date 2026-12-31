@@ -8,7 +8,8 @@
 // direction only. A cloud instead has a finite position along that ray.
 struct Reprojection {
     vec3 position;
-    vec3 previous_position;
+    vec3 previous_position;  // physical surface crossing used for depth tests
+    vec3 face;               // normal of the surface at position
     vec2 history_uv;           // previous resolved image, without jitter
     vec2 pixels;               // current to previous in internal render pixels
     float optical_confidence;  // agreement of the two water paths
@@ -22,98 +23,93 @@ struct Reprojection {
     bool liquid;
 };
 
-Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, SceneHit front) {
-    vec3 current_position = front.position;
-    bool is_sky = !front.found || is_sky_tag(surface_tag);
-    // Transparent hand draws write colortex5. The opaque metadata at
-    // the same pixel belongs to the world behind the held item.
-    bool is_hand = surface_tag == HAND_TAG || surface_tag == TRANSLUCENT_HAND_TAG;
-    bool glass = surface_tag >= GLASS_TAG;
-    vec4 receiver = static_receiver;
-    // An animated emitter belongs to the sheet itself. Neither the wall
-    // nor the moving entity behind it supplies the sheet's velocity.
-    if (surface_tag == EMISSIVE_SHEET_TAG)
-        receiver.w = 1.0;
-    else if (!is_sky && !is_hand) {
-        // colortex3 describes the unrefracted screen pixel. The optical
-        // passes already followed the displaced ray to its true receiver.
-        bool interface_hit = glass || is_water_tag(surface_tag);
-        receiver = interface_hit ? texelFetch(colortex1, pixel_xy, 0) : texelFetch(colortex23, pixel_xy, 0);
+// An animated sheet owns its own motion. Glass and water forward motion
+// from their displaced optical hit. The opaque pixel belongs to neither.
+vec4 visible_receiver(ivec2 pixel, float tag, bool optical, bool sky_or_hand) {
+    if (tag == EMISSIVE_SHEET_TAG) return vec4(static_receiver.xyz, 1.0);
+    if (sky_or_hand) return static_receiver;
+    return optical ? texelFetch(colortex1, pixel, 0) : texelFetch(colortex23, pixel, 0);
+}
+
+// Track the virtual image for colour, but test history at the point
+// where its ray crossed the actual interface in the previous frame.
+vec3 interface_motion(float tag, vec3 position, vec3 normal, vec3 receiver_delta,
+                      inout vec3 previous_surface, inout float confidence) {
+    if (is_water_tag(tag) && abs(normal.y) > 0.9) {
+        previous_surface.xz += wave_motion_offset(position, tag, receiver_delta, confidence);
+        return previous_surface;
     }
-    bool is_actor = is_hand || receiver.z > 0.75;
-    bool is_liquid = is_water_tag(surface_tag);
+    float ratio = is_glass_tag(tag) ? 1.0 - glass_displacement(tag) : water_distance_ratio(tag);
+    vec3 virtual_image = position + ratio * (camera_displacement() + receiver_delta);
+    float denominator = dot(virtual_image, normal);
+    if (abs(denominator) > 1e-5) {
+        float crossing = dot(previous_surface, normal) / denominator;
+        if (crossing > 0.0) previous_surface = virtual_image * crossing;
+    }
+    return virtual_image;
+}
+
+Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit front) {
+    bool sky = !front.found || is_sky_tag(tag);
+    bool hand = tag == HAND_TAG || tag == TRANSLUCENT_HAND_TAG;
+    bool liquid = is_water_tag(tag);
+    bool optical = liquid || is_glass_tag(tag);
+    vec4 receiver = visible_receiver(pixel, tag, optical, sky || hand);
+    bool actor = hand || receiver_is_actor(receiver);
     if (!has_view_history())
-        return Reprojection(current_position, current_position, screen_uv, vec2(0.0),
-                            0.0, 0.0, 0.0, false, false, is_sky, is_actor, is_hand, is_liquid);
+        return Reprojection(front.position, front.position, vec3(0.0), screen_uv, vec2(0.0),
+                            0.0, 0.0, 0.0, false, false, sky, actor, hand, liquid);
+
+    // Edits and motion refer to the same physical face. Behind an
+    // interface the opaque G-buffer describes a different surface.
+    vec3 face;
+    float parallax_depth = 0.0;
+    if (optical || tag == EMISSIVE_SHEET_TAG) {
+        face = octDecode(visible_interface(pixel, front.near_depth).normal);
+    } else {
+        vec4 metadata = texelFetch(colortex3, pixel, 0);
+        face = octDecode(metadata.xy);
+        // Foliage stores wind in place of relief even with animation off.
+        if (front.found && tag == OPAQUE_TAG && !is_foliage(unpack_surface_id(metadata)))
+            parallax_depth = unpack_parallax_depth(metadata);
+    }
+    bool tracks_wind = receiver_has_wind(receiver);
+    vec3 receiver_delta = vec3(0.0);
+    if (tracks_wind) receiver_delta.xz = receiver_wind(receiver) * wind_travel(previous_wind_delta());
 
     vec3 view_ray = worldRay(screen_uv);
-    vec4 face_meta = texelFetch(colortex3, pixel_xy, 0);
-    // Only visible terrain owns colortex3. Behind glass or water these
-    // bytes describe a different layer. Foliage never stores relief depth,
-    // even when its wind animation is disabled.
-    bool visible_terrain = front.found && surface_tag == OPAQUE_TAG;
-    bool foliage_material = visible_terrain && is_foliage(unpack_surface_id(face_meta));
-    bool tracks_wind = !is_actor && receiver.z > 0.25;
-    vec3 receiver_delta = vec3(0.0);
-    if (tracks_wind)
-        receiver_delta.xz = (receiver.xy * 255.0 - 128.0) / 127.0 * wind_travel(previous_wind_delta());
-    float parallax_depth = visible_terrain && !foliage_material ? unpack_parallax_depth(face_meta) : 0.0;
-    if (parallax_depth > 0.0) current_position += view_ray * parallax_depth;
-
-    // camera_displacement is current eye minus previous eye. Adding it
-    // moves a stationary point into the previous camera's coordinate frame.
-    vec3 previous_position = is_sky ? view_ray : current_position + camera_displacement();
-    if (!glass && !is_liquid) previous_position += receiver_delta;
-    bool direction_only = is_sky;
+    vec3 position = front.position;
+    if (parallax_depth > 0.0) position += view_ray * parallax_depth;
+    vec3 previous_surface = sky ? view_ray : position + camera_displacement();
+    bool direction_only = sky;
 #ifdef KV_OVERWORLD
-    // Undo wind advection at the cloud's altitude before projecting it.
-    if (is_sky && surface_tag < SKY_TAG) {
-        vec3 cloud_relative = view_ray * cloud_distance(surface_tag);
-        previous_position = cloud_relative + camera_displacement();
-        previous_position.xz -= cloud_displacement(cameraPosition.y + cloud_relative.y);
+    if (sky && tag < SKY_TAG) {
+        vec3 cloud = view_ray * cloud_distance(tag);
+        previous_surface = cloud + camera_displacement();
+        previous_surface.xz -= cloud_displacement(cameraPosition.y + cloud.y);
         direction_only = false;
     }
 #endif
 
-    // On horizontal water track the reflection or refraction seen through
-    // this pixel. Vertical faces use the flat interface below.
-    float optical_confidence = 1.0;
-    vec3 normal = vec3(0.0);
-    if (glass || is_liquid) normal = octDecode(visible_interface(pixel_xy, front.near_depth).normal);
-    bool wave_surface = is_liquid && abs(normal.y) > 0.9;
-    if (wave_surface) {
-        previous_position.xz += opticalOffset(current_position, surface_tag, receiver_delta, optical_confidence);
-    }
-
-    // Project the virtual image. Its previous screen ray crosses
-    // the physical window at a different point. Reject history using
-    // that intersection, not the depth of the original front pixel.
-    vec3 motion_position = previous_position;
-    if (glass || (is_liquid && !wave_surface)) {
-        float ratio = glass ? 1.0 - glass_displacement(surface_tag) : water_distance_ratio(surface_tag);
-        motion_position = current_position + ratio * (camera_displacement() + receiver_delta);
-        float denominator = dot(motion_position, normal);
-        if (abs(denominator) > 1e-5) {
-            float crossing = dot(previous_position, normal) / denominator;
-            if (crossing > 0.0) previous_position = motion_position * crossing;
-        }
+    float confidence = 1.0;
+    vec3 motion_position;
+    if (optical) {
+        motion_position = interface_motion(tag, position, face, receiver_delta, previous_surface, confidence);
+    } else {
+        previous_surface += receiver_delta;
+        motion_position = previous_surface;
     }
     vec4 previous_clip =
         gbufferPreviousProjection * gbufferPreviousModelView * vec4(motion_position, direction_only ? 0.0 : 1.0);
     // The raster sample at screen_uv belongs to the ray at screen_uv - jitter.
-    // The resolved history lives on pixel centres. Transport the displacement
-    // between two unjittered projections to that grid. Otherwise even a still
-    // camera resamples history at a different subpixel offset every frame.
+    // Apply its unjittered displacement to the centre of the resolved pixel.
     vec2 previous_uv = previous_clip.xy / max(0.0001, previous_clip.w) * 0.5 + 0.5;
     vec2 history_uv = previous_uv + current_jitter_uv();
-
-    // Keep hand motion screen-relative for both TAA and the upscaler.
-    // The hand still needs a valid previous view to reuse history.
-    if (is_hand) {
+    if (hand) {
         history_uv = screen_uv;
-        previous_position = current_position;
+        previous_surface = position;
     }
     vec2 motion_pixels = (history_uv - screen_uv) * renderSize();
-    return Reprojection(current_position, previous_position, history_uv, motion_pixels, optical_confidence,
-                        parallax_depth, receiver.w, tracks_wind, previous_clip.w > 0.0, is_sky, is_actor, is_hand, is_liquid);
+    return Reprojection(position, previous_surface, face, history_uv, motion_pixels, confidence, parallax_depth,
+                        receiver.w, tracks_wind, previous_clip.w > 0.0, sky, actor, hand, liquid);
 }
