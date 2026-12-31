@@ -8,6 +8,8 @@ struct OpticalRay {
     vec3 grid_origin;
     vec3 direction;
     vec3 inverse_direction;
+    ivec3 step_direction;
+    vec3 crossing_stride;
 };
 
 // A negative mip means only the block color was captured. The shading

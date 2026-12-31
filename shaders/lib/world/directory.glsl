@@ -84,6 +84,11 @@ int brick_bit_index(ivec3 local_offset) {
     return local_offset.x + 4 * local_offset.z + 16 * local_offset.y;
 }
 
+bool brick_contains(uvec2 mask, ivec3 cell) {
+    int bit = brick_bit_index(cell & (brick_edge - 1));
+    return (mask[bit >> 5] & (1u << (bit & 31))) != 0u;
+}
+
 ivec3 brick_offset_from_bit(int offset_index) {
     return ivec3(offset_index & 3, offset_index >> 4, (offset_index >> 2) & 3);
 }
