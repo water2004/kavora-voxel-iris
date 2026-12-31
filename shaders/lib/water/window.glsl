@@ -38,11 +38,11 @@ WindowPath trace_window(vec3 position, vec3 incoming, vec3 normal, InterfaceLaye
     for (int index = 0; index < max_window_layers; ++index) {
         // Dye affects extinction over distance. Printed details instead
         // cover part of this face and move with it, even on a rear pane.
-        float coverage = saturate((sprite.a - 0.36) / 0.64);
+        float coverage = window_print_coverage(sprite.a);
         if (coverage > 0.0) {
             vec3 illumination = skyIrradiance() * layer.sky + interpolated_lamp_flux(position);
             path.print_light += path.transmission * (0.31 * coverage) * sprite.rgb * sprite.rgb * illumination;
-            float clear = 1.0 - 0.83 * coverage;
+            float clear = window_print_transmission(coverage);
             path.transmission *= clear;
             remaining *= clear;
             if (remaining < 0.5 && print_distance == 0.0) print_distance = path.apparent_distance;

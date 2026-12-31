@@ -40,11 +40,8 @@ GlassPlate glass_plate(float cosine, bool wet, GlassExit leaving) {
     return GlassPlate(front + rear * first_pass * series, (1.0 - rear) * series);
 }
 
-// The sprite's clear texels can contain arbitrary RGB. Only a dyed
-// window has a volume pigment. Its painted rim is shaded separately.
 vec3 glass_absorption(int material, vec3 pigment) {
-    if (material == MAT_CLEAR_GLASS) return vec3(0.0);
-    return -log(mix(vec3(1.0), pigment, 0.69));
+    return -log(glass_unit_transmission(material, pigment));
 }
 
 // Raster normals are octahedrally encoded. A decoded zero can be off
