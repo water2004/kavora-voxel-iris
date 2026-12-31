@@ -58,11 +58,12 @@ void ripple(vec2 point, float age, float strength, float drop_size) {
             float window = 1.0 - offset * offset;
             if (window <= 0.0) continue;
 
-            // The peak of x (1 - x²)³ lies at |x| = 1/sqrt(7).
+            // Height follows (1 - offset²)^4. Its radial derivative rises
+            // inside the crest and falls outside. Peak slope is at ±1/√7.
             vec2 radial = delta / max(1.0 / 32.0, radius);
-            float scale = 4.2013 * window * window;
-            float slope = scale * window * offset;
-            float slope_rate = scale * (1.0 - 7.0 * offset * offset) * (-speed / width);
+            float slope_scale = -4.2013 * window * window;
+            float slope = slope_scale * window * offset;
+            float slope_rate = slope_scale * (1.0 - 7.0 * offset * offset) * (-speed / width);
             vec2 gradient = radial * (amplitude * slope);
             vec2 velocity = radial * (amplitude_rate * slope + amplitude * slope_rate);
             uint packed_slope = slopePair(gradient, 16384.0);
