@@ -49,19 +49,19 @@ float channel_glint(vec3 start, vec3 end, vec3 ray, float travel, float spread) 
 }
 
 vec3 reflected_channel(vec3 origin, vec3 ray, float travel, float slope_deviation) {
-    vec3 impact = flashEnd.xyz - origin;
-    vec3 bend = impact + flashLower.xyz;
-    vec3 top = impact + flashUpper.xyz;
+    vec3 impact = discharge_target.xyz - origin;
+    vec3 bend = impact + lower_chord_offset.xyz;
+    vec3 top = impact + upper_chord_offset.xyz;
     float spread = max(render_pixel_span(1.0), 1.6 * slope_deviation);
     float lower = channel_glint(impact, bend, ray, travel, spread);
     float upper = channel_glint(bend, top, ray, travel, spread);
-    return arc_color * (1.7 * flashStart.w * max(lower, upper));
+    return arc_color * (1.7 * flash_intensity() * max(lower, upper));
 }
 
 OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope_deviation, vec2 pixel_center) {
     OpticalPath screen;
     float confidence = screen_path(origin, direction, false, colortex6, screen);
-    bool lit = flash_active() && flashTiming.y > 0.5;
+    bool lit = flash_active() && is_ground_strike();
     if (confidence > 0.0 && lit)
         screen.radiance += reflected_channel(origin, direction, screen.travel, slope_deviation);
     if (confidence > accepted_screen_confidence) return screen;

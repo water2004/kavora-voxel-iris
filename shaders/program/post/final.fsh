@@ -11,13 +11,12 @@ const bool colortex12MipmapEnabled = true;
 vec3 weather_over_scene(uint sample_bits, vec2 uv, vec3 background) {
     if (sample_bits == 0u) return background;
     if ((sample_bits & arc_pixel) != 0u) {
-        float power = uintBitsToFloat(sample_bits & ~arc_pixel);
+        float power = decode_arc(sample_bits);
         vec3 color = mix(arc_color, vec3(0.95, 0.97, 1.0), smoothstep(0.3, 4.0, power));
         return background + power * color;
     }
-    float coverage = float(sample_bits >> 24u) / 127.0;
-    vec3 color = vec3((uvec3(sample_bits) >> uvec3(0, 6, 12)) & 63u) / 63.0;
-    vec3 light = color * color * 4.0;
+    float coverage = precipitation_coverage(sample_bits);
+    vec3 light = decode_precipitation_color(sample_bits);
     if ((sample_bits & lens_mask) != 0u) {
         vec2 refracted = uv + lens_offset(sample_bits) / displaySize();
         vec3 through = resolved_radiance(clamp(refracted, 0.0, 1.0));
@@ -126,7 +125,7 @@ void main() {
 #ifdef KV_OVERWORLD
     // Rain and lightning share a sparse display-resolution layer.
     if (rainStrength > 0.0 || flash_active()) {
-        uint weather = weatherPixels[weather_index(ivec2(gl_FragCoord.xy))];
+        uint weather = weather_pixels[weather_index(ivec2(gl_FragCoord.xy))];
         hdr_color = weather_over_scene(weather, uv, hdr_color);
     }
 #endif

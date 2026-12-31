@@ -8,19 +8,23 @@ float charge_height(CloudColumn forecast) {
     return forecast.deck_base + min(60.0, 0.12 * forecast.deck_thickness) - cameraPosition.y;
 }
 
+const float discharge_seconds = 0.62;
+
 void ground_discharge(vec3 impact, float seed, vec2 drift) {
     float azimuth = seed * 6.2831853;
     vec2 reach = vec2(cos(azimuth), sin(azimuth)) * mix(44.0, 134.0, fract(seed * 9.41));
     vec2 cloud = impact.xz + reach;
     float top = max(impact.y + 180.0, charge_height(forecast_at_offset(cloud, drift)));
-    flashStart = vec4(cloud.x, top, cloud.y, 0.0);
-    flashEnd = vec4(impact, 0.0);
-    flashTiming.xy = vec2(seed, 1.0);
+    discharge_origin = vec4(cloud.x, top, cloud.y, 0.0);
+    discharge_target = vec4(impact, 0.0);
+    discharge_state.xy = vec2(seed, 1.0);
     // Two chords follow the bright lower channel in glossy reflections.
     // These are actual vertices of the trunk, evaluated once per event.
-    Strand trunk = strand_between(flashEnd.xyz, flashStart.xyz, 0u);
-    flashLower = vec4(channel_point(trunk, trunk_fraction(128u), trunk_levels) - impact, 0.0);
-    flashUpper = vec4(channel_point(trunk, trunk_fraction(384u), trunk_levels) - impact, 0.0);
+    Strand trunk = strand_between(discharge_target.xyz, discharge_origin.xyz, 0u);
+    float lower = trunk_fraction(trunk_segments / 8u);
+    float upper = trunk_fraction(3u * trunk_segments / 8u);
+    lower_chord_offset = vec4(channel_point(trunk, lower, trunk_levels) - impact, 0.0);
+    upper_chord_offset = vec4(channel_point(trunk, upper, trunk_levels) - impact, 0.0);
 }
 
 void cloud_discharge(float seed, vec2 drift, float age) {
@@ -40,9 +44,9 @@ void cloud_discharge(float seed, vec2 drift, float age) {
     float thickness = min(left.deck_thickness, right.deck_thickness);
     float water = deck_water(deck_fraction(), thickness) * cloudDensity();
     if (water < 0.07 || min(left.moisture, right.moisture) < 0.33) return;
-    flashStart = vec4(first.x, charge_height(left), first.y, 0.0);
-    flashEnd = vec4(last.x, charge_height(right), last.y, age);
-    flashTiming.xy = vec2(seed, 0.0);
+    discharge_origin = vec4(first.x, charge_height(left), first.y, 0.0);
+    discharge_target = vec4(last.x, charge_height(right), last.y, age);
+    discharge_state.xy = vec2(seed, 0.0);
 }
 
 // A white return stroke and a weaker re-strike. Width is
@@ -52,7 +56,7 @@ float discharge_pulse(float age, float seed) {
     float delay = 0.115 + 0.095 * fract(41.7 * seed);
     float second = max(0.0, age - delay);
     float echo = smoothstep(delay - 0.022, delay, age) * exp2(-17.0 * second);
-    return (first + (0.33 + 0.55 * fract(seed * 5.7)) * echo) * (1.0 - smoothstep(0.40, 0.62, age));
+    return (first + (0.33 + 0.55 * fract(seed * 5.7)) * echo) * (1.0 - smoothstep(0.40, discharge_seconds, age));
 }
 
 void update_discharge(bool reset, float dt, vec2 drift) {
@@ -67,34 +71,34 @@ void update_discharge(bool reset, float dt, vec2 drift) {
     float trigger_time = (float(interval) + trigger) * 6.0 / max(0.5, KV_CLOUD_FLASHES);
     bool crossed = !restart && lastTimer < trigger_time && clock >= trigger_time;
     if (restart) {
-        flashEnd = vec4(0.0, 0.0, 0.0, 1.0);
-        flashStart = vec4(0.0);
-        flashTiming = vec3(0.0);
-        lastBoltSample = vec4(0.0);
-        flashLower = flashUpper = vec4(0.0);
-    } else if (flashEnd.w < 1.0 || lastBoltSample.w > 0.0) {
+        discharge_target = vec4(0.0, 0.0, 0.0, 1.0);
+        discharge_origin = vec4(0.0);
+        discharge_state = vec3(0.0);
+        previous_bolt_sample = vec4(0.0);
+        lower_chord_offset = upper_chord_offset = vec4(0.0);
+    } else if (discharge_target.w < 1.0 || previous_bolt_sample.w > 0.0) {
         vec3 movement = vec3(cameraPositionInt - previousCameraPositionInt)
                         + (cameraPositionFract - previousCameraPositionFract);
-        flashStart.xyz -= movement;
-        flashEnd.xyz -= movement;
-        flashEnd.w += dt;
+        discharge_origin.xyz -= movement;
+        discharge_target.xyz -= movement;
+        discharge_target.w += dt;
     }
-    flashTiming.z = flashStart.w;
+    discharge_state.z = flash_intensity();
 
     // Iris holds an eye-relative sample between ticks. Compare positions
     // only on a fresh sample. Otherwise fast flight looks like a new hit.
     bool bolt = lightningBoltPosition.w > 0.0 && KV_LIGHTNING > 0.0;
-    bool fresh_sample = any(notEqual(lastBoltSample, lightningBoltPosition));
+    bool fresh_sample = any(notEqual(previous_bolt_sample, lightningBoltPosition));
     if (bolt && fresh_sample &&
-        (lastBoltSample.w <= 0.0 || distance(lightningBoltPosition.xyz, flashEnd.xyz) > 0.1)) {
+        (previous_bolt_sample.w <= 0.0 || distance(lightningBoltPosition.xyz, discharge_target.xyz) > 0.1)) {
         vec2 site = vec2(cameraPositionInt.xz & 4095) + cameraPositionFract.xz + lightningBoltPosition.xz;
         ground_discharge(lightningBoltPosition.xyz, hash12(floor(site) + floor(clock)), drift);
     } else if (!bolt && crossed && render_clouds && KV_LIGHTNING > 0.0 && KV_CLOUD_FLASHES > 0.0
-               && thunderStrength > 0.15 && cloudCover() > 0.0 && flashEnd.w > 0.62) {
+               && thunderStrength > 0.15 && cloudCover() > 0.0 && discharge_target.w > discharge_seconds) {
         cloud_discharge(seed, drift, min(clock - trigger_time, 0.028));
     }
-    lastBoltSample = lightningBoltPosition;
-    float pulse = flashEnd.w < 0.62 ? discharge_pulse(flashEnd.w, flashTiming.x) : 0.0;
-    float strength = flashTiming.y > 0.5 ? 1.0 : thunderStrength * saturate(cloudCover());
-    flashStart.w = pulse * strength * KV_LIGHTNING;
+    previous_bolt_sample = lightningBoltPosition;
+    float pulse = discharge_target.w < discharge_seconds ? discharge_pulse(discharge_target.w, discharge_seed()) : 0.0;
+    float strength = is_ground_strike() ? 1.0 : thunderStrength * saturate(cloudCover());
+    discharge_origin.w = pulse * strength * KV_LIGHTNING;
 }

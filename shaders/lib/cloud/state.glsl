@@ -7,6 +7,7 @@
 const int cloud_level_count = 4;
 const int cloud_window_width = 256;
 const int cloud_scroll_step = 8;
+const float precipitation_cycle_seconds = 64.0;
 
 // CloudClipmap's submitted-frame state. The block is written by a single
 // invocation before the independent workgroups for the four tori run.
@@ -21,7 +22,7 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
     vec4 cloudResidual[cloud_level_count];
     vec2 detailOrigin;
     float updraftTurns;
-    float precipitationCeiling; // metres relative to the eye
+    float precipitation_ceiling; // metres relative to the eye
     vec4 icePhaseUV;    // XY carries the ice texture, ZW its regional weather map
     vec4 weatherDrift;  // two independent wind offsets in normalized FFT coordinates
     vec3 previousSun;
@@ -37,16 +38,16 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
 
     // One channel at a time. Terrain strikes supersede distant sheet
     // lightning. All positions are relative to the current eye.
-    vec4 flashStart;    // cloud origin, current radiance multiplier
-    vec4 flashEnd;      // strike point or second cloud, elapsed seconds
-    vec3 flashTiming;   // seed, ground flag, previous intensity
-    vec4 lastBoltSample; // unmodified Iris input, updated at game tick cadence
-    vec4 flashLower;    // first reflected vertex, relative to impact
-    vec4 flashUpper;    // second reflected vertex, relative to impact
+    vec4 discharge_origin;    // cloud origin, current radiance multiplier
+    vec4 discharge_target;      // strike point or second cloud, elapsed seconds
+    vec3 discharge_state;   // seed, ground flag, previous intensity
+    vec4 previous_bolt_sample; // unmodified Iris input, updated at game tick cadence
+    vec4 lower_chord_offset;    // first reflected vertex, relative to impact
+    vec4 upper_chord_offset;    // second reflected vertex, relative to impact
 
     // Wind transport of precipitation is independent of cloud speed.
-    float precipitationTime; // seconds within the current 64 s cycle
-    int precipitationCycle;
+    float precipitation_seconds; // seconds within the current 64 s cycle
+    int precipitation_cycle;
 };
 uniform float thunderStrength;
 const float CLOUD_SKY = 64000.0;

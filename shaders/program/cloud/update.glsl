@@ -38,10 +38,10 @@ void main() {
     if (elapsed_seconds < -1800.0) elapsed_seconds += 3600.0;
     // One cycle moves the launch sites 80 x 32 metres. After 4096
     // cycles both offsets wrap exactly in the 16-bit site coordinates.
-    float seconds = reset ? frameTimeCounter : precipitationTime + elapsed_seconds;
-    int cycles = int(floor(seconds / 64.0));
-    precipitationTime = seconds - float(cycles) * 64.0;
-    precipitationCycle = ((reset ? 0 : precipitationCycle) + cycles) & 4095;
+    float seconds = reset ? frameTimeCounter : precipitation_seconds + elapsed_seconds;
+    int cycles = int(floor(seconds / precipitation_cycle_seconds));
+    precipitation_seconds = seconds - float(cycles) * precipitation_cycle_seconds;
+    precipitation_cycle = ((reset ? 0 : precipitation_cycle) + cycles) & 4095;
     simulationDelta = elapsed_seconds * KV_WIND;
     cloudClock = reset ? frameTimeCounter * KV_WIND : cloudClock + simulationDelta;
     float simulation_time = cloudClock;
@@ -80,9 +80,9 @@ void main() {
     // clouds are hidden. Fade particles as the observer crosses the deck.
     if (rainStrength > 0.0) {
         CloudColumn overhead = forecast_at_offset(vec2(0.0), drift);
-        precipitationCeiling = overhead.deck_base + 0.36 * overhead.deck_thickness - cameraPosition.y;
+        precipitation_ceiling = overhead.deck_base + 0.36 * overhead.deck_thickness - cameraPosition.y;
     } else {
-        precipitationCeiling = CLOUD_SKY;
+        precipitation_ceiling = CLOUD_SKY;
     }
     update_discharge(reset, elapsed_seconds, drift);
     lastTimer = frameTimeCounter;

@@ -3,7 +3,7 @@
 // introducing rain motion into the temporal history.
 #include "/lib/sky/lightning.glsl"
 layout(std430, binding = KV_BIND_WEATHER_PX) buffer WeatherPixels {
-    uint weatherPixels[];
+    uint weather_pixels[];
 };
 
 int weather_index(ivec2 pixel) {
@@ -34,8 +34,26 @@ vec2 lens_offset(uint bits) {
 // A luminous arc outranks a drop at the same pixel. Positive float bits
 // preserve brightness ordering so intersecting segments never double up.
 const uint arc_pixel = 0x80000000u;
+const float particle_opacity_levels = 127.0;
+
+uint encode_arc(float intensity) {
+    return arc_pixel | floatBitsToUint(intensity);
+}
+
+float decode_arc(uint bits) {
+    return uintBitsToFloat(bits & ~arc_pixel);
+}
 
 uint precipitation_sample(uint payload, float coverage) {
-    uint opacity = uint(round(clamp(coverage, 0.0, 1.0) * 127.0));
+    uint opacity = uint(round(clamp(coverage, 0.0, 1.0) * particle_opacity_levels));
     return opacity == 0u ? 0u : payload | (opacity << 24u);
+}
+
+vec3 decode_precipitation_color(uint bits) {
+    vec3 color = vec3((uvec3(bits) >> uvec3(0, 6, 12)) & 63u) / 63.0;
+    return color * color * 4.0;
+}
+
+float precipitation_coverage(uint bits) {
+    return float(bits >> 24u) / particle_opacity_levels;
 }

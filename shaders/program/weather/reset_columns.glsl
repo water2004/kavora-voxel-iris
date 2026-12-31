@@ -8,5 +8,5 @@ void main() {
     int slope_index = ripple_index(pixel);
     if (KV_RIPPLES > 0.0) slopes[slope_index] = slopes[slope_index + RIPPLE_PLANE] = 0u;
     if (slope_index < WEATHER_COLUMNS) columns[slope_index] = 0u;
-    if (slope_index == 0) columnRadius = 0u;
+    if (slope_index == 0) precipitation_radius = 0u;
 }

@@ -9,7 +9,7 @@ in vec2 vaUV0;
 void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     int corner = gl_VertexID & 3;
-    if (corner == 0) atomicMax(columnRadius, uint(round(vaPosition.y + cameraPositionFract.y)));
+    if (corner == 0) atomicMax(precipitation_radius, uint(round(vaPosition.y + cameraPositionFract.y)));
     if (corner != 3) return;
     vec2 column_offset = vaPosition.xz + cameraPositionFract.xz - 0.5;
     // The half-width is tangent to the radial vector. A half-integer

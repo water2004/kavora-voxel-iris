@@ -19,7 +19,7 @@ struct WeatherColumn {
 
 layout(std430, binding = KV_BIND_RAIN_FIELD) buffer RainField {
     uint columns[WEATHER_COLUMNS];
-    uint columnRadius;
+    uint precipitation_radius;
     uint slopes[];
 };
 

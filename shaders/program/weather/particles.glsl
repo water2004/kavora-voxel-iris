@@ -2,8 +2,8 @@
 // enough to visit just the covered pixels, including with an upscaler.
 #include "/program/weather/visibility.glsl"
 
-void cover(ivec2 pixel, float depth, uint payload, float opacity) {
-    if (opacity < 0.5 / 127.0 || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
+void write_particle(ivec2 pixel, float depth, uint payload, float opacity) {
+    if (opacity < 0.5 / particle_opacity_levels || any(greaterThanEqual(uvec2(pixel), uvec2(displaySize())))) return;
     vec2 center = vec2(pixel) + 0.5;
     float transmission = weather_transmission(weather_raster_pixel(center), depth, 0.0);
     if (transmission == 0.0) return;
@@ -14,7 +14,7 @@ void cover(ivec2 pixel, float depth, uint payload, float opacity) {
         ivec2 behind = weather_raster_pixel(center + lens_offset(payload));
         if (transmission < 1.0 || texelFetch(depthtex0, behind, 0).r <= depth) payload &= ~lens_mask;
     }
-    atomicMax(weatherPixels[weather_index(pixel)], precipitation_sample(payload, opacity));
+    atomicMax(weather_pixels[weather_index(pixel)], precipitation_sample(payload, opacity));
 }
 
 void soft_particle(vec2 center, float radius, float depth, uint color, float opacity) {
@@ -23,7 +23,7 @@ void soft_particle(vec2 center, float radius, float depth, uint color, float opa
         for (int x = -extent; x <= extent; x++) {
             ivec2 pixel = ivec2(floor(center)) + ivec2(x, y);
             float coverage = saturate(radius + 0.5 - length(vec2(pixel) + 0.5 - center));
-            cover(pixel, depth, color, opacity * coverage);
+            write_particle(pixel, depth, color, opacity * coverage);
         }
     }
 }
@@ -74,9 +74,9 @@ void rain_streak(vec2 start, vec2 end, vec2 depths, vec3 light, float width, flo
         float weight = intensity * fade * (1.9 - 0.9 * fade);
         ivec2 pixel = ivec2(floor(column), row);
         bool catches_light = abs(along - (0.23 + 0.54 * seed.z)) < 0.095 * lens;
-        cover(horizontal ? pixel.yx : pixel, depth, catches_light ? glint : left, weight * (1.0 - fract(column)));
+        write_particle(horizontal ? pixel.yx : pixel, depth, catches_light ? glint : left, weight * (1.0 - fract(column)));
         pixel.x++;
-        cover(horizontal ? pixel.yx : pixel, depth, right, weight * fract(column));
+        write_particle(horizontal ? pixel.yx : pixel, depth, right, weight * fract(column));
     }
 }
 
@@ -140,13 +140,13 @@ void draw_crystals() {
         float tilt = mix(1.0, flake.tilt, detail);
         int extent = int(ceil(flake.radius + 0.5));
         int span = 2 * extent + 1;
-        for (int i = int(gl_LocalInvocationIndex); i < span * span; i += lanes) {
-            ivec2 pixel = ivec2(floor(flake.center)) + ivec2(i % span, i / span) - extent;
+        for (int index = int(gl_LocalInvocationIndex); index < span * span; index += lanes) {
+            ivec2 pixel = ivec2(floor(flake.center)) + ivec2(index % span, index / span) - extent;
             vec2 point = (vec2(pixel) + 0.5 - flake.center) * orientation;
             point.y /= tilt;
             float disk = saturate(0.77 * flake.radius + 0.5 - length(point));
             float coverage = mix(disk, crystal_coverage(point, flake.radius, flake.fork), detail);
-            cover(pixel, flake.depth, flake.color, flake.opacity * coverage);
+            write_particle(pixel, flake.depth, flake.color, flake.opacity * coverage);
         }
     }
 }

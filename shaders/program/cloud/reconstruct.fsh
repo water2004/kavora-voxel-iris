@@ -143,7 +143,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     if (clipped.a < 0.0001) clipped.rgb = vec3(0.0);
     // A flash changes radiance instantly. Keep the accumulated
     // silhouette and depth rather than resetting the cloud geometry.
-    float response = saturate(3.0 * flash_change() / max(0.001, max(flashStart.w, flashTiming.z)));
+    float response = saturate(3.0 * flash_change() / max(0.001, max(flash_intensity(), previous_flash_intensity())));
     vec4 result = mix(fresh.radiance_opacity, clipped, history_weight);
     result.rgb = mix(result.rgb, fresh.radiance_opacity.rgb, response);
     return result;

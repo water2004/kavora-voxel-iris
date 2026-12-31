@@ -81,10 +81,10 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access, out float dry_air
 // The rain shaft ends at the local roof. The density of falling drops
 // is independent of the ground mist's exponential height profile.
 float precipitation_fraction(vec3 position) {
-    if (columnRadius == 0u || !in_voxel_window(ivec3(floor(position)))) return 0.0;
-    WeatherColumn weather = falling_weather(ivec2(floor(position.xz)), int(columnRadius));
+    if (precipitation_radius == 0u || !in_voxel_window(ivec3(floor(position)))) return 0.0;
+    WeatherColumn weather = falling_weather(ivec2(floor(position.xz)), int(precipitation_radius));
     if (weather.kind == NO_PRECIPITATION) return 0.0;
-    float below_cloud = precipitationCeiling - (position.y - eye_in_grid().y);
+    float below_cloud = precipitation_ceiling - (position.y - eye_in_grid().y);
     return smoothstep(0.0, 1.0, position.y - float(weather.roof_height)) * smoothstep(0.0, 80.0, below_cloud);
 }
 

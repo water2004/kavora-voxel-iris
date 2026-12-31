@@ -26,7 +26,7 @@ Strand strand_between(vec3 root, vec3 tip, uint id) {
 
 vec3 channel_point(Strand strand, float fraction, int levels) {
     vec3 point = mix(strand.root, strand.tip, fraction);
-    uint key = floatBitsToUint(flashTiming.x) ^ (strand.id * 0x9e3779b9u);
+    uint key = floatBitsToUint(discharge_seed()) ^ (strand.id * 0x9e3779b9u);
     float displacement = strand.span * 0.35;
     float interval = fraction;
     for (int level = 0; level < levels; ++level) {
@@ -48,33 +48,40 @@ vec3 channel_point(Strand strand, float fraction, int levels) {
 // Concentrate vertices near the foot of a ground strike. The same
 // parameterization is used to attach the primary forks without gaps.
 const int trunk_levels = 12;
+const uint trunk_segments = 1024u;
 const uint fork_count = 12u;
+const int fork_levels = 6;
+const int twig_levels = 5;
+const uint fork_segments = 1u << fork_levels;
+const uint twig_segments = 1u << twig_levels;
+
 float trunk_fraction(uint index) {
-    float fraction = float(index) / 1024.0;
-    return flashTiming.y > 0.5 ? fraction * fraction : fraction;
+    float fraction = float(index) / float(trunk_segments);
+    return is_ground_strike() ? fraction * fraction : fraction;
 }
+
 Strand first_fork(Strand trunk, uint number) {
-    vec3 variation = arc_noise(floatBitsToUint(flashTiming.x) + number * 193u);
+    vec3 variation = arc_noise(floatBitsToUint(discharge_seed()) + number * 193u);
     // Distribute attachments down the entire channel, including the
     // foreshortened stretch just above a nearby impact.
     float branch_height = (float(number) + 0.75 * variation.x - 0.35) / float(fork_count);
-    float along = trunk_fraction(uint(round(branch_height * 1024.0)));
+    float along = trunk_fraction(uint(round(branch_height * float(trunk_segments))));
     vec3 root = channel_point(trunk, along, trunk_levels);
     float angle = variation.y * 6.2831853;
     vec3 spread = cos(angle) * trunk.sideways + sin(angle) * trunk.across;
     vec3 direction = safeUnit(trunk.root - trunk.tip) + spread * (1.13 + variation.z);
     float length_scale = min(along * 0.82, 0.155 + 0.19 * variation.x);
     vec3 tip = root + direction * (trunk.span * length_scale);
-    if (flashTiming.y > 0.5) tip.y = max(tip.y, trunk.root.y + 0.09 * (root.y - trunk.root.y));
+    if (is_ground_strike()) tip.y = max(tip.y, trunk.root.y + 0.09 * (root.y - trunk.root.y));
     return strand_between(root, tip, number);
 }
 
 Strand tributary(Strand branch, uint number) {
-    vec3 variation = arc_noise(floatBitsToUint(flashTiming.x) ^ (number * 277u));
-    float along = round((0.55 + 0.70 * variation.x) * 64.0) / 64.0;
-    vec3 root = channel_point(branch, along, 6);
+    vec3 variation = arc_noise(floatBitsToUint(discharge_seed()) ^ (number * 277u));
+    float along = round((0.55 + 0.70 * variation.x) * float(fork_segments)) / float(fork_segments);
+    vec3 root = channel_point(branch, along, fork_levels);
     vec3 spread = variation.y * branch.sideways + variation.z * branch.across;
     vec3 tip = root + 0.23 * (branch.tip - branch.root) + 0.58 * branch.span * spread;
-    if (flashTiming.y > 0.5) tip.y = max(tip.y, flashEnd.y + 0.5);
+    if (is_ground_strike()) tip.y = max(tip.y, discharge_target.y + 0.5);
     return strand_between(root, tip, number);
 }
