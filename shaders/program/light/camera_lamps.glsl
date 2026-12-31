@@ -22,7 +22,7 @@ vec3 projected_irradiance(ivec2 pixel, out vec3 moment) {
         total += weight * anchor.rgb;
         moment += weight * decode_lamp_moment(anchor);
     }
-    float scale = 1.0 / max(dot(data, vec4(1.0)), 1.0 / 16.0);
+    float scale = 1.0 / max(dot(data, vec4(1.0)), projection_weight_unit);
     moment *= scale;
     return total * scale;
 }
@@ -44,7 +44,7 @@ vec3 projected_response(ivec2 pixel, Surface surface, Highlight lobe, vec3 broad
     // The highlight still resolves the full relief normal. Limit the
     // division by the angular precision of the stored direction.
     float relief = direct_cosine(surface.face_normal, lobe.normal, direction);
-    float specular_gain = 1.0 + rim_cosine * (relief - plane) / max(plane, 1.0 / 2047.0);
+    float specular_gain = 1.0 + rim_cosine * (relief - plane) / max(plane, 1.0 / moment_axis_scale);
     vec3 highlight = ggx(lobe, direction, angular_radius_squared);
     specular = mix(specular, irradiance * specular_gain * highlight, rim_cosine);
     return irradiance * mix(1.0, diffuse_gain, rim_cosine);

@@ -1,4 +1,5 @@
 #include "/program/light/receivers.glsl"
+#include "/lib/light/crowding.glsl"
 layout(local_size_x = 16, local_size_y = 16) in;
 const vec2 workGroupsRender = vec2(0.5, 0.5);
 
@@ -16,6 +17,18 @@ shared uint job_pixel[tile_area];
 shared uint job_count;
 shared uint first_job;
 
+// Only this pass decides which pixels require projection. The apron
+// includes off-viewport samples, so clip before reading any attachment.
+bool select_receiver(ivec2 pixel, out ProjectionReceiver receiver) {
+    if (any(lessThan(pixel, ivec2(0))) || any(greaterThanEqual(pixel, ivec2(render_extent())))) return false;
+    SceneHit hit = opaque_hit((vec2(pixel) + 0.5) * render_pixel_uv());
+    if (!hit.found || voxel_support(hit.position, NEAR_LAMP_RADIUS) <= 0.0) return false;
+    receiver = projection_receiver(hit.position, texelFetch(colortex3, pixel, 0));
+    vec3 position = camera_to_grid(hit.position) + receiver.normal * lamp_receiver_bias;
+    int tile = receiver_tile_index(position);
+    return lamp_tiles[tile].projected_pages != 0u && isolated_share(tile, position) != 1.0;
+}
+
 // An attached emitter must not borrow the shadow of its supporting wall.
 bool same_receiver_plane(vec4 plane, ProjectionReceiver receiver) {
     if (plane.w != float(receiver.emitter_class)) return false;
@@ -32,7 +45,7 @@ void classify_pixel(ivec2 tile_base, ivec2 offset) {
     ivec2 pixel = tile_base + offset;
     if (any(greaterThanEqual(pixel, ivec2(render_extent())))) return;
     ProjectionReceiver receiver;
-    if (!read_receiver(pixel, receiver)) {
+    if (!select_receiver(pixel, receiver)) {
         store_projection(pixel, vec3(0.0), vec3(0.0));
         return;
     }
@@ -68,7 +81,7 @@ void main() {
         ivec2 offset = location * projection_step + projection_center;
         ivec2 pixel = tile_base + offset;
         ProjectionReceiver receiver;
-        bool valid = read_receiver(pixel, receiver);
+        bool valid = select_receiver(pixel, receiver);
         sample_plane[index] = valid
             ? vec4(dot(receiver.normal, receiver.camera_relative), receiver.encoded_normal, float(receiver.emitter_class))
             : vec4(0.0, 0.0, 0.0, -1.0);

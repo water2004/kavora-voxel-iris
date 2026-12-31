@@ -94,8 +94,11 @@ void main() {
     uint index = projection_pixel[job];
     uint width = uint(render_extent().x);
     ivec2 pixel = ivec2(index % width, index / width);
-    ProjectionReceiver receiver;
-    vec3 irradiance = vec3(0.0), moment = vec3(0.0);
-    if (read_receiver(pixel, receiver)) irradiance = evaluate_receiver(receiver, moment);
+    // The queue contains only eligible opaque pixels. These consecutive
+    // compute passes have no intervening depth, tile or surface updates.
+    SceneHit hit = opaque_hit((vec2(pixel) + 0.5) * render_pixel_uv());
+    ProjectionReceiver receiver = projection_receiver(hit.position, texelFetch(colortex3, pixel, 0));
+    vec3 moment;
+    vec3 irradiance = evaluate_receiver(receiver, moment);
     store_projection(pixel, irradiance, moment);
 }
