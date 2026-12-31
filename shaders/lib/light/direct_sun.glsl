@@ -22,7 +22,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, SolarVi
     vec3 camera_relative_position = surface.position;
     vec3 face_normal = surface.face_normal;
     vec3 light_direction = visibility.submerged ? refracted_sun_direction(keyDir()) : keyDir();
-    vec3 beam = keyLight();
+    vec3 beam = surface_beam();
     bool leaves = is_foliage(material_id);
     float cosine = dot(face_normal, light_direction);
     vec3 transmission = visibility.transmission;
@@ -51,7 +51,7 @@ SunLighting sunlight(Surface surface, int material_id, float scattering, SolarVi
         direct += beam * intercepted * KV_LEAF_LIGHT;
     } else if (scattering > 0.0 && dot(highlight.normal, light_direction) < 0.0) {
         vec3 exit_position = camera_relative_position - face_normal * 1.025;
-        vec3 back_visibility = solar_visibility(exit_position, -face_normal, surface.sky_access) * cloudShadow(exit_position);
+        vec3 back_visibility = solar_visibility(exit_position, -face_normal, surface.sky_access) * cloud_shadow(exit_position);
         direct += beam * back_visibility * scattering * max(0.0, -dot(highlight.normal, light_direction))
                   * (0.36 + 0.52 * forward);
     }

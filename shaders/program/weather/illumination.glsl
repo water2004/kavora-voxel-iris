@@ -2,8 +2,8 @@
 
 vec3 particle_light(vec3 position, float distance_to_eye, vec3 lamps, vec4 seed, bool snow, float spin) {
     vec3 view = -position / distance_to_eye;
-    vec3 skylight = skyIrradiance();
-    vec3 beam = atmosphericBeam();
+    vec3 skylight = diffuse_sky_light();
+    vec3 beam = atmospheric_beam();
     vec3 incident = skylight + 0.23 * beam;
     if (flash_active()) {
         vec3 direction;

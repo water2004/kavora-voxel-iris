@@ -34,7 +34,7 @@ SunShadow sample_sun_shadow(vec3 position, vec3 normal, int sample_count) {
 // Sky seen through the back of a leaf is absent from the front hemisphere.
 vec3 foliage_skylight(vec3 face_normal, float sky_access) {
     if (!is_overworld) return vec3(0.0);
-    return (0.28 * KV_LEAF_LIGHT) * ambientSky(-face_normal, sky_access);
+    return (0.28 * KV_LEAF_LIGHT) * ambient_sky(-face_normal, sky_access);
 }
 
 // Skylight measures the opening above a block. A low sun can reach under

@@ -59,10 +59,6 @@ const vec2 CLOUD_BEAM_HEIGHTS = vec2(224.0, 1764.0);
 // to moon shadows. Hand over when both liquid probes are dark.
 const float LIQUID_TWILIGHT = -0.061;
 
-// Each light has two adjacent sky-view texels spanning the change in
-// incidence angle across a high cloud bank near the horizon.
-const uint ICE_SUN_BEAM = 9u;
-const uint ICE_MOON_BEAM = 11u;
 const float ICE_BEAM_ALTITUDE = 5504.0;  // metres above world zero
 const float ICE_TILT = 0.0062;
 const float ICE_TWILIGHT = -0.074;

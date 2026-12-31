@@ -10,7 +10,7 @@ vec3 trace_sun_through_water(vec3 receiver_in_grid, vec3 to_light, vec3 to_surfa
 
     vec3 entry = receiver_in_grid - eye_in_grid() + to_surface * (path.distance + 0.012);
     vec3 air_transmission = solar_visibility(entry, to_light, path.sky_access);
-    if (to_light.y > 0.04) air_transmission *= cloudShadow(entry);
+    if (to_light.y > 0.04) air_transmission *= cloud_shadow(entry);
     vec3 water_transmission = water_beam_transmission(to_light, to_surface, path.distance, path.extinction);
     return path.tint * air_transmission * water_transmission;
 }

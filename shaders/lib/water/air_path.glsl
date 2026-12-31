@@ -71,7 +71,7 @@ OpticalPath trace_air(vec3 origin, vec3 direction, float sky_access, float slope
     if (trace_world_ray(origin, direction, 54.0, hit)) {
         fallback = OpticalPath(reflected_hit_radiance(hit, direction), length(hit.point - origin), static_receiver);
     } else {
-        vec3 sky = reflectedSky(direction, slope_deviation, pixel_center) * smoothstep(0.0, 0.86, sky_access);
+        vec3 sky = reflected_sky(direction, slope_deviation, pixel_center) * smoothstep(0.0, 0.86, sky_access);
         fallback = OpticalPath(sky, sky_path_length, static_receiver);
     }
     if (lit) fallback.radiance += reflected_channel(origin, direction, fallback.travel, slope_deviation);

@@ -4,11 +4,11 @@ vec3 diffuse_boundary(vec3 direction, float skylight, float sky_escape) {
     if (is_nether) return vec3(0.0);
     vec3 dome = ambient_environment(direction).rgb * KV_SKY;
     if (is_end) return dome;
-    vec3 ground = ambientSky(vec3(0.0, -1.0, 0.0), skylight);
+    vec3 ground = ambient_sky(vec3(0.0, -1.0, 0.0), skylight);
     // A ray that escapes the top of the captured scene already accounted
     // for the window or canopy. The lightmap estimates unresolved visibility.
     float access = mix(skylight * skylight, 1.0, sky_escape * smoothstep(0.0, 0.33, skylight));
-    return mix(ground, dome * skyReturn(viewerClimate()) * access,
+    return mix(ground, dome * biome_sky_tint(viewer_climate()) * access,
                smoothstep(-0.12, 0.12, direction.y));
 }
 

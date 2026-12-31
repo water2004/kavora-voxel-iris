@@ -3,6 +3,7 @@ const ivec3 workGroups = ivec3(1, 1, 1);
 #include "/lib/core/view.glsl"
 uniform sampler2D environmentTex;
 #include "/lib/light/lattice.glsl"
+#include "/lib/sky/view_layout.glsl"
 
 // Quadrature of the actual reflected sky. 510 unique longitudes,
 // excluding the seam guard columns. Each filtered fetch covers 2x2
@@ -36,11 +37,11 @@ void main() {
         mean_sky += sky * 0.25;
     }
     for (int axis = 0; axis < 3; axis++) {
-        partial[2 * axis][lane] = positive_lobes[axis];
-        partial[2 * axis + 1][lane] = negative_lobes[axis];
+        partial[end_axis_probe(axis, false)][lane] = positive_lobes[axis];
+        partial[end_axis_probe(axis, true)][lane] = negative_lobes[axis];
     }
-    partial[6][lane] = mean_sky;
-    partial[7][lane] = beam_irradiance;
+    partial[end_mean_sky][lane] = mean_sky;
+    partial[end_key_beam][lane] = beam_irradiance;
     // All lanes reach each barrier, including those that have finished
     // contributing to the current level of the reduction.
     for (uint stride = sky_lanes / 2u; stride > 0u; stride >>= 1u) {
@@ -58,8 +59,8 @@ void main() {
     mat3 gradient = mat3(0.0);
     for (int axis = 0; axis < 3; axis++)
         gradient[axis] =
-            (0.75 * gain) * (partial[2 * axis][0] - partial[2 * axis + 1][0]);
-    mean_sky = partial[6][0] * gain;
+            (0.75 * gain) * (partial[end_axis_probe(axis, false)][0] - partial[end_axis_probe(axis, true)][0]);
+    mean_sky = partial[end_mean_sky][0] * gain;
     for (int slot = int(lane); slot < probe_orientation_count * probe_pair_count; slot += int(sky_lanes)) {
         vec3 sample_direction = probe_pair_direction(slot / probe_pair_count, slot % probe_pair_count);
         vec3 variation = clamp(gradient * sample_direction, -mean_sky, mean_sky);

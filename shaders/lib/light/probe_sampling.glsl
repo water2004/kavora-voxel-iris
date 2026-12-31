@@ -7,7 +7,7 @@ vec3 probe_irradiance(ivec3 cell, vec3 normal, float sky_access, bool use_full_l
     float coverage = in_probe_grid(probe) ? probe_grid_weight(probe) : 0.0;
     vec3 outer = vec3(0.0);
     if (coverage < 1.0)
-        outer = ambientSky(normal, sky_access) + KV_LAMPS * outer_bounce_irradiance(cell, 2.0 * normal);
+        outer = ambient_sky(normal, sky_access) + KV_LAMPS * outer_bounce_irradiance(cell, 2.0 * normal);
 
     int surface_base_index = surface_lamp_index(world_slot_index(cell));
     vec3 indirect = vec3(0.0);
@@ -40,7 +40,7 @@ const bool FULL_LAMP_FIELD = true;
 ProbeLighting sample_probes(Surface surface, bool use_full_lamp_field) {
     float near_weight = voxel_support(surface.position, NEAR_LAMP_RADIUS);
     float sky_access = is_overworld ? surface.sky_access : 1.0;
-    vec3 ambient = ambientSky(surface.face_normal, sky_access);
+    vec3 ambient = ambient_sky(surface.face_normal, sky_access);
     if (near_weight <= 0.0) {
         LampFootprint empty = LampFootprint(ivec3(0), vec4(0.0), vec4(0.0));
         return ProbeLighting(0.0, vec3(0.0), ambient, empty);

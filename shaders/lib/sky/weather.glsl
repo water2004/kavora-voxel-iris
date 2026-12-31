@@ -11,7 +11,7 @@ uniform sampler2D cloudShadowTex;
 
 // Returns the fraction of direct sunlight/moonlight [0, 1] passing through the cloud layers
 // at a camera-relative world position pos_relative_to_camera.
-float cloudShadow(vec3 pos_relative_to_camera) {
+float cloud_shadow(vec3 pos_relative_to_camera) {
     vec3 light_dir = keyDir();
     float world_y = cameraPosition.y + pos_relative_to_camera.y;
     if (world_y >= CLOUD_BASE + CLOUD_EXTENT || light_dir.y <= 0.04) return 1.0;
@@ -38,7 +38,7 @@ float cloudShadow(vec3 pos_relative_to_camera) {
     return mix(1.0, visibility, shadow_strength * map_edge_fade * KV_CLOUD_SHADOW);
 }
 #else
-float cloudShadow(vec3 pos_relative_to_camera) {
+float cloud_shadow(vec3 pos_relative_to_camera) {
     return 1.0;
 }
 #endif

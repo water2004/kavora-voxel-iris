@@ -31,7 +31,7 @@ WaterColumn water_above(vec3 receiver) {
 // The shadow mesh contains the surface of the water. Interior blocks have
 // no faces, so search all three axes for the exit instead of testing air.
 WaterExit trace_water_exit(vec3 grid_origin, vec3 ray_direction, float reach) {
-    WaterExit result = WaterExit(-1.0, vec3(1.0), waterAttenuation(viewerClimate()), 0.0, false);
+    WaterExit result = WaterExit(-1.0, vec3(1.0), biome_water_extinction(viewer_climate()), 0.0, false);
     ivec3 cell = ivec3(floor(grid_origin));
     ivec3 step_direction = ivec3(sign(ray_direction));
     vec3 inverse_direction = grid_inverse(ray_direction);

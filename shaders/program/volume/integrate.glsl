@@ -16,9 +16,9 @@ void main() {
 
     vec3 accumulated_radiance = vec3(0.0);
     if (isEyeInWater == 1) {
-        vec4 climate = viewerClimate();
-        vec3 extinction_per_block = waterAttenuation(climate);
-        vec3 scattering_albedo = waterParticles(climate) / extinction_per_block;
+        vec4 climate = viewer_climate();
+        vec3 extinction_per_block = biome_water_extinction(climate);
+        vec3 scattering_albedo = water_particle_density(climate) / extinction_per_block;
         vec3 transmittance = vec3(1.0);
         for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
             ivec2 atlas_pixel = column + columns * fogTile(slice_index);

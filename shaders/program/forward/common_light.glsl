@@ -13,11 +13,11 @@ vec3 compute_forward_light(vec3 pos_relative_to_camera, vec2 block_and_sky_light
 
     float vanilla_block_light = 0.48 * block_and_sky_light.x * block_and_sky_light.x * block_and_sky_light.x;
     vec3 local_lamp_light = mix(vec3(vanilla_block_light), mean_lamp_radiance(voxel_cell), inside_volume_trust);
-    vec3 total_light = ambientSky(world_normal, block_and_sky_light.y) + KV_LAMPS * local_lamp_light + vec3(0.0035);
+    vec3 total_light = ambient_sky(world_normal, block_and_sky_light.y) + KV_LAMPS * local_lamp_light + vec3(0.0035);
 
     if (sun_facing_cosine > 0.0) {
         vec3 visibility = solar_visibility(pos_relative_to_camera, world_normal, block_and_sky_light.y);
-        total_light += keyLight() * sun_facing_cosine * visibility * cloudShadow(pos_relative_to_camera);
+        total_light += surface_beam() * sun_facing_cosine * visibility * cloud_shadow(pos_relative_to_camera);
     }
     if (flash_active()) {
         vec3 direction;

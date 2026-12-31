@@ -34,7 +34,7 @@ uint voxel_kind(uvec2 voxel) {
 }
 
 vec3 water_extinction(int material, vec3 color) {
-    return waterAttenuation(viewerClimate()) + KV_WATER_DENSITY * dye_absorption(material, color);
+    return biome_water_extinction(viewer_climate()) + KV_WATER_DENSITY * dye_absorption(material, color);
 }
 
 // Both a captured cell and its compact geometry record carry the same

@@ -14,7 +14,7 @@ vec3 probe_sunlight(vec3 center, uvec2 voxel, uint kind) {
     if (kind == KV_SOLID) return vec3(0.0);
     vec3 eye_offset = center - eye_in_grid();
     vec3 transmission = solar_visibility(eye_offset, direction, voxel_sky_access(voxel));
-    if (direction.y > 0.04 && peak(transmission) > 0.01) transmission *= cloudShadow(eye_offset);
+    if (direction.y > 0.04 && peak(transmission) > 0.01) transmission *= cloud_shadow(eye_offset);
     return transmission;
 }
 

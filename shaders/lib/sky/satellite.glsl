@@ -1,10 +1,10 @@
 // A slow orbit and axial precession. The gas giant is closer than
 // the lensed sky. At conjunction it can occult part of the belt light.
-const float RADIUS = 0.626;
+const float ringed_planet_radius = 0.626;
 
 // Interval coverage suppresses an unstable infinity of stripes towards the
 // ring plane. The same extinction profile casts a soft shadow on the globe.
-float ringDensity(float ring_radius, float span) {
+float ring_density(float ring_radius, float span) {
     float filter_width = clamp(span, 0.004, 0.35);
     float belt = smoothstep(1.13 - filter_width, 1.19 + filter_width, ring_radius)
                  * (1.0 - smoothstep(2.62 - filter_width, 2.78 + filter_width, ring_radius));
@@ -19,7 +19,7 @@ float ringDensity(float ring_radius, float span) {
     return 0.302 * belt * (1.0 - 0.94 * gap) * max(0.024, 0.06 + depth * depth * 0.69);
 }
 
-void planetFrame(out vec3 centre, out vec3 north) {
+void planet_frame(out vec3 centre, out vec3 north) {
     float azimuth = (6.28318531 / 1024.0) * mod(frameTimeCounter, 1024.0);
     vec3 radial = vec3(sin(azimuth), 0.0, cos(azimuth));
     vec3 up = vec3(0.0, 1.0, 0.0);
@@ -29,11 +29,11 @@ void planetFrame(out vec3 centre, out vec3 north) {
 
 vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
     vec3 centre, north;
-    planetFrame(centre, north);
+    planet_frame(centre, north);
     float forward = saturate(dot(centre, light));
     float center_projection = dot(view_direction, centre);
-    float discriminant = RADIUS * RADIUS + center_projection * center_projection - 1.0;
-    float nearT = 4.0;
+    float discriminant = ringed_planet_radius * ringed_planet_radius + center_projection * center_projection - 1.0;
+    float planet_distance = 4.0;
     if (center_projection > 0.0 && discriminant > -0.044) {
         float hit_distance = center_projection - sqrt(max(0.0, discriminant));
         vec3 surface_normal = normalize(hit_distance * view_direction - centre);
@@ -41,7 +41,7 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
         float light_cosine = dot(surface_normal, light);
         float latitude_sine = dot(north, surface_normal);
         float weight = smoothstep(-footprint, footprint, discriminant);
-        vec3 ring_position = (hit_distance * view_direction - centre) / RADIUS;
+        vec3 ring_position = (hit_distance * view_direction - centre) / ringed_planet_radius;
         float warp = sample_noise_volume(ring_position * 0.41).x - 0.5;
         float band = lattice_value_noise(vec3(latitude_sine * 25.0 + warp, 1.0, 7.0), 256, false);
         vec3 albedo = mix(vec3(0.55, 0.3, 0.24), vec3(0.97, 0.78, 0.61), band);
@@ -50,7 +50,7 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
         if (ring_dot_light * latitude_sine < 0.0 && abs(ring_dot_light) > 0.0001) {
             float distance_to_ring = -latitude_sine / ring_dot_light;
             float optical_depth =
-                ringDensity(length(surface_normal + light * distance_to_ring), distance_to_ring * 0.054);
+                ring_density(length(surface_normal + light * distance_to_ring), distance_to_ring * 0.054);
             shadow = exp(-optical_depth / abs(ring_dot_light));
         }
         vec3 ambient = vec3(0.00032, 0.00021, 0.00083) * (0.7 + band * band);
@@ -68,24 +68,24 @@ vec3 satellite(vec3 view_direction, vec3 light, float footprint, vec3 behind) {
         behind += vec3(0.019, 0.017, 0.043) * halo * (0.36 + 2.5 * saturate(light_cosine));
         behind += lighting * (halo + 0.18 * exp(-108.0 * abs(discriminant)));
         behind += 0.17 * exp(-140.0 * abs(discriminant)) * min(behind, vec3(0.44));
-        if (discriminant > 0.0) nearT = hit_distance;
+        if (discriminant > 0.0) planet_distance = hit_distance;
     }
     // Clip a thin, finite layer to the visible segment. Even when
     // crossing the ring plane there is a continuous visible fraction.
-    const float halfH = 0.0031;
+    const float ring_half_thickness = 0.0031;
     float latitude = dot(north, view_direction);
     float slope = max(0.00001, abs(latitude));
-    float centreT = dot(north, centre) * (latitude < 0.0 ? -1.0 : 1.0) / slope;
-    float begin = max(0.0, centreT - halfH / slope);
-    float end = min(nearT, centreT + halfH / slope);
+    float ring_plane_distance = dot(north, centre) * (latitude < 0.0 ? -1.0 : 1.0) / slope;
+    float begin = max(0.0, ring_plane_distance - ring_half_thickness / slope);
+    float end = min(planet_distance, ring_plane_distance + ring_half_thickness / slope);
     if (end <= begin) return behind;
     float hit_distance = 0.5 * (begin + end);
-    vec3 ring_position = (hit_distance * view_direction - centre) / RADIUS;
+    vec3 ring_position = (hit_distance * view_direction - centre) / ringed_planet_radius;
     float ring_radius = length(ring_position);
     if (ring_radius < 1.02 || ring_radius > 3.14) return behind;
-    float span = (hit_distance * footprint / slope + 0.087 * (end - begin)) / RADIUS;
-    float fraction = min(1.0, (end - begin) * slope / (2.0 * halfH));
-    float depth = ringDensity(ring_radius, span) * fraction;
+    float span = (hit_distance * footprint / slope + 0.087 * (end - begin)) / ringed_planet_radius;
+    float fraction = min(1.0, (end - begin) * slope / (2.0 * ring_half_thickness));
+    float depth = ring_density(ring_radius, span) * fraction;
     float optical_depth = depth / max(0.031, slope);
     float light_projection = min(0.0, dot(ring_position, light));
     float shadow = smoothstep(0.85, 1.15, length(ring_position - light_projection * light));

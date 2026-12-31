@@ -138,7 +138,7 @@ vec3 gather_probe_ray(ProbeOrigin origin, vec3 ray_direction, ProbeIllumination 
     float sky_access = last_voxel.x != 0u ? voxel_sky_access(last_voxel) : origin.sky_access;
 // Opposite rays use opposite signs of the same cached sky gradient.
 #ifdef KV_END
-    vec3 horizon = illumination.sky + (sky_lobe < 0 ? -1.0 : 1.0) * airLight(abs(sky_lobe)) * KV_SKY;
+    vec3 horizon = illumination.sky + (sky_lobe < 0 ? -1.0 : 1.0) * sky_probe(abs(sky_lobe)) * KV_SKY;
 #else
     vec3 horizon =
         ray_direction.y > 0.0
@@ -160,9 +160,9 @@ void main() {
         probe_data[draft_lobe] = probe_data[draft_lobe + 1] = probe_data[draft_lobe + 2] = uvec2(0);
         return;
     }
-    vec3 sky = skyIrradiance();
+    vec3 sky = diffuse_sky_light();
     vec3 light_direction = keyDir();
-    vec3 direct = keyLight();
+    vec3 direct = surface_beam();
     // Equal-area rings, quarter-turn symmetries and antipodal pairs. The
     // integration has unit gain for a constant radiance field on every face.
     IrradianceCube irradiance = IrradianceCube(mat3(0.0), mat3(0.0));

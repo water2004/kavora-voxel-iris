@@ -14,7 +14,7 @@ WaterColumn receiver_water(ivec2 pixel, vec2 uv, vec3 position, vec3 face, float
     InterfaceLayer layer = visible_interface(pixel, depth);
     bool water_surface = is_water_material(layer.material);
     if (isEyeInWater == 1 && !water_surface)
-        return WaterColumn(max(0.05, -position.y), waterAttenuation(viewerClimate()), sky_light);
+        return WaterColumn(max(0.05, -position.y), biome_water_extinction(viewer_climate()), sky_light);
     if (isEyeInWater == 0 && is_window_glass(layer.material))
         return water_above(camera_to_grid(position) + face * 0.01);
     if (isEyeInWater == 1 || !water_surface) return DRY;

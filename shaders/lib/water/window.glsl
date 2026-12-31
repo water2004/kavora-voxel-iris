@@ -32,7 +32,7 @@ void accumulate_print(WindowPane pane, float distance_to_eye, inout WindowPrint 
                       inout vec3 transmission) {
     float coverage = window_print_coverage(pane.sprite.a);
     if (coverage > 0.0) {
-        vec3 illumination = skyIrradiance() * pane.sky + interpolated_lamp_flux(pane.position);
+        vec3 illumination = diffuse_sky_light() * pane.sky + interpolated_lamp_flux(pane.position);
         vec3 radiance = (0.31 * coverage) * pane.sprite.rgb * pane.sprite.rgb * illumination;
         decoration.radiance += transmission * radiance;
         float clear_fraction = window_print_transmission(coverage);

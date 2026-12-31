@@ -1,7 +1,7 @@
 // NASA SVS Deep Star Maps 2020. See NOTICE.
 uniform sampler2D galacticBand;
 
-float stellarVisibility(vec3 view_direction) {
+float stellar_visibility(vec3 view_direction) {
     float sky_visibility = 1.0 - overhead_rain();
     float night = (1.0 - smoothstep(-0.25, -0.055, sunDir().y)) * sky_visibility * sky_visibility;
     float elevation = smoothstep(0.007, 0.21, view_direction.y);
@@ -11,7 +11,7 @@ float stellarVisibility(vec3 view_direction) {
 
 // Rotate both layers with Minecraft's celestial clock. The orientation at
 // midnight is artistic. X points to the core, Y to the north galactic pole.
-vec3 galacticDirection(vec3 view_direction) {
+vec3 galactic_view_direction(vec3 view_direction) {
     vec3 core = normalize(vec3(0.98163, 0.488, 0.19081));
     vec3 east = normalize(vec3(-0.19081, 0.0, 0.98163));
     vec3 north = normalize(cross(east, core) + 0.65 * east);
@@ -19,7 +19,7 @@ vec3 galacticDirection(vec3 view_direction) {
     return vec3(dot(view_direction, core), dot(view_direction, north), dot(view_direction, cross(core, north)));
 }
 
-vec3 milkyWay(vec3 galactic_direction, float angle) {
+vec3 milky_way(vec3 galactic_direction, float angle) {
     if (abs(galactic_direction.y) >= 0.38268343) return vec3(0.0);
     vec2 uv = 0.5
               + vec2(atan(galactic_direction.z, galactic_direction.x) * 0.159154943,

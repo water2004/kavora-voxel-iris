@@ -80,7 +80,7 @@ void compose_window(inout ViewLight light, vec3 ray, float front_distance, float
     bool sky = target == window_sky;
     bool redirected = sky && dot(ray, endpoint.rgb) < 0.999999;
     if (!sky) light.radiance = endpoint.rgb;
-    if (redirected) light.radiance = reflectedSky(endpoint.rgb, 0.0, gl_FragCoord.xy);
+    if (redirected) light.radiance = reflected_sky(endpoint.rgb, 0.0, gl_FragCoord.xy);
 
     if (isEyeInWater == 0) {
         float end = sky ? fogRange(float(fogSteps)) : front_distance + endpoint.a;

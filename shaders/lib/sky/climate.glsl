@@ -5,25 +5,25 @@
 uniform float kvMarsh, kvDust, kvFrost, kvSea;
 
 // Returns the 4-channel biome climate vector (marsh, dust, frost, sea) scaled by KV_BIOMES.
-vec4 viewerClimate() {
+vec4 viewer_climate() {
     if (!is_overworld) return vec4(0.0);
     return KV_BIOMES * vec4(kvMarsh, kvDust, kvFrost, kvSea);
 }
 
 // Biome-dependent tint multiplier for diffuse ambient sky light (brighter over snow, warmer over desert).
-vec3 skyReturn(vec4 climate) {
+vec3 biome_sky_tint(vec4 climate) {
     return vec3(1.0) + climate.x * vec3(-0.17, 0.055, -0.09) + climate.y * vec3(0.21, 0.065, -0.13)
            + climate.z * vec3(0.08, 0.235, 0.37) + climate.w * vec3(-0.095, 0.05, 0.12);
 }
 
 // Biome-dependent color tint for distant atmospheric haze.
-vec3 hazeTint(vec4 climate) {
+vec3 haze_tint(vec4 climate) {
     return vec3(1.0) + climate.x * vec3(-0.12, 0.035, -0.045) + climate.y * vec3(0.21, 0.01, -0.22)
            + climate.z * vec3(-0.045, 0.025, 0.095) + climate.w * vec3(-0.12, 0.04, 0.105);
 }
 
 // Sea-level atmospheric haze extinction density (in inverse blocks), modulated by biome and rain.
-float hazeDensity(vec4 climate, float rain_amount) {
+float haze_density(vec4 climate, float rain_amount) {
     // Let the molecular atmosphere carry most of a dry afternoon.
     // The separate mist banks and rain term still set wet visibility.
     float dry_daylight = smoothstep(0.12, 0.51, sunDir().y) * (1.0 - rain_amount);
@@ -33,7 +33,7 @@ float hazeDensity(vec4 climate, float rain_amount) {
 }
 
 // Underwater RGB absorption/extinction coefficients per block (marsh water absorbs blue, ocean water stays clearer).
-vec3 waterAttenuation(vec4 climate) {
+vec3 biome_water_extinction(vec4 climate) {
     return (vec3(0.153, 0.071, 0.047) + vec3(0.028, 0.026, 0.128) * climate.x * climate.x
             + vec3(0.049, 0.032, 0.054) * climate.y - vec3(0.037, 0.022, 0.014) * climate.z
             - vec3(0.012, 0.021, 0.012) * climate.w)
@@ -41,7 +41,7 @@ vec3 waterAttenuation(vec4 climate) {
 }
 
 // Underwater suspended-particle scattering coefficient.
-float waterParticles(vec4 climate) {
+float water_particle_density(vec4 climate) {
     return 0.0119 * KV_WATER_DENSITY * (1.0 + dot(climate, vec4(0.86, 0.57, -0.35, -0.18)));
 }
 #endif

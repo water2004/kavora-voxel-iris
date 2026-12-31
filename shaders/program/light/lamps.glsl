@@ -194,7 +194,7 @@ void main() {
     // Biome blending changes absorption continuously without moving the
     // lamp or the blockers. The last geometry update identified exactly
     // which receivers need their sums evaluated again.
-    bool absorption_changed = waterAttenuation(viewerClimate()) != waterAttenuation(previous_lamp_climate);
+    bool absorption_changed = biome_water_extinction(viewer_climate()) != biome_water_extinction(previous_lamp_climate);
     uint slice_mask = ((1u << slice_height) - 1u) << slice_start;
     uint rows_to_refresh = absorption_changed ? wet_columns[column_index] & slice_mask : 0u;
     changes &= brick_light_changed | brick_edited;

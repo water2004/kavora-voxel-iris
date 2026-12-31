@@ -32,7 +32,7 @@ void main() {
     if (tile < column_prefix.length()) build_prefix(tile);
     // All receiver tiles have consumed the previous frame by this pass.
     if (tile_origin == ivec3(0)) {
-        previous_lamp_climate = viewerClimate();
+        previous_lamp_climate = viewer_climate();
         projection_count = 0u;
     }
     uint mask = 0u;

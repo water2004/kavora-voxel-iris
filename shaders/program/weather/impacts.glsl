@@ -82,7 +82,7 @@ void splash(vec3 impact_position, float age, ivec3 ground, vec4 seed) {
     vec3 particle_position = impact_position - eye_in_grid() + vec3(side.x, splash_height + 0.012, side.y);
     vec4 clip = (gbufferProjection * gbufferModelView) * vec4(particle_position, 1.0);
     if (clip.w < 0.3 || any(greaterThan(abs(clip.xy), vec2(1.06 * clip.w)))) return;
-    vec3 source = 1.85 * skyIrradiance() + 0.66 * atmosphericBeam()
+    vec3 source = 1.85 * diffuse_sky_light() + 0.66 * atmospheric_beam()
                   + 1.12 * KV_LAMPS * mean_lamp_radiance(ground + ivec3(0, 1, 0));
     uint encoded_color = encode_precipitation_color(source);
     float alpha = fade * 0.39 * (1.0 - smoothstep(0.094, 0.234, age));

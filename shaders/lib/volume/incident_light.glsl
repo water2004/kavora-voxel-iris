@@ -84,9 +84,9 @@ MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotro
         }
     }
 #ifdef KV_END
-    vec3 sky = max(vec3(0.0), skyIrradiance() + anisotropy * (endGradient() * ray));
+    vec3 sky = max(vec3(0.0), diffuse_sky_light() + anisotropy * (end_sky_gradient() * ray));
 #else
-    vec3 sky = skyIrradiance() * 0.63;
+    vec3 sky = diffuse_sky_light() * 0.63;
 #endif
     float inverse_fill = 1.0 / max(1e-5, lighting.medium_fraction);
     lighting.indirect = (lighting.indirect + sky_weight * sky) * inverse_fill;

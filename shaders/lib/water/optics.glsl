@@ -6,8 +6,8 @@
 // Attenuate each path over its own length before blending at a silhouette.
 OpticalPath trace_water(vec3 origin, vec3 direction, float sky_access, OpticalPath background, vec3 extinction) {
     vec3 to_light = keyDir();
-    vec3 sun = keyLight() * solar_visibility(origin, to_light, sky_access) * cloudShadow(origin);
-    WaterMedium medium = sample_water_medium(direction, skyIrradiance() * sky_access, interpolated_lamp_flux(origin),
+    vec3 sun = surface_beam() * solar_visibility(origin, to_light, sky_access) * cloud_shadow(origin);
+    WaterMedium medium = sample_water_medium(direction, diffuse_sky_light() * sky_access, interpolated_lamp_flux(origin),
                                              sun, to_light, extinction);
     OpticalPath screen;
     float confidence = screen_path(origin, direction, true, colortex0, screen);
@@ -100,6 +100,6 @@ OpticalPath shade_water(OpticalPath background, WaterEntry entry, vec2 pixel_cen
     receiver.w = mix(water.receiver.w, air.receiver.w, air_share);
     vec3 radiance = mix(water.radiance, air.radiance, air_weight);
     if (!view_from_below && disturbance > 0.0)
-        radiance += skyIrradiance() * sky_access * (1.0 - air_weight) * disturbance * 0.62;
+        radiance += diffuse_sky_light() * sky_access * (1.0 - air_weight) * disturbance * 0.62;
     return OpticalPath(radiance, travel, receiver);
 }

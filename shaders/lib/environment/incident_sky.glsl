@@ -18,7 +18,7 @@ vec4 ambient_environment(vec3 ray_direction) {
                            0.5 + asin(clamp(ray_direction.y, -1.0, 1.0)) * 0.318309886),
                       0.0);
 #elif defined(KV_OVERWORLD)
-    return vec4(skyAir(ray_direction, sunDir(), rainStrength), 1.0);
+    return vec4(atmospheric_radiance(ray_direction, sunDir(), rainStrength), 1.0);
 #else
     return vec4(0.0);
 #endif

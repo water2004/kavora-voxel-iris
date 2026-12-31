@@ -2,9 +2,6 @@
 // rotate the same rings, anchored in world space as the window scrolls.
 const int probe_pair_count = KV_GI_RAYS / 2;
 const int probe_orientation_count = 8;
-// The End reserves six axial lobes, the mean sky and the key light
-// before the table of gradients projected onto these direction pairs.
-const int sky_gradient_base = 8;
 
 int probe_orientation(ivec3 world_cell) {
     return (world_cell.x + 3 * world_cell.y + 5 * world_cell.z) & (probe_orientation_count - 1);

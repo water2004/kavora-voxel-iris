@@ -29,7 +29,7 @@ void main() {
     vec2 uv = (vec2(pixel) + 0.5) * pixelSize();
     SceneHit opaque = opaque_hit(uv);
     if (!opaque.found) {
-        vec4 sky = vec4(skyRadiance(worldRay(uv), vec2(pixel) + 0.5), 0.0);
+        vec4 sky = vec4(sky_radiance_for_pixel(worldRay(uv), vec2(pixel) + 0.5), 0.0);
         imageStore(colorimg23, pixel, static_receiver);
         imageStore(colorimg6, pixel, sky);
         imageStore(colorimg0, pixel, KV_DEBUG == 8 ? vec4(0.0) : sky);
@@ -102,7 +102,7 @@ void main() {
     if (disturbance > 0.0) {
         // Unlike deep water the film also catches light returned by the
         // stone just beneath it. Keep the crest in the local light's colour.
-        vec3 film_light = 2.0 * skyIrradiance() * sky_light + 5.0 * shaded.indirect * response.diffuse;
+        vec3 film_light = 2.0 * diffuse_sky_light() * sky_light + 5.0 * shaded.indirect * response.diffuse;
         vec3 sheen = film_light * disturbance;
         shaded.camera += sheen;
         float change = luminance(sheen) / max(0.001, luminance(shaded.camera));

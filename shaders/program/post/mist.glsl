@@ -38,7 +38,7 @@ vec3 camera_medium(vec3 hdr_color, vec3 ray_dir, float ray_distance, bool hit_su
     if (isEyeInWater == 3) return mix(hdr_color, vec3(0.51, 0.64, 0.82), 1.0 - exp(-0.48 * ray_distance));
 
     if (isEyeInWater == 1) {
-        return froxel_fog.rgb + hdr_color * exp(-waterAttenuation(viewerClimate()) * ray_distance);
+        return froxel_fog.rgb + hdr_color * exp(-biome_water_extinction(viewer_climate()) * ray_distance);
     }
 #ifdef KV_OVERWORLD
     if (hit_surface) hdr_color = outdoor_haze(hdr_color, ray_dir, ray_distance, surface_sky_light);

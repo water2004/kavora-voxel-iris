@@ -58,7 +58,7 @@ WaterMedium sample_water_medium(vec3 ray_direction, vec3 sky_irradiance, vec3 la
     float scattering_path_scale = 1.0 + max(-ray_direction.y, 0.0) * 1.24;
     vec3 light = 0.23 * sky_irradiance + 0.33 * KV_LAMPS * lamp_irradiance
                  + KV_SHAFTS * direct_irradiance * (0.25 * phase * water_beam_gain(to_light, to_surface));
-    return WaterMedium(extinction, scattering_path_scale, waterParticles(viewerClimate()), light);
+    return WaterMedium(extinction, scattering_path_scale, water_particle_density(viewer_climate()), light);
 }
 
 vec3 apply_water_medium(vec3 background_radiance, float water_distance, WaterMedium medium) {

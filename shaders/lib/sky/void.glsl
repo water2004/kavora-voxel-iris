@@ -62,7 +62,7 @@ vec4 stream(float inverse_radius, vec3 radial, float moment, float footprint) {
     return vec4(metal * (1.46 * weight + 0.005) * opacity, opacity);
 }
 
-vec3 voidSky(vec3 ray, float footprint, bool detail) {
+vec3 end_sky(vec3 ray, float footprint, bool detail) {
     vec3 axis = sunDir();
     vec3 up = vec3(-axis.y, axis.x, 0.0);
     float forward = dot(ray, axis);

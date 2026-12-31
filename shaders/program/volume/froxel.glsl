@@ -73,8 +73,8 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access, out float dry_air
         }
     }
     float profile = exp(-max(0.0, height_above_sea) / KV_HAZE_HEIGHT);
-    dry_air = hazeDensity(climate, 0.0) * profile;
-    return hazeDensity(climate, exposure * rainStrength) * profile + exposure * mist;
+    dry_air = haze_density(climate, 0.0) * profile;
+    return haze_density(climate, exposure * rainStrength) * profile + exposure * mist;
 }
 
 #ifdef KV_OVERWORLD
@@ -151,7 +151,7 @@ vec3 submerged_source(vec3 receiver_in_grid, vec3 ray, uvec2 voxel, float slice_
         vec2 footprint = slice_length * (ray.xz - ray.y * to_surface.xz / to_surface.y);
         gain = underwater_shaft_gain(receiver_in_grid, to_light, to_surface, path.distance, footprint);
     }
-    vec3 sun = atmosphericBeam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
+    vec3 sun = atmospheric_beam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
     MediumLight field = medium_incident_light(receiver_in_grid, ray, anisotropy, true);
     return KV_SHAFTS * sun + field.indirect + KV_LAMPS * field.lamps;
 }
@@ -194,7 +194,7 @@ vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float 
     } else {
         incident = solar_visibility(eye_offset, light_direction, field.sky_access);
     }
-    if (light_direction.y > 0.04 && peak(incident) > 0.012) incident *= cloudShadow(eye_offset);
+    if (light_direction.y > 0.04 && peak(incident) > 0.012) incident *= cloud_shadow(eye_offset);
     return mix(incident, field.beam_transmission, probe_weight);
 }
 
@@ -216,13 +216,13 @@ vec3 fogBeam(vec3 direction, float cosine, float anisotropy, float extinction, f
     float transmission = exp(-optical_depth / max(0.075, direction.y));
     vec3 tint = is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight);
     vec3 opposite = vec3(0.0);
-    if (is_overworld && direction.y < SUN_RADIUS - tangentMu(airHeight())) {
+    if (is_overworld && direction.y < SUN_RADIUS - horizon_cosine(eye_altitude_km())) {
         float horizon = smoothstep(0.58, 1.0, sky_access);
         visibility = mix(vec3(horizon), visibility, smoothstep(0.0, SUN_RADIUS, direction.y));
-        vec3 other_beam = airLight(dot(sunDir(), direction) > 0.0 ? 1 : 0) / AIR_PI;
+        vec3 other_beam = sky_probe(dot(sunDir(), direction) > 0.0 ? moon_at_eye : sun_at_eye) / AIR_PI;
         opposite = other_beam * (horizon * fogPhase(-cosine, anisotropy) * exp(-optical_depth / 0.075));
     }
-    return atmosphericBeam() * visibility * tint * (phase * transmission) + opposite;
+    return atmospheric_beam() * visibility * tint * (phase * transmission) + opposite;
 }
 
 void main() {
@@ -262,7 +262,7 @@ void main() {
     }
     float sky_access = field.sky_access;
     vec4 dust = is_end ? endDust(world_position, ray, slice_length) : vec4(0.0);
-    vec4 climate = viewerClimate();
+    vec4 climate = viewer_climate();
     float dry_air = 0.0;
     float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, sky_access, dry_air));
     vec3 light_direction = keyDir();
@@ -271,7 +271,7 @@ void main() {
         fog_beam_transmittance(field, eye_offset, ray, slice_start, slice_length, light_direction, scatter_cosine);
     vec3 radiance = KV_SHAFTS * fogBeam(light_direction, scatter_cosine, anisotropy, extinction,
                                        sky_access, transmittance);
-    radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate);
+    radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * haze_tint(climate);
     if (flash_active()) {
         vec3 direction;
         vec3 light = storm_irradiance(eye_offset, sky_access, direction);

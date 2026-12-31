@@ -33,7 +33,7 @@ vec3 submerged_transmission(vec3 camera_relative_position, vec3 face_normal, vec
     // A valid near hit already sampled both shadow maps at the interface.
     if (detail_weight < 1.0) {
         vec3 entry = camera_relative_position + underwater_direction * flat_distance;
-        vec3 flat_beam = solar_visibility(entry, light_direction, water.sky_access) * cloudShadow(entry)
+        vec3 flat_beam = solar_visibility(entry, light_direction, water.sky_access) * cloud_shadow(entry)
                          * water_beam_transmission(light_direction, underwater_direction,
                                                    flat_distance, water.extinction);
         transmission = mix(flat_beam, transmission, detail_weight);
@@ -69,7 +69,7 @@ SolarVisibility trace_sunlight(vec3 position, vec3 face, int material_id, float 
         return SolarVisibility(vec3(beam), 0.0, false, 0.0);
     }
     SunShadow shadow = sample_sun_shadow(position, leaves ? light_direction : face, shadow_samples);
-    float incident = height_visibility * cloudShadow(position);
+    float incident = height_visibility * cloud_shadow(position);
     return SolarVisibility(incident * solar_visibility(shadow, position, sky_access),
                            incident * shadow.coverage * shadow.canopy, false, 0.0);
 }

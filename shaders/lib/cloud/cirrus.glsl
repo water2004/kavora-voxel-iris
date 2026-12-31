@@ -244,13 +244,13 @@ vec4 trace_ice_clouds(vec3 ray_direction, float reach, out float distance) {
 
     bool lunar = sunDir().y < ICE_TWILIGHT;
     vec3 light_direction = lunar ? -sunDir() : sunDir();
-    int base = int(lunar ? ICE_MOON_BEAM : ICE_SUN_BEAM);
+    int base = lunar ? ice_moon_pair : ice_sun_pair;
     float light_cosine = clamp(dot(ray_direction, light_direction), -1.0, 1.0);
     IceLight light;
     light.horizontal_direction = ICE_AXES * light_direction.xz;
-    light.sky = airLight(4) * KV_SKY;
-    light.lower_beam = airLight(base);
-    light.upper_beam = airLight(base + 1);
+    light.sky = sky_probe(clear_sky_diffuse) * KV_SKY;
+    light.lower_beam = sky_probe(base);
+    light.upper_beam = sky_probe(base + 1);
     light.phase = 0.53 * ice_phase(light_cosine, 0.62) + 0.13 * ice_phase(light_cosine, 0.912)
                 + 0.34 * ice_phase(light_cosine, -0.20);
     light.beam_gradient = dot(ray_direction.xz, light_direction.xz) / (ICE_RADIUS * (2.0 * ICE_TILT));

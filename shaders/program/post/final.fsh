@@ -80,7 +80,7 @@ vec3 environmental_grade(vec3 exposed_rgb) {
         is_overworld && !eye_in_medium ? rainStrength * (1.0 - smoothstep(720.0, 1580.0, cameraPosition.y)) : 0.0;
     float amber_mask = smoothstep(0.18, 0.77, red_minus_blue / max(0.008, red_plus_blue));
     vec3 rain_tint = mix(vec3(0.744, 1.048, 1.31), vec3(1.04, 0.981, 0.914), amber_mask);
-    vec4 climate = viewerClimate();
+    vec4 climate = viewer_climate();
     overcast_weight *= (1.0 - 0.88 * climate.y);
     vec3 graded_rgb = exposed_rgb * white_balance * mix(vec3(1.0), rain_tint, overcast_weight);
 
