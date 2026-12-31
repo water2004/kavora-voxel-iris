@@ -4,14 +4,33 @@
 #include "/lib/post/local_exposure.glsl"
 const bool colortex12MipmapEnabled = true;
 #include "/lib/sky/climate.glsl"
+#include "/lib/post/resolved.glsl"
 #ifdef KV_OVERWORLD
 #include "/lib/sky/weather_pixels.glsl"
+
+vec3 weather_over_scene(uint sample_bits, vec2 uv, vec3 background) {
+    if (sample_bits == 0u) return background;
+    if ((sample_bits & arc_pixel) != 0u) {
+        float power = uintBitsToFloat(sample_bits & ~arc_pixel);
+        vec3 color = mix(arc_color, vec3(0.95, 0.97, 1.0), smoothstep(0.3, 4.0, power));
+        return background + power * color;
+    }
+    float coverage = float(sample_bits >> 24u) / 127.0;
+    vec3 color = vec3((uvec3(sample_bits) >> uvec3(0, 6, 12)) & 63u) / 63.0;
+    vec3 light = color * color * 4.0;
+    if ((sample_bits & lens_mask) != 0u) {
+        vec2 refracted = uv + lens_offset(sample_bits) / displaySize();
+        vec3 through = resolved_radiance(clamp(refracted, 0.0, 1.0));
+        light = 0.67 * through + light;
+    }
+    return mix(background, light, coverage);
+}
 #endif
 
 in vec2 uv;
-// colortex10 holds linear HDR. colortex12 combines the blurred RGB flux
+// colortex12 combines the blurred RGB flux
 // with a log-luminance guide in alpha, independent of the bloom strength.
-uniform sampler2D colortex10, colortex12;
+uniform sampler2D colortex12;
 layout(std430, binding = KV_BIND_METER) readonly buffer Meter {
     vec4 exposure;
 };
@@ -100,7 +119,7 @@ vec3 display_transform(vec3 graded_rgb) {
 }
 
 void main() {
-    vec3 hdr_color = textureLod(colortex10, uv, 0.0).rgb;
+    vec3 hdr_color = resolved_radiance(uv);
 #if KV_DEBUG == 0
     // Redistribute bright flux instead of adding a second highlight.
     hdr_color += KV_BLOOM * (textureLod(colortex12, uv, 0.0).rgb - bloom_flux(hdr_color));
@@ -108,7 +127,7 @@ void main() {
     // Rain and lightning share a sparse display-resolution layer.
     if (rainStrength > 0.0 || flash_active()) {
         uint weather = weatherPixels[weather_index(ivec2(gl_FragCoord.xy))];
-        hdr_color = weather_over_scene(weather, colortex10, uv, hdr_color);
+        hdr_color = weather_over_scene(weather, uv, hdr_color);
     }
 #endif
     vec3 exposed = expose_scene(hdr_color);

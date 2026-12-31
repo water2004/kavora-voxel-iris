@@ -1,7 +1,7 @@
 #include "/lib/sky/lightning.glsl"
 #include "/lib/core/frame_history.glsl"
 #include "/lib/post/local_exposure.glsl"
-uniform sampler2D colortex10;
+#include "/lib/post/resolved.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 const ivec3 workGroups = ivec3(1, 1, 1);
 
@@ -76,7 +76,7 @@ void main() {
         ivec2 tile = ivec2(index % meter_tiles.x, index / meter_tiles.x);
         ivec2 pixel = ivec2(gl_LocalInvocationID.xy) + meter_tile_size * tile;
         vec2 sample_uv = (vec2(pixel) + 0.5) / vec2(meter_grid);
-        float sample_luma = luminance(textureLod(colortex10, sample_uv, 0.0).rgb);
+        float sample_luma = luminance(resolved_radiance(sample_uv));
         float sample_ev = log2(max(exposure_luminance_floor, sample_luma));
         float bin_index = clamp((sample_ev - first_bin_ev) * bins_per_stop, 0.0, float(histogram_bin_count - 1));
         atomicAdd(histogram_bins[uint(bin_index)], 1u);

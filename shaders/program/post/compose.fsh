@@ -26,19 +26,17 @@ uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colorte
 #include "/lib/water/overlay.glsl"
 #include "/program/post/mist.glsl"
 
-// Output to colortex7:
-//   rgb = composed linear HDR radiance (water, glass, glossy reflections, volumetric fog, clouds, overlays)
-//   a   = visible layer for motion and temporal reuse (lib/temporal/surface_tag.glsl)
-/* RENDERTARGETS: 7 */
+// TAA and upscalers receive only radiance that moves with the visible
+// layer. The integrated near field takes over the window scratch target.
+/* RENDERTARGETS: 7,18 */
 layout(location = 0) out vec4 composed_hdr_out;
+layout(location = 1) out vec4 scatter_out;
 
-// A pane sees the cloud layer through its own foreground fog. Remove that
-// segment here because cameraMedium integrates it after the pane is shaded.
-vec3 background_behind_glass(vec3 background, float pane_distance, vec4 cloud_layer) {
-    vec4 foreground_fog = fogAt(uv, pane_distance);
-    vec3 cloud_radiance =
-        max(vec3(0.0), cloud_layer.rgb - foreground_fog.rgb * cloud_layer.a) / max(0.001, foreground_fog.a);
-    return cloud_radiance + (1.0 - cloud_layer.a) * background;
+void clouds_behind_interface(inout vec3 radiance, inout vec3 scatter, vec4 prefix, vec4 cloud, vec3 cloud_fog) {
+    if (cloud.a <= 0.0) return;
+    float reciprocal = 1.0 / max(0.001, prefix.a);
+    radiance = (1.0 - cloud.a) * radiance + cloud.rgb * reciprocal;
+    scatter = mix(scatter, max(vec3(0.0), cloud_fog - prefix.rgb) * reciprocal, cloud.a);
 }
 
 WindowPath read_window(ivec2 pixel, vec4 decoration) {
@@ -64,6 +62,7 @@ float cloud_motion_tag(float surface_tag, float surface_distance, vec3 backgroun
 
 void main() {
     ivec2 pixel_xy = ivec2(gl_FragCoord.xy);
+    scatter_out = vec4(0.0);
     // The window pass cannot produce endpoints before Iris has a camera.
     if (!camera_ready()) {
         composed_hdr_out = vec4(0.0, 0.0, 0.0, SKY_TAG);
@@ -110,6 +109,14 @@ void main() {
     }
 #endif
 
+    float far_fog = fogRange(float(fogSteps));
+    float fog_reach = front.found ? dist_to_front : far_fog;
+    vec4 foreground = opaque_hand ? vec4(0.0, 0.0, 0.0, 1.0) : fogAt(uv, fog_reach);
+    vec3 cloud_fog = foreground.rgb;
+    if (cloud_layer.a > 0.0 && min(fog_reach, distance_to_cloud) < far_fog)
+        cloud_fog = fogAt(uv, distance_to_cloud).rgb;
+
+    vec3 scatter_behind = vec3(0.0);
     float surface_sky_light = 1.0;
     if (is_water) {
         vec4 liquid = texelFetch(colortex21, pixel_xy, 0);
@@ -132,24 +139,28 @@ void main() {
                 cloud_layer = vec4(0.0);
             }
             if (isEyeInWater == 0) {
-                float end = sky ? fogRange(float(fogSteps)) : dist_to_front + window.air_distance;
-                hdr_color = window_medium(hdr_color, ray_dir, dist_to_front, end, sky, surface_sky_light);
-                if (render_layer && !reaches_water(window.target))
-                    hdr_color = background_behind_glass(hdr_color, dist_to_front, cloud_layer);
+                float end = sky ? far_fog : dist_to_front + window.air_distance;
+                hdr_color = window_medium(hdr_color, ray_dir, dist_to_front, end, sky, surface_sky_light,
+                                          foreground, scatter_behind);
+                if (!reaches_water(window.target))
+                    clouds_behind_interface(hdr_color, scatter_behind, foreground, cloud_layer, cloud_fog);
+                scatter_behind *= window.transmission;
             }
             hdr_color = window.transmission * hdr_color + window.print_light;
             motion_tag = glass_tag(dist_to_front, window.apparent_distance);
         } else {
-            if (render_layer) hdr_color = background_behind_glass(hdr_color, dist_to_front, cloud_layer);
+            clouds_behind_interface(hdr_color, scatter_behind, foreground, cloud_layer, cloud_fog);
             if (is_emissive_sheet(transparent_layer)) {
                 // Alpha controls the view through the animated sprite. Its
                 // self-light comes from the texture, not a mirror or the
                 // incident energy of all the adjacent emitting cells.
                 vec3 emission = KV_EMISSION * transparent_layer.emission * layer_color.rgb * layer_color.rgb;
                 hdr_color = mix(hdr_color, emission, layer_color.a);
+                scatter_behind *= 1.0 - layer_color.a;
                 motion_tag = EMISSIVE_SHEET_TAG;
             } else {
-                hdr_color = tinted_overlay(hdr_color, front.position, ray_dir, normal, transparent_layer, layer_color);
+                hdr_color = tinted_overlay(hdr_color, front.position, ray_dir, normal, transparent_layer, layer_color,
+                                           scatter_behind);
                 motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
             }
         }
@@ -162,20 +173,21 @@ void main() {
         motion_tag = glass_tag(dist_to_front, dist_to_front + reflected.a);
     hdr_color += reflected.rgb;
 
-    // Apply volumetric fog, underwater attenuation, and outdoor aerial perspective.
-    if (!opaque_hand) {
-        float fog_reach = front.found ? dist_to_front : fogRange(float(fogSteps));
-        hdr_color = cameraMedium(hdr_color, ray_dir, fog_reach, front.found, surface_sky_light);
-    }
+    if (!opaque_hand)
+        hdr_color = camera_medium(hdr_color, ray_dir, fog_reach, front.found, surface_sky_light, foreground);
+    vec3 scatter = isEyeInWater == 0 ? foreground.rgb + foreground.a * scatter_behind : vec3(0.0);
 
     if (render_layer && !covers_clouds) {
         motion_tag = cloud_motion_tag(motion_tag, dist_to_front, hdr_color, cloud_layer, distance_to_cloud);
         hdr_color = cloud_layer.rgb + (1.0 - cloud_layer.a) * hdr_color;
+        scatter = mix(scatter, cloud_fog, cloud_layer.a);
     }
 
     // Blend forward-rendered particles, enchantment glint, beacon beams, and selection lines on top.
     vec4 forward_overlay = textureLod(colortex8, sceneUV(uv), 0.0);
-    hdr_color = hdr_color * (1.0 - saturate(forward_overlay.a)) + forward_overlay.rgb;
+    float visible = 1.0 - saturate(forward_overlay.a);
+    hdr_color = hdr_color * visible + forward_overlay.rgb;
+    scatter_out = vec4(clamp(scatter * visible, vec3(0.0), vec3(4096.0)), 0.0);
 
     composed_hdr_out = vec4(clamp(hdr_color, vec3(0.0), vec3(4096.0)), motion_tag);
 }

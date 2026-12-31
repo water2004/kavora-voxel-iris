@@ -39,21 +39,3 @@ uint precipitation_sample(uint payload, float coverage) {
     uint opacity = uint(round(clamp(coverage, 0.0, 1.0) * 127.0));
     return opacity == 0u ? 0u : payload | (opacity << 24u);
 }
-
-vec3 weather_over_scene(uint sample_bits, sampler2D scene, vec2 uv, vec3 background) {
-    if (sample_bits == 0u) return background;
-    if ((sample_bits & arc_pixel) != 0u) {
-        float power = uintBitsToFloat(sample_bits & ~arc_pixel);
-        vec3 color = mix(arc_color, vec3(0.95, 0.97, 1.0), smoothstep(0.3, 4.0, power));
-        return background + power * color;
-    }
-    float coverage = float(sample_bits >> 24u) / 127.0;
-    vec3 color = vec3((uvec3(sample_bits) >> uvec3(0, 6, 12)) & 63u) / 63.0;
-    vec3 light = color * color * 4.0;
-    if ((sample_bits & lens_mask) != 0u) {
-        vec2 refracted = uv + lens_offset(sample_bits) / displaySize();
-        vec3 through = textureLod(scene, clamp(refracted, 0.0, 1.0), 0.0).rgb;
-        light = 0.67 * through + light;
-    }
-    return mix(background, light, coverage);
-}

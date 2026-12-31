@@ -7,7 +7,7 @@ const int colortex3Format = RGBA16;   // face normal, surface class, emission
 const int colortex4Format = RGBA8;    // interface color, then window print
 const int colortex5Format = RGBA16;   // interface normal, class, depth source, emission, skylight
 const int colortex6Format = RGBA16F;  // outgoing radiance and signed range (negative for lamp surfaces)
-const int colortex7Format = RGBA16F;  // composed HDR
+const int colortex7Format = RGBA16F;  // surface HDR and motion tag, excluding air in-scattering
 const int colortex8Format = RGBA16F;  // forward transparency
 const int colortex9Format = RGBA16F;  // premultiplied cloud radiance and opacity
 const int colortex10Format = RGBA16F; // history RGB and previous range
@@ -25,7 +25,7 @@ const int colortex17Format = R32F;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 #endif
-/* Regional lighting until composite, then window transport or opaque gloss rows.
+/* Regional lighting, opaque gloss and window transport, then current-frame air in-scattering.
 const int colortex18Format = RGBA16F;
 */
 const bool colortex18Clear = false;
