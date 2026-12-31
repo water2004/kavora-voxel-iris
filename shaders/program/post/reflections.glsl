@@ -39,7 +39,7 @@ vec4 reflected_light(ivec2 pixel) {
     if (!front.found) return vec4(0.0);
     InterfaceLayer layer = visible_interface(pixel, front.near_depth);
     vec4 face = texelFetch(colortex3, pixel, 0);
-    if (is_water_material(layer.material)) return vec4(0.0);
+    if (is_water_material(layer.material) || is_emissive_sheet(layer)) return vec4(0.0);
     if (unpack_surface_id(face) == MAT_HAND && layer.material != MAT_HAND) return vec4(0.0);
 
     vec3 view_ray = worldRay(uv);

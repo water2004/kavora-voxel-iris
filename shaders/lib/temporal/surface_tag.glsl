@@ -5,6 +5,7 @@ const float SKY_TAG = -1.0;
 const float TRANSLUCENT_HAND_TAG = 0.125;
 const float HAND_TAG = 0.25;
 const float ACTOR_TAG = 0.5;
+const float EMISSIVE_SHEET_TAG = 0.75;
 const float OPAQUE_TAG = 1.0;
 const float WATER_TAG = 2.0;
 const float GLASS_TAG = 4.0;

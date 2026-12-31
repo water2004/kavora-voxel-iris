@@ -30,7 +30,11 @@ Reprojection reproject_pixel(ivec2 pixel_xy, vec2 screen_uv, float surface_tag, 
     bool is_hand = surface_tag == HAND_TAG || surface_tag == TRANSLUCENT_HAND_TAG;
     bool glass = surface_tag >= GLASS_TAG;
     vec4 receiver = static_receiver;
-    if (!is_sky && !is_hand) {
+    // An animated emitter belongs to the sheet itself. Neither the wall
+    // nor the moving entity behind it supplies the sheet's velocity.
+    if (surface_tag == EMISSIVE_SHEET_TAG)
+        receiver.w = 1.0;
+    else if (!is_sky && !is_hand) {
         // colortex3 describes the unrefracted screen pixel. The optical
         // passes already followed the displaced ray to its true receiver.
         bool interface_hit = glass || is_water_tag(surface_tag);

@@ -173,8 +173,9 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(history.a);
-    vec3 face = current_sample.w >= GLASS_TAG ? octDecode(texelFetch(colortex5, pixel, 0).xy)
-                                               : octDecode(texelFetch(colortex3, pixel, 0).xy);
+    bool interface_normal = current_sample.w >= GLASS_TAG || current_sample.w == EMISSIVE_SHEET_TAG;
+    vec3 face = interface_normal ? octDecode(texelFetch(colortex5, pixel, 0).xy)
+                                 : octDecode(texelFetch(colortex3, pixel, 0).xy);
     HistoryValidity validity = assess_history(motion, previous, face, camera_travel, float(render_size.y));
     float history_weight = validity.weight;
     if (render_clouds && isEyeInWater != 1 && !motion.actor && !previous.actor && overlay_alpha == 0.0) {

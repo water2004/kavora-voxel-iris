@@ -15,5 +15,5 @@ void write_transparent_surface(vec4 tint, vec4 overlay) {
     if (base_color.a < 0.001 && !is_water_material(material_id) && !is_window_glass(material_id)) discard;
     transparent_color_out = base_color;
     transparent_surface_out =
-        packInterface(octEncode(flat_face_normal), uint(material_id), block_and_sky_light.y, false);
+        packInterface(octEncode(flat_face_normal), uint(material_id), block_and_sky_light.y, false, glow_strength);
 }

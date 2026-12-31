@@ -141,9 +141,17 @@ void main() {
             motion_tag = glass_tag(dist_to_front, window.apparent_distance);
         } else {
             if (render_layer) hdr_color = background_behind_glass(hdr_color, dist_to_front, cloud_layer);
-            hdr_color = tinted_overlay(hdr_color, front.position, ray_dir, normal, transparent_layer,
-                                       layer_color);
-            motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
+            if (is_emissive_sheet(transparent_layer)) {
+                // Alpha controls the view through the animated sprite. Its
+                // self-light comes from the texture, not a mirror or the
+                // incident energy of all the adjacent emitting cells.
+                vec3 emission = KV_EMISSION * transparent_layer.emission * layer_color.rgb * layer_color.rgb;
+                hdr_color = mix(hdr_color, emission, layer_color.a);
+                motion_tag = EMISSIVE_SHEET_TAG;
+            } else {
+                hdr_color = tinted_overlay(hdr_color, front.position, ray_dir, normal, transparent_layer, layer_color);
+                motion_tag = transparent_layer.material == MAT_HAND ? TRANSLUCENT_HAND_TAG : GLASS_TAG;
+            }
         }
     } else if (front.found && !opaque_hand) {
         surface_sky_light = surface_sky(texelFetch(colortex1, pixel_xy, 0).w);
