@@ -4,8 +4,8 @@
 
 #include "/lib/iris/lightmap.glsl"
 
-// Particles are blended over a background that already includes water fog.
-// Attenuates their light and coverage along the underwater path so distant particles do not erase water fog.
+// Water fog is already in the background. Split transmission into tint
+// and coverage so both regular and additive particles preserve that fog.
 vec4 apply_underwater_particle_transport(vec3 pos_relative_to_camera, vec3 incident_light) {
     bool eye_is_in_water = isEyeInWater == 1;
     if (!eye_is_in_water && pos_relative_to_camera.y >= 0.0) return vec4(incident_light, 1.0);

@@ -4,16 +4,10 @@
 #include "/program/forward/particle_ids.glsl"
 #include "/lib/surface/interface.glsl"
 
-in vec2 texture_uv;
+#include "/program/forward/common_fragment.glsl"
 in vec2 sprite_position;
-in vec4 vertex_tint;
-in vec4 vertex_illumination;
 flat in int particle_kind;
 uniform sampler2D gtexture, depthtex1, colortex4, colortex5, colortex23;
-uniform float alphaTestRef;
-
-/* RENDERTARGETS: 8 */
-layout(location = 0) out vec4 forward_layer_out;
 
 // Use the game's quad size and dye, but evaluate the falloff continuously.
 // The small flash sprite can span most of the screen at close range.
@@ -73,8 +67,9 @@ void main() {
         return;
     }
     gl_FragDepth = gl_FragCoord.z;
-    vec4 color = vertex_tint * texture(gtexture, texture_uv);
-    if (color.a < max(0.001, alphaTestRef)) discard;
+    // The firework-capable draw uses ONE, ONE_MINUS_SRC_ALPHA even
+    // for ordinary particles. Supply premultiplied color here.
+    vec4 color = forward_tint(texture(gtexture, texture_uv));
     float coverage = color.a * vertex_illumination.a;
     forward_layer_out = vec4(coverage * color.rgb * color.rgb * vertex_illumination.rgb, coverage);
 }
