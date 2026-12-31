@@ -13,6 +13,29 @@ const int window_sky = 1;
 const int window_water = 2;
 const int window_submerged = 3;
 
+// A terminal ray only needs one RGB payload. Keep the discriminator
+// beside it until the pass writes the pair into attachments 2 and 21.
+struct WindowEndpoint {
+    int target;
+    vec3 payload;  // surface radiance, sky direction or water entry in camera-relative blocks
+};
+
+// A submerged exit is already travelling in water. Only an exposed
+// water surface needs a normal for its second Fresnel split.
+vec4 encode_water_axes(int target, vec3 direction, vec3 normal) {
+    vec2 boundary = target == window_water ? octEncode(normal) : vec2(0.5);
+    return vec4(octEncode(direction), boundary);
+}
+
+void decode_water_axes(int target, vec4 axes, out vec3 direction, out vec3 normal) {
+    direction = octDecode(axes.xy);
+    normal = target == window_water ? octDecode(axes.zw) : vec3(0.0);
+}
+
+vec3 decode_window_reflectance(vec3 encoded) {
+    return encoded * encoded;
+}
+
 vec4 encode_window_reflection(vec3 reflection, int target) {
     return vec4(sqrt(reflection), float(target) / 255.0);
 }

@@ -34,9 +34,8 @@ void main() {
         if (!reaches_water(target)) return;
         vec4 endpoint = imageLoad(colorimg21, pixel);
         air_distance = endpoint.a;
-        vec4 axes = imageLoad(colorimg1, pixel);
-        vec3 direction = octDecode(axes.xy);
-        vec3 normal = target == window_water ? octDecode(axes.zw) : vec3(0.0);
+        vec3 direction, normal;
+        decode_water_axes(target, imageLoad(colorimg1, pixel), direction, normal);
         ivec3 cell = ivec3(floor(camera_to_grid(endpoint.xyz) + 0.0005 * direction));
         uvec2 voxel = load_voxel(cell);
         water = WaterEntry(endpoint.xyz, direction, normal, voxel_sky_access(voxel), voxel_water_extinction(voxel.x));

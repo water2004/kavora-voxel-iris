@@ -11,6 +11,9 @@ struct ScreenTraceBudget {
 const ScreenTraceBudget glossy_trace = ScreenTraceBudget(KV_SSR_STEPS, 5);
 const ScreenTraceBudget diffuse_trace = ScreenTraceBudget(9, 2);
 
+// A sky miss carries a finite distance for optical reprojection through water or glass.
+const float sky_path_length = 1e4;
+
 struct ScreenHit {
     vec2 uv;
     vec3 position;

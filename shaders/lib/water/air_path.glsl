@@ -14,8 +14,6 @@ struct OpticalPath {
     vec4 receiver;
 };
 
-// A sky miss carries a finite distance for optical reprojection.
-const float sky_path_length = 1e4;
 const float accepted_screen_confidence = 0.998;
 
 float screen_path(vec3 origin, vec3 direction, bool underwater, sampler2D radiance, out OpticalPath path) {

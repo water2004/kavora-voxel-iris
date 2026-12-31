@@ -11,6 +11,7 @@ layout(rgba16) uniform image2D colorimg1;
 layout(rgba32f) uniform writeonly image2D colorimg22;
 
 #include "/lib/water/air_path.glsl"
+#include "/lib/water/window_path.glsl"
 #include "/lib/water/ripple.glsl"
 #include "/lib/water/overlay.glsl"
 
@@ -61,7 +62,7 @@ vec4 reflected_light(ivec2 pixel) {
         vec3 weight;
         if (is_window_glass(layer.material)) {
             vec3 encoded = texelFetch(colortex2, pixel, 0).rgb;
-            weight = encoded * encoded;
+            weight = decode_window_reflectance(encoded);
             if (peak(weight) <= 0.0) return vec4(0.0);
         } else {
             weight = vec3(overlay_reflectance(view_ray, normal));

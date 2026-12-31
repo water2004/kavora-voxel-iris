@@ -32,21 +32,22 @@ void main() {
     vec3 ray = worldRay(uv);
     vec3 normal = octDecode(layer.normal);
     if (max(max(abs(normal.x), abs(normal.y)), abs(normal.z)) > 0.99999) normal = round(normal);
-    vec4 sprite = imageLoad(colorimg4, pixel);
-    vec3 background = texelFetch(colortex0, pixel, 0).rgb;
-    vec4 receiver = texelFetch(colortex23, pixel, 0);
-    WindowPath path = trace_window(front.position, ray, normal, layer, sprite, opaque_hit(uv), background,
-                                   receiver);
-    if (reaches_water(path.target)) {
-        vec2 boundary = path.target == window_water ? octEncode(path.boundary) : vec2(0.5);
-        imageStore(colorimg1, pixel, vec4(octEncode(path.direction), boundary));
+    WindowPane pane = WindowPane(front.position, normal, layer.material, layer.sky, imageLoad(colorimg4, pixel));
+    WindowPath path = trace_window(pane, ray, opaque_hit(uv), pixel);
+
+    // Pack the ray only after the last pane. The water pass replaces an
+    // entry point with radiance and both axes with the chosen receiver.
+    if (reaches_water(path.endpoint.target)) {
+        vec4 axes = encode_water_axes(path.endpoint.target, path.water_direction, path.water_normal);
+        imageStore(colorimg1, pixel, axes);
     } else {
-        imageStore(colorimg1, pixel, receiver);
+        imageStore(colorimg1, pixel, path.receiver);
     }
-    // All five stores are private to this pixel. No neighbor samples its
-    // original sprite after this point. Store the print in bounded RGB.
-    imageStore(colorimg4, pixel, vec4(encode_window_print(path.print_light), float(path.on_print)));
+
+    // No neighbouring pixel needs this sprite after the window pass.
+    bool print_owns_motion = path.decoration.focus_distance > 0.0;
+    imageStore(colorimg4, pixel, vec4(encode_window_print(path.decoration.radiance), float(print_owns_motion)));
     imageStore(colorimg18, pixel, vec4(path.glass.transmission, path.apparent_distance));
-    imageStore(colorimg21, pixel, vec4(path.endpoint, path.air_distance));
-    imageStore(colorimg2, pixel, encode_window_reflection(path.glass.reflection, path.target));
+    imageStore(colorimg21, pixel, vec4(path.endpoint.payload, path.air_distance));
+    imageStore(colorimg2, pixel, encode_window_reflection(path.glass.reflection, path.endpoint.target));
 }
