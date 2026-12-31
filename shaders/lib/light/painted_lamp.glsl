@@ -14,19 +14,20 @@ LampGeometry painted_aperture(ivec3 cell, uint model, LampGeometry shape) {
     for (int side = 0; side < 6; ++side) {
         uint reference = directory[face_address(cell, side)];
         if (reference == 0u) continue;
-        uvec2 rect = directory_pair(sprite_address(reference & (sprite_slot_count - 1u)));
+        uvec2 rect = face_sprite(reference);
         uint slot = emission_slot(rect);
         if (slot == emission_mask_capacity) continue;
-        uvec2 profile = emission_masks[slot].zw;
-        if (profile.x == 0u || profile.y == 0u) continue;
+        uvec2 words = emission_masks[slot].zw;
+        if (words.x == 0u || words.y == 0u) continue;
+        EmissionProfile profile = unpack_emission_profile(words);
 
         vec3 normal = vec3(0.0);
         normal[side >> 1] = (side & 1) != 0 ? 1.0 : -1.0;
         vec3 tint, tangent, bitangent;
         decode_face_attributes(reference, normal, tint, tangent, bitangent);
         vec2 span = vec2(dot(abs(tangent), extent), dot(abs(bitangent), extent));
-        vec3 paint = unpackUnorm4x8(profile.x).rgb * tint;
-        float energy = luminance(paint * paint) * uintBitsToFloat(profile.y) * span.x * span.y;
+        vec3 paint = profile.paint * tint;
+        float energy = luminance(paint * paint) * profile.coverage * span.x * span.y;
         vec4 aperture = unpackUnorm4x8(emission_apertures[slot]);
         vec2 offset = (aperture.xy - 0.5) * span;
         vec3 center = tangent * offset.x + bitangent * offset.y;

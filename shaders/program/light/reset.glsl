@@ -24,7 +24,7 @@ void inspect_emission_mask(uint index) {
     vec2 limits = vec2(1.0);
     ivec2 atlas_size = textureSize(blockSpecular, 0);
     vec2 lower, upper;
-    sprite_texel_bounds(entry.xy, vec2(atlas_size), lower, upper);
+    sprite_texel_bounds(unpack_sprite(entry.xy), vec2(atlas_size), lower, upper);
     ivec2 first_pixel = clamp(ivec2(lower), ivec2(0), atlas_size);
     ivec2 end_pixel = clamp(ivec2(upper), first_pixel, atlas_size);
     ivec2 sprite_size = end_pixel - first_pixel;
@@ -65,9 +65,7 @@ void inspect_emission_mask(uint index) {
         vec2 width = sqrt(max(vec2(0.0), 12.0 * (mean.zw - mean.xy * mean.xy)));
         emission_apertures[index] = packUnorm4x8(vec4(mean.xy, width));
         bool varying_mask = mask_range[0].x < -mask_range[0].y;
-        uint flags = varying_mask ? 2u : 1u;
-        uint profile = packUnorm4x8(vec4(paint, 0.0)) | (flags << 24u);
-        emission_masks[index].zw = uvec2(profile, floatBitsToUint(coverage));
+        emission_masks[index].zw = pack_emission_profile(paint, coverage, varying_mask);
     }
 }
 

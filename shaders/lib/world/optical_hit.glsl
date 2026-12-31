@@ -70,10 +70,10 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
                                  vec3(0.0), vec3(0.0), voxel, cell, 0.0, uvec2(0u), 0.0);
         return !crossed_plane && face_mapping != ATTACHED_SHEET;
     }
-    uvec2 sprite_region = directory_pair(sprite_address(face_reference & (sprite_slot_count - 1u)));
+    uvec2 sprite_region = face_sprite(face_reference);
     vec2 atlas_size = textureSize(blockAtlas, 0);
     vec2 sprite_min, sprite_max;
-    sprite_texel_bounds(sprite_region, atlas_size, sprite_min, sprite_max);
+    sprite_texel_bounds(unpack_sprite(sprite_region), atlas_size, sprite_min, sprite_max);
     if (any(lessThanEqual(sprite_max, sprite_min))) return false;
 
     vec3 tint, texture_tangent, texture_bitangent;
@@ -115,9 +115,9 @@ bool sample_optical_face(OpticalRay ray, ivec3 cell, uvec2 voxel, vec3 face_norm
     if (emissive) {
         uint slot = emission_slot(sprite_region);
         if (slot < emission_mask_capacity) {
-            uvec2 profile = emission_masks[slot].zw;
-            mask_coverage = uintBitsToFloat(profile.y);
-            if ((profile.x >> 24u) == 2u) emission_rect = sprite_region;
+            EmissionProfile profile = unpack_emission_profile(emission_masks[slot].zw);
+            mask_coverage = profile.coverage;
+            if (profile.varying_mask) emission_rect = sprite_region;
         }
     }
     surface_hit = OpticalHit(point, face_normal, color, atlas_uv, mip, texture_tangent, texture_bitangent,

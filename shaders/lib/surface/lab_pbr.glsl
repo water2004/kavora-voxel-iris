@@ -1,5 +1,6 @@
 #ifndef KV_LAB_PBR
 #define KV_LAB_PBR
+#include "/lib/surface/sprite.glsl"
 
 // Green changes from dielectric reflectance to a metal ID at byte 230.
 // Alpha 255 means no emission, so byte 254 is full authored emission.
@@ -12,8 +13,8 @@ float emission_mask(float alpha) {
 
 // A specular texel can encode an integer metal ID or the no-emission
 // sentinel. Fetch one texel at the requested mip to preserve those bytes.
-vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, float mip) {
-    int level = clamp(int(round(mip)), 0, textureQueryLevels(atlas) - 1);
+vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, float mip, out int level) {
+    level = clamp(int(round(mip)), 0, textureQueryLevels(atlas) - 1);
     ivec2 size = textureSize(atlas, level);
     return texelFetch(atlas, clamp(ivec2(texture_uv * size), ivec2(0), size - 1), level);
 }
@@ -22,14 +23,16 @@ vec4 sample_specular_map(sampler2D atlas, vec2 texture_uv, float mip) {
 // one emission factor, so preserve the luminance of paint times mask.
 // Keep the point-sampled finish bytes even at a metal boundary.
 float painted_emission(sampler2D specular_atlas, sampler2D albedo_atlas, vec2 uv, vec2 span,
-                       vec2 center, vec2 half_extent, int level, float point_alpha) {
+                       AtlasSprite sprite, int level, float point_alpha) {
     ivec2 size = textureSize(specular_atlas, level);
     vec2 pixel = uv * size;
     vec2 offset = fract(pixel - 0.5) - 0.5;
     vec2 width = clamp(span * size, 1e-6, 1.0);
     if (all(greaterThanEqual(abs(offset), 0.5 * width))) return point_alpha;
-    ivec2 first = clamp(ivec2(round((center - half_extent) * size)), ivec2(0), size - 1);
-    ivec2 last = clamp(ivec2(round((center + half_extent) * size)) - 1, first, size - 1);
+    vec2 lower_edge, upper_edge;
+    sprite_texel_bounds(sprite, vec2(size), lower_edge, upper_edge);
+    ivec2 first = clamp(ivec2(lower_edge), ivec2(0), size - 1);
+    ivec2 last = clamp(ivec2(upper_edge) - 1, first, size - 1);
     ivec2 corner = ivec2(floor(pixel - 0.5));
     vec2 upper = clamp(0.5 + offset / width, 0.0, 1.0);
     vec4 weights = vec4(1.0 - upper.x, upper.x, 1.0 - upper.x, upper.x)

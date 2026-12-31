@@ -127,7 +127,8 @@ float relief_depression(ivec4 sprite, int last_mip, vec2 position, float lod, fl
     return (depth - mean_depth) * KV_HEIGHT * resolved;
 }
 
-ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y, bool has_sprite) {
+ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_step_x, vec2 uv_step_y,
+                             AtlasSprite atlas_sprite, bool has_sprite) {
     ReliefSurface surface = ReliefSurface(surface_uv, vec3(0.0), 1.0, 0.0, 0.0);
     int material = block_material(surface_class);
     if (!has_sprite || is_foliage(material) || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
@@ -142,10 +143,10 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     // pinning every albedo lookup to (0.5, 0.5) on the block atlas.
     if (atlas_size == vec2(1.0)) return surface;
 
-    ivec2 first_texel =
-        max(ivec2(0), ivec2(round((block_texture_center_uv - block_texture_half_size_uv) * atlas_size)));
-    ivec2 texel_limit =
-        min(ivec2(atlas_size), ivec2(round((block_texture_center_uv + block_texture_half_size_uv) * atlas_size)));
+    vec2 lower_edge, upper_edge;
+    sprite_texel_bounds(atlas_sprite, atlas_size, lower_edge, upper_edge);
+    ivec2 first_texel = max(ivec2(0), ivec2(lower_edge));
+    ivec2 texel_limit = min(ivec2(atlas_size), ivec2(upper_edge));
     ivec2 sprite_size = texel_limit - first_texel;
     if (any(lessThanEqual(sprite_size, ivec2(0)))) return surface;
 

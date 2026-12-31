@@ -9,13 +9,12 @@ Shading shade_hit(OpticalHit hit, vec3 ray_direction, WaterColumn water, int vie
     float ambient_occlusion = 1.0;
     vec3 shading_normal = hit.face;
     if (hit.mip >= 0.0) {
-        specular_map = sample_specular_map(blockSpecular, hit.uv, hit.mip);
+        int level;
+        specular_map = sample_specular_map(blockSpecular, hit.uv, hit.mip, level);
         if (hit.emission_rect.x != 0u) {
-            int level = min(int(round(hit.mip)), textureQueryLevels(blockSpecular) - 1);
             vec2 span = exp2(hit.mip) / vec2(textureSize(blockAtlas, 0));
             specular_map.a = painted_emission(blockSpecular, blockAtlas, hit.uv, span,
-                unpackUnorm2x16(hit.emission_rect.x), 0.5 * unpackUnorm2x16(hit.emission_rect.y),
-                level, specular_map.a);
+                                            unpack_sprite(hit.emission_rect), level, specular_map.a);
         }
         vec3 normal_sample = textureLod(blockNormals, hit.uv, hit.mip).rgb;
         shading_normal =

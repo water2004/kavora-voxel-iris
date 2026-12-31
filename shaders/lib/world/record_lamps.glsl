@@ -83,14 +83,14 @@ CapturedLamp capture_lamp(int block_class, uint model, float vanilla_level, vec3
     if (level <= 0.5) return lamp;
 
     uvec2 rect = sprite_rectangle(sprite_center, 2.0 * abs(sprite_center - vertex_uv));
-    uvec2 profile = request_emission_mask(rect);
-    lamp.mask_coverage = uintBitsToFloat(profile.y);
-    lamp.varying_mask = (profile.x >> 24u) == 2u;
+    EmissionProfile profile = unpack_emission_profile(request_emission_mask(rect));
+    lamp.mask_coverage = profile.coverage;
+    lamp.varying_mask = profile.varying_mask;
     lamp.uses_sprite_color = uses_sprite_tint(material_id);
     if (lamp.uses_sprite_color) {
         // A dark casing must not tint a painted filament. Keep authored
         // material palettes and the game's light level independent.
-        vec3 paint = unpackUnorm4x8(profile.x).rgb;
+        vec3 paint = profile.paint;
         lamp.sprite_color = peak(paint) > 0.0 ? paint * tint
                                              : sample_lamp_color(atlas, sprite_center, vertex_uv, tint);
     }

@@ -1,12 +1,10 @@
 #ifndef KV_FACE_MATERIAL
 #define KV_FACE_MATERIAL
 #include "/lib/world/directory.glsl"
+#include "/lib/surface/sprite.glsl"
 
-// The per-frame face table and the persistent emissive mask table key
-// on the same pair of normalized atlas coordinates: center and full size.
-// A cropped face can have the same center as its uncropped sprite.
-uvec2 sprite_rectangle(vec2 center, vec2 extent_uv) {
-    return uvec2(packUnorm2x16(center), packUnorm2x16(extent_uv));
+uvec2 face_sprite(uint face_reference) {
+    return directory_pair(sprite_address(face_reference & (sprite_slot_count - 1u)));
 }
 
 uint sprite_bucket(uvec2 rect, uint capacity) {
@@ -14,13 +12,21 @@ uint sprite_bucket(uvec2 rect, uint capacity) {
     return (rect_hash ^ (rect_hash >> 16u)) & (capacity - 1u);
 }
 
-// Round to atlas texel edges before applying either the specular mask
-// inspection bounds or an optical ray's mip-dependent filter margin.
-void sprite_texel_bounds(uvec2 rect, vec2 atlas_size, out vec2 lower, out vec2 upper) {
-    vec2 center = unpackUnorm2x16(rect.x);
-    vec2 half_extent = 0.5 * unpackUnorm2x16(rect.y);
-    lower = round((center - half_extent) * atlas_size);
-    upper = round((center + half_extent) * atlas_size);
+// The high byte distinguishes a pending inspection (0) from a uniform
+// or a varying mask. Zero coverage alone cannot make this distinction.
+struct EmissionProfile {
+    vec3 paint;
+    float coverage;
+    bool varying_mask;
+};
+
+uvec2 pack_emission_profile(vec3 paint, float coverage, bool varying_mask) {
+    uint state = varying_mask ? 2u : 1u;
+    return uvec2(packUnorm4x8(vec4(paint, 0.0)) | (state << 24u), floatBitsToUint(coverage));
+}
+
+EmissionProfile unpack_emission_profile(uvec2 words) {
+    return EmissionProfile(unpackUnorm4x8(words.x).rgb, uintBitsToFloat(words.y), (words.x >> 24u) == 2u);
 }
 
 const uint mask_probe_limit = 8u;

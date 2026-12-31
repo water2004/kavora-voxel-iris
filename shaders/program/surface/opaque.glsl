@@ -43,7 +43,8 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool has_sprite, ve
     vec2 uv_step_x, uv_step_y;
     compute_uv_steps(uv_step_x, uv_step_y);
 
-    ReliefSurface relief = relief_surface(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, has_sprite);
+    AtlasSprite sprite = AtlasSprite(block_texture_center_uv, block_texture_half_size_uv);
+    ReliefSurface relief = relief_surface(texture_uv, texture_to_world_basis, uv_step_x, uv_step_y, sprite, has_sprite);
 
     vec4 base_color = apply_surface_tint(textureGrad(gtexture, relief.uv, uv_step_x, uv_step_y), tint, overlay);
     if (base_color.a < max(0.01, alphaTestRef)) discard;
@@ -51,12 +52,12 @@ void write_opaque_surface(vec4 tint, float vertex_occlusion, bool has_sprite, ve
     vec4 normal_map_sample = textureGrad(normals, relief.uv, uv_step_x, uv_step_y);
     vec2 atlas_size = textureSize(specular, 0);
     float pixel_width = max(length(uv_step_x * atlas_size), length(uv_step_y * atlas_size));
-    float mip = clamp(log2(max(1.0, pixel_width)), 0.0, float(textureQueryLevels(specular) - 1));
-    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, mip);
+    int level;
+    vec4 pbr_texture_sample = sample_specular_map(specular, relief.uv, log2(max(1.0, pixel_width)), level);
     if (filter_emission != 0) {
         vec2 span = abs(uv_step_x) + abs(uv_step_y);
-        pbr_texture_sample.a = painted_emission(specular, gtexture, relief.uv, span,
-            block_texture_center_uv, block_texture_half_size_uv, int(round(mip)), pbr_texture_sample.a);
+        pbr_texture_sample.a = painted_emission(specular, gtexture, relief.uv, span, sprite, level,
+                                                pbr_texture_sample.a);
     }
     float material_ao;
     vec3 detailed_normal = decode_surface_normal(normal_map_sample.rgb, texture_to_world_basis, material_ao);
