@@ -175,8 +175,12 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     // including sub-texel edges on cropped or rotated faces.
     float depth = mix(fine.depth, coarse.depth, blend);
     vec2 offset = mix(fine.offset, coarse.offset, blend);
-    if (wet_top)
-        surface.depression = relief_depression(sprite, last_mip, position + offset, lod, depth);
+    if (wet_top) {
+        // At the last mip the parallax offset fades to zero. Compare heights
+        // before that fade so a level surface stays level as it recedes.
+        float sampled_depth = mip == last_mip ? fine.depth : depth;
+        surface.depression = relief_depression(sprite, last_mip, position + offset, lod, sampled_depth);
+    }
     if (!enable_parallax || depth == 0.0) return surface;
     vec2 hit_texel = fract(position + offset) * vec2(sprite_size);
     surface.uv = (vec2(first_texel) + clamp(hit_texel, vec2(0.5), vec2(sprite_size) - 0.5)) / atlas_size;
