@@ -7,7 +7,8 @@ const vec2 workGroupsRender = vec2(0.125, 0.125);
 
 // Integrate one ray from near to far. Each store replaces a slice from
 // froxel.glsl with the cumulative in-scatter up to that slice's far edge.
-// Air carries optical depth in alpha. Water carries length in blocks.
+// Air carries emitted radiance and optical depth integrated over a slice.
+// Water carries incident radiance and length in blocks.
 void main() {
     ivec2 column = ivec2(gl_GlobalInvocationID.xy);
     ivec2 columns = fogCells();
@@ -37,8 +38,13 @@ void main() {
     for (int slice_index = 0; slice_index < fogSteps; slice_index++) {
         ivec2 atlas_pixel = column + columns * fogTile(slice_index);
         vec4 source_and_optical_depth = imageLoad(colorimg7, atlas_pixel);
-        float segment_transmittance = exp(-source_and_optical_depth.a);
-        accumulated_radiance += transmittance * (1.0 - segment_transmittance) * source_and_optical_depth.rgb;
+        float optical_depth = source_and_optical_depth.a;
+        float segment_transmittance = exp(-optical_depth);
+        // Average attenuation across the slice. The thin limit also
+        // covers a luminous but otherwise transparent interval.
+        float attenuation = optical_depth < 0.001 ? 1.0 - 0.5 * optical_depth
+                                                  : (1.0 - segment_transmittance) / optical_depth;
+        accumulated_radiance += transmittance * attenuation * source_and_optical_depth.rgb;
         transmittance *= segment_transmittance;
         imageStore(colorimg7, atlas_pixel, vec4(accumulated_radiance, transmittance));
     }

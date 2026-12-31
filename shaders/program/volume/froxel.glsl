@@ -10,6 +10,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 0.75);
 #ifdef KV_OVERWORLD
+#include "/lib/sky/falling_weather.glsl"
 #define secondsNow cloudClock
 #else
 #define secondsNow frameTimeCounter
@@ -39,7 +40,7 @@ vec4 cinderAir(vec3 world) {
 
 // Low-frequency world-locked moist air near the condensation layer.
 // Voxel data contains a habitat estimate at quart-biome resolution.
-float extinctionAt(vec3 world, vec4 climate, float sky_access) {
+float extinctionAt(vec3 world, vec4 climate, float sky_access, out float dry_air) {
     float humidity = 0.425 + dot(climate, vec4(0.575, -0.378, -0.11, -0.055));
     float height_above_sea = world.y - 64.0;
     float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, sky_access));
@@ -72,8 +73,32 @@ float extinctionAt(vec3 world, vec4 climate, float sky_access) {
         }
     }
     float profile = exp(-max(0.0, height_above_sea) / KV_HAZE_HEIGHT);
+    dry_air = hazeDensity(climate, 0.0) * profile;
     return hazeDensity(climate, exposure * rainStrength) * profile + exposure * mist;
 }
+
+#ifdef KV_OVERWORLD
+// The rain shaft ends at the local roof. The density of falling drops
+// is independent of the ground mist's exponential height profile.
+float precipitation_fraction(vec3 position) {
+    if (columnRadius == 0u || !in_voxel_window(ivec3(floor(position)))) return 0.0;
+    WeatherColumn weather = falling_weather(ivec2(floor(position.xz)), int(columnRadius));
+    if (weather.kind == NO_PRECIPITATION) return 0.0;
+    float below_cloud = precipitationCeiling - (position.y - eye_in_grid().y);
+    return smoothstep(0.0, 1.0, position.y - float(weather.roof_height)) * smoothstep(0.0, 80.0, below_cloud);
+}
+
+// Lamp energy scattered per block. Let weak light carry outwards, but
+// soften the bright core so it cannot bleach an emitter's own texture.
+vec3 lamp_scattering(vec3 lamps, vec3 position, float extinction, float dry_air) {
+    float energy = peak(lamps);
+    if (rainStrength <= 0.0 || energy <= 0.0) return lamps * extinction;
+    vec3 tint = lamps / max(energy, 1e-5);
+    float droplet_density = 0.0062 * precipitation_fraction(position);
+    vec3 glint = lamps * mix(vec3(1.0), tint, 0.76) * inversesqrt(1.0 + 0.42 * energy);
+    return mix(lamps * extinction, KV_FOG * (lamps * dry_air + droplet_density * glint), rainStrength);
+}
+#endif
 
 // A broad art-directed band of converging shafts modulates the FFT
 // caustics in suspension. Integrate along the projected ray footprint
@@ -204,13 +229,15 @@ void main() {
     if (is_nether) {
         vec4 medium = cinderAir(world_position);
         vec3 local = 0.052 * KV_FOG_INDIRECT * field.indirect + 0.13 * KV_FOG_LAMPS * KV_LAMPS * field.lamps;
-        imageStore(colorimg7, output_pixel, vec4(medium.rgb + local, KV_FOG * medium.w * filled_distance));
+        float optical_depth = KV_FOG * medium.w * filled_distance;
+        imageStore(colorimg7, output_pixel, vec4((medium.rgb + local) * optical_depth, optical_depth));
         return;
     }
     float sky_access = field.sky_access;
     vec4 dust = is_end ? endDust(world_position, ray, slice_length) : vec4(0.0);
     vec4 climate = viewerClimate();
-    float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, sky_access));
+    float dry_air = 0.0;
+    float extinction = KV_FOG * (is_end ? dust.a : extinctionAt(world_position, climate, sky_access, dry_air));
     vec3 light_direction = keyDir();
     float scatter_cosine = dot(ray, light_direction);
     vec3 transmittance =
@@ -226,12 +253,18 @@ void main() {
         exp(-max(0.0, extinction - 0.001) * mix(12.0, 5.2, low_sun_weight) / max(0.075, light_direction.y));
     vec3 radiance = (KV_SHAFTS * lobe * beam_attenuation) * beam * transmittance
                     * (is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight));
-    radiance =
-        (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate) + KV_FOG_LAMPS * KV_LAMPS * field.lamps;
+    radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate);
     if (flash_active()) {
         vec3 direction;
         vec3 light = storm_irradiance(eye_offset, sky_access, direction);
         radiance += light * (0.048 + 0.29 * pow(saturate(dot(direction, ray)), 9.0));
     }
-    imageStore(colorimg7, output_pixel, vec4(0.91 * radiance + dust.rgb, extinction * filled_distance));
+    vec3 source = (0.91 * radiance + dust.rgb) * extinction;
+#ifdef KV_OVERWORLD
+    vec3 lamp_source = lamp_scattering(field.lamps, sample_position, extinction, dry_air);
+#else
+    vec3 lamp_source = field.lamps * extinction;
+#endif
+    source += 0.91 * KV_FOG_LAMPS * KV_LAMPS * lamp_source;
+    imageStore(colorimg7, output_pixel, vec4(source, extinction) * filled_distance);
 }
