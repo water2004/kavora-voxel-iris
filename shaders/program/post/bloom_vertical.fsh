@@ -10,18 +10,22 @@ uniform sampler2D colortex11;
 layout(location = 0) out vec4 bloom_vertical_out;
 
 void main() {
-    vec3 blurred_light = vec3(0.0);
-    float weight_sum = 0.0;
+    vec4 center = textureLod(colortex11, uv, 0.0);
+    vec3 blurred_light = center.rgb;
+    float weight_sum = 1.0;
+    float texel_height = 1.0 / float(textureSize(colortex11, 0).y);
 
-    for (int offset = -bloom_radius_taps; offset <= bloom_radius_taps; offset++) {
-        float vertical_offset = float(offset);
-        float gaussian_weight = bloom_weight(vertical_offset);
-        vec2 sample_uv = uv + vec2(0.0, vertical_offset * bloom_spacing_pixels / viewHeight);
-        vec3 sample_rgb = textureLod(colortex11, sample_uv, 0.0).rgb;
-        blurred_light += gaussian_weight * sample_rgb;
-        weight_sum += gaussian_weight;
+    // This input is already half size. Bilinear sampling evaluates a
+    // pair of adjacent taps with their exact relative weights.
+    for (int offset = 1; offset <= bloom_radius; offset += 2) {
+        float first = bloom_weight(float(offset));
+        float second = offset < bloom_radius ? bloom_weight(float(offset + 1)) : 0.0;
+        float weight = first + second;
+        vec2 step_uv = vec2(0.0, (float(offset) + second / weight) * texel_height);
+        blurred_light += weight * (textureLod(colortex11, uv - step_uv, 0.0).rgb
+                                 + textureLod(colortex11, uv + step_uv, 0.0).rgb);
+        weight_sum += 2.0 * weight;
     }
 
-    float center_log_light = textureLod(colortex11, uv, 0.0).a;
-    bloom_vertical_out = vec4(blurred_light / weight_sum, center_log_light);
+    bloom_vertical_out = vec4(blurred_light / weight_sum, center.a);
 }

@@ -18,13 +18,14 @@ float local_exposure_gain(vec4 log_luma_pyramid, float ev_stops, float strength)
         * (highlight_compression.x + dot(edge_gate, highlight_compression.yzw - highlight_compression.xxx)));
 }
 
-// Both axes use the same kernel. Tap spacing is in full display pixels,
-// even though the intermediate bloom textures are half resolution.
-const int bloom_radius_taps = 6;
-const float bloom_spacing_pixels = 3.0;
+// A half-resolution bloom pixel covers two display pixels. Sample each
+// footprint once so a point light cannot fall between the Gaussian taps.
+const int bloom_radius = 9;
+const float bloom_sigma = 3.68; // half-resolution pixels
 
-float bloom_weight(float tap) {
-    return exp(-tap * tap * 0.083);
+float bloom_weight(float offset) {
+    float radius = offset / bloom_sigma;
+    return exp(-0.5 * radius * radius);
 }
 
 // Extract the same flux that final.fsh removes before adding the blur.

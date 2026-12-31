@@ -11,19 +11,17 @@ in vec2 uv;
 layout(location = 0) out vec4 bloom_horizontal_out;
 
 void main() {
-    vec3 blurred_light = vec3(0.0);
-    float weight_sum = 0.0;
-    float center_log_light = 0.0;
-
-    for (int offset = -bloom_radius_taps; offset <= bloom_radius_taps; offset++) {
-        float horizontal_offset = float(offset);
-        float gaussian_weight = bloom_weight(horizontal_offset);
-        vec2 sample_uv = uv + vec2(horizontal_offset * bloom_spacing_pixels / viewWidth, 0.0);
-        vec3 sample_rgb = resolved_radiance(sample_uv);
-        if (offset == 0) center_log_light = log_luminance(sample_rgb);
-        blurred_light += gaussian_weight * bloom_flux(sample_rgb);
-        weight_sum += gaussian_weight;
+    vec3 center = resolved_radiance(uv);
+    vec3 blurred_light = bloom_flux(center);
+    float weight_sum = 1.0;
+    float texel_width = 2.0 / viewWidth;
+    for (int offset = 1; offset <= bloom_radius; ++offset) {
+        float weight = bloom_weight(float(offset));
+        vec2 step_uv = vec2(float(offset) * texel_width, 0.0);
+        blurred_light += weight * (bloom_flux(resolved_radiance(uv - step_uv))
+                                 + bloom_flux(resolved_radiance(uv + step_uv)));
+        weight_sum += 2.0 * weight;
     }
 
-    bloom_horizontal_out = vec4(blurred_light / weight_sum, center_log_light);
+    bloom_horizontal_out = vec4(blurred_light / weight_sum, log_luminance(center));
 }
