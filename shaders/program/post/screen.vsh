@@ -1,6 +1,5 @@
-// Full-screen quad vertex shader shared by all deferred, composite, and final passes.
-// Iris supplies separate modelViewMatrix (identity) and projectionMatrix (ortho [0, 1]^2 -> [-1, 1]^2),
-// NOT a combined modelViewProjectionMatrix uniform, in Core Profile.
+// Iris Core Profile supplies separate view and orthographic projection
+// matrices for the full-screen quad shared by post-processing passes.
 #include "/lib/core/projection.glsl"
 in vec3 vaPosition;
 uniform mat4 modelViewMatrix;

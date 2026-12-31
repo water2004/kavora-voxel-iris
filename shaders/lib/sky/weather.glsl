@@ -31,7 +31,7 @@ float cloud_shadow(vec3 pos_relative_to_camera) {
     visibility = mix(visibility, 1.0, slice_blend.w);
 
     // A cloud blocks the collimated beam but forwards some light from
-    // roughly the same direction. Overcast attenuation is already in beamAt.
+    // roughly the same direction. The sky probes already include the overcast veil.
     float daylight = smoothstep(0.0, 0.25, world_sun_direction().y);
     float shadow_strength = mix(0.90, 0.60, daylight) * smoothstep(0.04, 0.085, light_dir.y)
                             * (1.0 - 0.36 * rainStrength);

@@ -3,7 +3,6 @@
 #include "/lib/light/lighting.glsl"
 #include "/program/light/camera_lamps.glsl"
 #include "/lib/sky/sky.glsl"
-#include "/lib/sky/weather.glsl"
 #include "/lib/temporal/receiver.glsl"
 #include "/lib/water/ripple.glsl"
 

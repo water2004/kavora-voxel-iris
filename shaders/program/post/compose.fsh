@@ -1,23 +1,17 @@
 #include "/lib/core/gbuffer.glsl"
 #include "/lib/temporal/surface_tag.glsl"
 #include "/lib/core/scene_depth.glsl"
-#include "/lib/light/lighting.glsl"
+#include "/lib/light/daylight.glsl"
 #include "/lib/sky/sky.glsl"
-#include "/lib/sky/weather.glsl"
 #ifdef KV_OVERWORLD
 #include "/lib/cloud/resolve.glsl"
 #endif
 
 in vec2 uv;
-// Scene inputs:
-//   colortex0: camera radiance (rgb) + roughness (a)
-//   colortex1: normal and lightmap for opaque surfaces
-//   colortex2: window endpoint type in alpha
-//   colortex3: flat face normal & material_id
-//   colortex4: transparent surface color (window pixels contain the lit print)
-//   colortex22: weighted reflection radiance and path length
-//   colortex8: forward-rendered overlays (particles, glint, beams, outlines)
-//   colortex18/21, 2: window transport and resolved water (lib/water/window_path.glsl)
+// Read camera radiance (0) and the reflection (22) after optical shading.
+// Opaque pixels retain sky visibility in 1 and face metadata in 3.
+// At interfaces, 4 holds the sprite or window print. See window_path.glsl
+// for the temporary use of 1, 2, 18 and 21 before the forward overlay (8).
 uniform sampler2D colortex0, colortex1, colortex2, colortex3, colortex4, colortex8, colortex18, colortex21, colortex22;
 
 #include "/lib/water/window_path.glsl"
