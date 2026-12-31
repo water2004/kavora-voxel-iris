@@ -15,18 +15,22 @@ LampBrick read_lamp_brick(int brick_index) {
 }
 
 ivec3 regional_section_origin() {
-    return (cameraPositionInt >> 4) - regional_extent / 2;
+    return (cameraPositionInt >> section_shift) - regional_extent / 2;
 }
 
 int regional_section_index(ivec3 section_offset) {
     return flatten(section_offset.xzy, regional_extent.xz);
 }
 
+int regional_brick_index(int section_index, int bit_in_section) {
+    return section_index * bricks_per_section + bit_in_section;
+}
+
 // An invertible permutation gives an 18-bit slot and an 8-bit tag.
 // Fold the high bits into the slot too. Otherwise lamps on successive
 // floors of a building always alias and lose their model information.
 uint lamp_lookup_key(int brick_index, int cell_index) {
-    uint address = uint(brick_index * 64 + cell_index);
+    uint address = uint(brick_index * cells_per_brick + cell_index);
     uint mixed = (address * 2654435769u) & 0x3ffffffu;
     return mixed ^ (mixed >> 13u);
 }

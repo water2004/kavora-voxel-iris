@@ -61,14 +61,14 @@ bool next_transmission_candidate(OpticalRay ray, float reach, inout OpticalTrave
             leave_empty_brick(ray, walk);
             continue;
         }
-        ivec3 brick = walk.cell >> 2;
+        ivec3 brick = walk.cell >> brick_shift;
         do {
             exit_distance = min(walk.next_crossing.x, min(walk.next_crossing.y, walk.next_crossing.z));
             if (exit_distance > walk.entry_distance && brick_contains(mask, walk.cell))
                 return true;
             if (exit_distance >= reach) return false;
             cross_cell(ray, walk, exit_distance);
-        } while ((walk.cell >> 2) == brick);
+        } while ((walk.cell >> brick_shift) == brick);
     }
     return false;
 }

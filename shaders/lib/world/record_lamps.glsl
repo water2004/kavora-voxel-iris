@@ -39,22 +39,19 @@ vec3 sample_lamp_color(sampler2D atlas, vec2 sprite_center, vec2 vertex_uv, vec3
 void record_regional_lamp(ivec3 block, int block_class, uint model, uint level, vec3 sprite_color) {
     int material_id = block_material(block_class);
     if (!indexed_lamp(material_id, level > 0u)) return;
-    ivec3 section_offset = (block >> 4) - regional_section_origin();
+    ivec3 section_offset = (block >> section_shift) - regional_section_origin();
     if (!resident(section_offset, regional_extent)) return;
     int page = regional_section_index(section_offset);
-    int brick_offset = brick_bit_index((block >> 2) & 3);
+    int brick_offset = brick_bit_index((block >> brick_shift) & (section_brick_edge - 1));
     if (default_emission_mask(material_id) > 0.0)
         atomicOr(glow_lamp_bricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
     else
         atomicOr(vanilla_lamp_bricks[page][brick_offset >> 5], 1u << (brick_offset & 31));
-    int brick_index = page * 64 + brick_offset;
+    int brick_index = regional_brick_index(page, brick_offset);
     uint slot = regional_brick_address(brick_index);
-    int index = brick_bit_index(block & 3);
-    if (index < 32)
-        atomicOr(directory[slot + 1u], 1u << index);
-    else
-        atomicOr(directory[slot + 2u], 1u << (index - 32));
-    uint hash = lamp_lookup_key(brick_index, index);
+    int cell_bit = brick_bit_index(block & (brick_edge - 1));
+    atomicOr(directory[slot + 1u + uint(cell_bit >> 5)], 1u << (cell_bit & 31));
+    uint hash = lamp_lookup_key(brick_index, cell_bit);
     uint lamp_slot = lamp_slot_index(hash);
     uint lamp_code = encode_lamp(block_class, level, sprite_color);
     atomicMax(directory[slot], lamp_code);

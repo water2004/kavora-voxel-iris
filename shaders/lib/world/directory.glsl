@@ -9,8 +9,15 @@
 const uint brick_edited = 1u;
 const uint brick_light_changed = 4u;
 // A brick occupies one 64-bit mask. Its bit addressing below is X, Z, Y.
-const int brick_edge = 4;
-const int local_brick_count = voxel_count / (brick_edge * brick_edge * brick_edge);
+const int brick_shift = 2;
+const int brick_edge = 1 << brick_shift;
+const int cells_per_brick = brick_edge * brick_edge * brick_edge;
+const int local_brick_count = voxel_count / cells_per_brick;
+// A section uses a second 4x4x4 bit mask, this time in brick units.
+const int section_shift = 4;
+const int section_edge = 1 << section_shift;
+const int section_brick_edge = section_edge / brick_edge;
+const int bricks_per_section = section_brick_edge * section_brick_edge * section_brick_edge;
 const ivec3 regional_extent = ivec3(32, 16, 32);
 const int regional_section_count = regional_extent.x * regional_extent.y * regional_extent.z;
 
@@ -61,7 +68,7 @@ const uint sprite_table_base = lamp_model_base + lamp_slot_count;
 const uint face_table_base = sprite_table_base + 2u * sprite_slot_count;
 const uint previous_cell_base = face_table_base + 6u * uint(voxel_count);
 const uint regional_brick_base = previous_cell_base + 2u * uint(voxel_count);
-const uint regional_brick_count = uint(regional_section_count) * 64u;
+const uint regional_brick_count = uint(regional_section_count * bricks_per_section);
 const uint words_per_regional_brick = 3u; // representative and a 64-bit cell mask
 
 uint lamp_slot_index(uint hash) {
@@ -81,7 +88,7 @@ uint regional_brick_address(int brick_index) {
 }
 
 int brick_bit_index(ivec3 local_offset) {
-    return local_offset.x + 4 * local_offset.z + 16 * local_offset.y;
+    return local_offset.x + brick_edge * local_offset.z + (brick_edge * brick_edge) * local_offset.y;
 }
 
 bool brick_contains(uvec2 mask, ivec3 cell) {
@@ -90,11 +97,12 @@ bool brick_contains(uvec2 mask, ivec3 cell) {
 }
 
 ivec3 brick_offset_from_bit(int offset_index) {
-    return ivec3(offset_index & 3, offset_index >> 4, (offset_index >> 2) & 3);
+    return ivec3(offset_index & (brick_edge - 1), offset_index >> (2 * brick_shift),
+                 (offset_index >> brick_shift) & (brick_edge - 1));
 }
 
 int local_brick_index(ivec3 cell) {
-    ivec3 brick = cell >> 2;
+    ivec3 brick = cell >> brick_shift;
     return flatten(brick.xzy, voxel_extent.xz / brick_edge);
 }
 
@@ -114,7 +122,7 @@ int take_first_bit(inout uvec2 mask) {
 }
 
 ivec3 take_lamp_cell(inout uvec2 mask, ivec3 cell) {
-    return (cell & ~3) + brick_offset_from_bit(take_first_bit(mask));
+    return (cell & ~(brick_edge - 1)) + brick_offset_from_bit(take_first_bit(mask));
 }
 
 // Inclusive clipping in brick-local coordinates. Each 16-bit layer

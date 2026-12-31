@@ -75,9 +75,11 @@ void add_regional_lamp(RegionalLamp source, vec3 to_cell_center, vec3 normal, fl
 // separately here. The brick walk tests the sphere inside this box.
 uvec2 section_support(vec3 to_section_origin, float radius) {
     vec3 receiver_in_section = -to_section_origin;
-    if (any(greaterThanEqual(abs(receiver_in_section - 8.0), vec3(8.0 + radius)))) return uvec2(0u);
-    ivec3 first = max(ivec3(0), ivec3(floor((receiver_in_section - radius) * 0.25)));
-    ivec3 last = min(ivec3(3), ivec3(floor((receiver_in_section + radius) * 0.25)));
+    const float half_section = 0.5 * float(section_edge);
+    const float blocks_to_bricks = 1.0 / float(brick_edge);
+    if (any(greaterThanEqual(abs(receiver_in_section - half_section), vec3(half_section + radius)))) return uvec2(0u);
+    ivec3 first = max(ivec3(0), ivec3(floor((receiver_in_section - radius) * blocks_to_bricks)));
+    ivec3 last = min(ivec3(section_brick_edge - 1), ivec3(floor((receiver_in_section + radius) * blocks_to_bricks)));
     return brick_box(first, last);
 }
 
@@ -94,9 +96,10 @@ void gather_section_lights(int page, vec3 to_section_origin, ivec3 owner_in_sect
     while ((remaining_bricks.x | remaining_bricks.y) != 0u) {
         int brick_index = take_first_bit(remaining_bricks);
         ivec3 brick_in_section = brick_offset_from_bit(brick_index);
-        vec3 to_brick_origin = to_section_origin + vec3(brick_in_section * 4);
-        vec3 to_brick_center = to_brick_origin + 2.0;
-        vec3 gap = max(abs(to_brick_center) - 2.0, vec3(0.0));
+        const float half_brick = 0.5 * float(brick_edge);
+        vec3 to_brick_origin = to_section_origin + vec3(brick_in_section * brick_edge);
+        vec3 to_brick_center = to_brick_origin + half_brick;
+        vec3 gap = max(abs(to_brick_center) - half_brick, vec3(0.0));
         float min_distance_squared = dot(gap, gap);
         if (min_distance_squared >= search_radius_squared) continue;
 
@@ -104,14 +107,14 @@ void gather_section_lights(int page, vec3 to_section_origin, ivec3 owner_in_sect
         bool beyond_material_glow = min_distance_squared >= material_glow_radius_squared;
         if (!has_vanilla && beyond_material_glow) continue;
 
-        int directory_index = page * 64 + brick_index;
+        int directory_index = regional_brick_index(page, brick_index);
         LampBrick lamps = read_lamp_brick(directory_index);
         uvec2 cells = lamps.cells;
         // Count the owner for crowding and the lightmap before removing it
         // from the traversal. It must never illuminate its own surface.
         int source_count = bitCount(cells.x) + bitCount(cells.y);
-        if ((owner_in_section >> 2) == brick_in_section) {
-            int owner_index = brick_bit_index(owner_in_section & 3);
+        if ((owner_in_section >> brick_shift) == brick_in_section) {
+            int owner_index = brick_bit_index(owner_in_section & (brick_edge - 1));
             uint owner_bit = 1u << (owner_index & 31);
             if ((cells[owner_index >> 5] & owner_bit) != 0u) lighting.strongest_level = 15.0;
             cells[owner_index >> 5] &= ~owner_bit;
@@ -121,7 +124,7 @@ void gather_section_lights(int page, vec3 to_section_origin, ivec3 owner_in_sect
         // center is half a block inside each face of this four-block brick.
         // Keep mixed bricks until material glow is also out of range.
         float max_level = encoded_lamp_level(lamps.representative);
-        vec3 nearest_center_gap = max(abs(to_brick_center) - 1.5, vec3(0.0));
+        vec3 nearest_center_gap = max(abs(to_brick_center) - (half_brick - 0.5), vec3(0.0));
         if (beyond_material_glow && dot(nearest_center_gap, vec3(1.0)) > max_level) continue;
 
         float crowding = inversesqrt(float(max(1, source_count)));
@@ -149,7 +152,7 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     // The receiver is camera-relative and the owner is a near-grid cell.
     // Subtract the directory origin in integer space to retain sub-block
     // precision even at large world coordinates.
-    ivec3 directory_origin = regional_section_origin() * 16;
+    ivec3 directory_origin = regional_section_origin() * section_edge;
     // Only now is a negative index outside all searchable sections.
     ivec3 regional_owner = owner.present ? owner.cell + voxel_origin() - directory_origin : ivec3(-1);
     vec3 receiver = eye_offset + cameraPositionFract + vec3(cameraPositionInt - directory_origin);
@@ -157,8 +160,8 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     // The search visits cell centers, but a source can sit near a face.
     // Reserve a block of margin before testing exact emitter positions.
     float search_radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
-    ivec3 first_section = max(ivec3(0), ivec3(floor((receiver - search_radius) / 16.0)));
-    ivec3 last_section = min(regional_extent - 1, ivec3(floor((receiver + search_radius) / 16.0)));
+    ivec3 first_section = max(ivec3(0), ivec3(floor((receiver - search_radius) / float(section_edge))));
+    ivec3 last_section = min(regional_extent - 1, ivec3(floor((receiver + search_radius) / float(section_edge))));
     if (any(greaterThan(first_section, last_section))) return fallback;
 
     RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), 0.0);
@@ -166,7 +169,7 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     // brick and emitter lists, so keep the outer traversal one-dimensional.
     ivec3 section = first_section;
     while (section.y <= last_section.y) {
-        ivec3 section_origin = section * 16;
+        ivec3 section_origin = section * section_edge;
         vec3 to_section_origin = vec3(section_origin) - receiver;
         gather_section_lights(regional_section_index(section), to_section_origin, regional_owner - section_origin,
                               surface_normal, search_radius, block_light, lighting);
