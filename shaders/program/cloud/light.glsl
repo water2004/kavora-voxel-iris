@@ -1,4 +1,5 @@
 #include "/lib/cloud/cloud_material.glsl"
+#include "/lib/cloud/ice_field.glsl"
 layout(rg8) uniform writeonly image3D opticalOut;
 
 // Each optical texel spans two material cells on each axis. Its center
@@ -28,7 +29,7 @@ bool opticalSupport(ivec2 local, int level) {
 }
 
 bool opticalDue(ivec2 local, int level, int batch) {
-    bool reuse = batch != 0 && cloudRelight == 0;
+    bool reuse = batch != 0 && refreshOpticalDepth == 0;
     if (reuse && !cloudDirty(level)) return false;
     if (!opticalSupport(local, level)) return false;
     // Refill newly reachable columns on this frame, including those
@@ -97,7 +98,10 @@ vec2 opticalSun(int level, vec2 horizontal_position, int upper_layer, vec3 light
         interval_start += step_length;
         step_length *= 1.46;
     }
-    return optical_depth;
+    // The solar footprint at ice height is wider than an optical pair.
+    // Encode its depth once, without applying the liquid extinction twice.
+    vec3 center = vec3(horizontal_position.x, 0.5 * (pair_heights.x + pair_heights.y), horizontal_position.y);
+    return optical_depth + incidentIceDepth(center, light) / LIQUID_BEAM_EXTINCTION;
 }
 
 void store_optical_pair(ivec2 optical_column, int level, vec2 horizontal_position, int upper_layer,
@@ -119,7 +123,7 @@ void main() {
     int level = id.z;
     int slab_column = id.x & 7;
     int row = id.y & 7;
-    bool split = cloudRelight == 0 && !cloudDirty(level);
+    bool split = refreshOpticalDepth == 0 && !cloudDirty(level);
     int batch = split ? 0 : (id.x >> 5) + 4 * (id.y >> 6);
     int slice = (5 * frameCounter + batch) & 7;
     // A compact 2x4 footprint keeps nearby columns in the same wave.

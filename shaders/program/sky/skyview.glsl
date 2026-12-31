@@ -22,8 +22,9 @@ vec3 skyIntegral(float altitude_km, float zenith_cosine, float azimuth, float li
                            + cos(azimuth)
                                  * sqrt(max(0.0, (1.0 - zenith_cosine * zenith_cosine)
                                                      * (1.0 - light_elevation_sine * light_elevation_sine)));
-    vec2 phaseS = airPhase(scatter_cosine, rain);
-    vec2 phaseM = airPhase(-scatter_cosine, rain);
+    float veil = overheadRain();
+    vec2 phaseS = airPhase(scatter_cosine, veil);
+    vec2 phaseM = airPhase(-scatter_cosine, veil);
     vec3 sum = vec3(0.0), transmittance = vec3(1.0);
     float segment_start = 0.0;
     for (int step_index = 1; step_index <= 28; ++step_index) {
@@ -62,8 +63,8 @@ vec3 skyIntegral(float altitude_km, float zenith_cosine, float azimuth, float li
                    + multipleSource(0.0, -ground_light_cosine, rain));
         sum += transmittance * land * ALBEDO;
     }
-    sum = mix(sum, vec3(luminance(sum)), 0.68 * rain) * (1.0 - 0.46 * rain);
-    return sum + AIRGLOW * (1.0 - smoothstep(-0.15, 0.01, light_elevation_sine)) * (1.0 - 0.6 * rain);
+    sum = mix(sum, vec3(luminance(sum)), 0.68 * veil) * (1.0 - 0.46 * veil);
+    return sum + AIRGLOW * (1.0 - smoothstep(-0.15, 0.01, light_elevation_sine)) * (1.0 - 0.6 * veil);
 }
 
 // Solar attenuation averaged over the finite vertical extent of the square
@@ -79,10 +80,6 @@ vec3 clearBeam(float altitude_km, float zenith_cosine, float rain) {
     return beam * ((upper_cosine - lower_cosine) / (2.0 * halfY * 8.0));
 }
 
-vec3 beamAt(float altitude_km, float zenith_cosine, float rain) {
-    return clearBeam(altitude_km, zenith_cosine, rain) * (1.0 - 0.93 * rain);
-}
-
 // Reuse the spare border for illumination independent of viewing direction.
 // No reads from concurrent writes to this image, no per-fragment quadrature.
 shared vec4 samplesSky[64];
@@ -91,6 +88,7 @@ shared vec3 beams[4];
 #include "/lib/cloud/cirrus.glsl"
 void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     uint lane_index = gl_LocalInvocationIndex;
+    float veil = overheadRain();
     iceBeams(lane_index, light_elevation_sine, rain);
     // Deterministic 16x16 quadrature of E_sky/pi. The elevation measure is
     // mu dmu, and a cosine warp resolves both forward scattering lobes.
@@ -108,8 +106,9 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     if (lane_index <= 3u) {
         float sample_altitude = lane_index < 2u ? altitude_km : 1.15;
         bool moon = (lane_index & 1u) != 0u;
-        vec3 beam = beamAt(sample_altitude, moon ? -light_elevation_sine : light_elevation_sine, rain)
-                    * (moon ? FLUX_M : FLUX_S);
+        float overcast = lane_index < 2u ? veil : rain;
+        vec3 beam = clearBeam(sample_altitude, moon ? -light_elevation_sine : light_elevation_sine, rain)
+                    * (1.0 - 0.93 * overcast) * (moon ? FLUX_M : FLUX_S);
         beams[lane_index] = beam;
         imageStore(skyViewOut, ivec2(lane_index, 0), vec4(beam, 1.0));
     }
@@ -128,24 +127,25 @@ void prepareLight(float altitude_km, float light_elevation_sine, float rain) {
     }
     if (lane_index == 7u || lane_index == 8u) {
         // Sample the beam at both deck boundaries, converted to km above sea level.
-        float sample_altitude = 0.001 * (224.0 - 63.0 + (lane_index == 8u ? 1540.0 : 0.0));
-        bool moon = light_elevation_sine < -0.061;
-        vec3 flux = moon ? FLUX_M * smoothstep(0.061, 0.13, -light_elevation_sine)
-                         : FLUX_S * smoothstep(-0.061, -0.051, light_elevation_sine);
+        float height = lane_index == 7u ? CLOUD_BEAM_HEIGHTS.x : CLOUD_BEAM_HEIGHTS.y;
+        float sample_altitude = (height - 63.0) * 0.001;
+        bool moon = light_elevation_sine < LIQUID_TWILIGHT;
+        vec3 flux = moon ? FLUX_M * smoothstep(-LIQUID_TWILIGHT, 0.13, -light_elevation_sine)
+                         : FLUX_S * smoothstep(LIQUID_TWILIGHT, LIQUID_TWILIGHT + 0.010, light_elevation_sine);
         // Surface overcast attenuation already includes the storm above
         // the observer. Inside the deck, its resolved optical column
         // accounts for most of that loss, particularly on its upper face.
-        float veil = 1.0 - (lane_index == 8u ? 0.22 : 0.81) * rain;
+        float liquid_veil = 1.0 - (lane_index == 8u ? 0.22 : 0.81) * rain;
         imageStore(skyViewOut, ivec2(lane_index, 0),
                    vec4(clearBeam(sample_altitude, moon ? -light_elevation_sine : light_elevation_sine, rain) * flux
-                            * veil,
+                            * liquid_veil,
                         1.0));
     }
 
     if (lane_index == 5u) {
         vec3 isotropic_radiance = FLUX_S * multipleSource(altitude_km, light_elevation_sine, rain)
                                   + FLUX_M * multipleSource(altitude_km, -light_elevation_sine, rain);
-        imageStore(skyViewOut, ivec2(5, 0), vec4(isotropic_radiance * (1.0 - 0.46 * rain), 1.0));
+        imageStore(skyViewOut, ivec2(5, 0), vec4(isotropic_radiance * (1.0 - 0.46 * veil), 1.0));
     }
 }
 

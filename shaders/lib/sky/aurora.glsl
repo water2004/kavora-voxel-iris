@@ -63,7 +63,8 @@ float auroraRidge(vec2 curtain_position, float time, float rise, out float fine)
 
 vec3 auroraRadiance(vec3 view_direction, vec2 pixel_center) {
     if (KV_AURORA_MODE == 0 || KV_AURORA <= 0.0 || view_direction.y <= 0.015) return vec3(0.0);
-    float night = (1.0 - smoothstep(-0.20, -0.04, sunDir().y)) * (1.0 - rainStrength) * (1.0 - rainStrength);
+    float sky_visibility = 1.0 - overheadRain();
+    float night = (1.0 - smoothstep(-0.20, -0.04, sunDir().y)) * sky_visibility * sky_visibility;
     if (night <= 0.001) return vec3(0.0);
 
     float daySeed = hash12(vec2(float(worldDay) + 0.37, float(KV_CLOUD_SEED) * 0.0013 + 7.1));

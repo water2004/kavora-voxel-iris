@@ -2,7 +2,8 @@
 uniform sampler2D galacticBand;
 
 float stellarVisibility(vec3 view_direction) {
-    float night = (1.0 - smoothstep(-0.25, -0.055, sunDir().y)) * (1.0 - rainStrength) * (1.0 - rainStrength);
+    float sky_visibility = 1.0 - overheadRain();
+    float night = (1.0 - smoothstep(-0.25, -0.055, sunDir().y)) * sky_visibility * sky_visibility;
     float elevation = smoothstep(0.007, 0.21, view_direction.y);
     float moon = smoothstep(-0.99936, -0.994, dot(view_direction, sunDir()));
     return night * elevation * moon;

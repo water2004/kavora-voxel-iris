@@ -24,7 +24,8 @@ layout(std430, binding = KV_BIND_CLOUD_STATE) readonly buffer CloudState {
     float precipitationCeiling; // metres relative to the eye
     vec4 icePhaseUV;
     vec4 weatherDrift;
-    vec4 previousLight;
+    vec3 previousSun;
+    int refreshOpticalDepth;
     int cloudRelight;
     int responseMask;
     float simulationDelta;
@@ -51,9 +52,20 @@ uniform float thunderStrength;
 const float CLOUD_SKY = 64000.0;
 const float CLOUD_BASE = 96.0;
 const float CLOUD_EXTENT = 3072.0;
+// Beam probes span the main liquid-water layer in world metres.
+const vec2 CLOUD_BEAM_HEIGHTS = vec2(224.0, 1764.0);
+// A high cloud still receives direct sun after the terrain switches
+// to moon shadows. Hand over when both liquid probes are dark.
+const float LIQUID_TWILIGHT = -0.061;
+
+vec3 cloudLight() {
+    vec3 sun = sunDir();
+    return sun.y < LIQUID_TWILIGHT ? -sun : sun;
+}
+
 const float CLOUD_PITCH = 32.0;
 const vec4 CLOUD_LEVELS = vec4(0.0, 160.0, 384.0, 1000.0);
-const vec2 CLOUD_WIND = vec2(9.3969262, 3.4202014);
+#include "/lib/cloud/wind.glsl"
 const uint cloudSeed = uint(KV_CLOUD_SEED);
 const int cloudQuality = KV_CLOUD_QUALITY;
 // simulationDelta already includes the user's wind speed. Both history
@@ -67,12 +79,25 @@ float cloudCover() {
     return KV_COVER * mix(1.0, KV_RAIN_COVER, rainStrength);
 }
 
-// Coverage selects which parcels can condense. Apply it after the weather
-// field (including rain) so zero clears every layer without changing the
-// optical density of a surviving cloud.
-float cloud_availability(float humidity) {
-    float cover = cloudCover();
-    return saturate(humidity * min(cover, 1.0) + 0.48 * max(0.0, cover - 1.0));
+// Height and depth of the unperturbed precipitation layer. The sky
+// sees the average over many columns. Using the exact column overhead
+// would change the entire sky whenever a crest moved across the eye.
+float deckBase(float rain, float storm, float variation) {
+    float base = mix(1530.0, 835.0, rain) - 284.0 * storm;
+    return clamp(base + variation + KV_DECK_ALTITUDE + KV_RAIN_DECK_ALTITUDE * rain, 290.0, 2070.0);
+}
+
+float deckThickness(float rain, float storm, float variation) {
+    float depth = 346.0 + 97.0 * rain + 171.0 * storm;
+    return clamp(depth + variation, 67.0, 1140.0) * KV_DECK_THICKNESS * mix(1.0, KV_RAIN_DECK_THICKNESS, rain);
+}
+
+// Rain affects the air even above cloud. Only the unresolved overhead
+// veil disappears when flying out of the liquid layer.
+float overheadRain() {
+    float base = deckBase(rainStrength, thunderStrength, 0.0);
+    float top = min(base + deckThickness(rainStrength, thunderStrength, 0.0), CLOUD_BASE + CLOUD_EXTENT);
+    return rainStrength * (1.0 - smoothstep(base, top, cameraPosition.y));
 }
 
 float cloudDensity() {

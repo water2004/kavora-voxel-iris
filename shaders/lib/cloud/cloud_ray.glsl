@@ -72,6 +72,13 @@ struct CloudLighting {
     float single_scattering_phase, forward_peak, alignment, multiple_scattering_gain;
 };
 
+// Match skyview's irradiance probes. Using the whole simulation
+// height here would keep even a sunlit cloud top in the rain shadow.
+vec3 liquidBeam(CloudLighting light, float height) {
+    float t = saturate((height - CLOUD_BEAM_HEIGHTS.x) / (CLOUD_BEAM_HEIGHTS.y - CLOUD_BEAM_HEIGHTS.x));
+    return mix(light.lower_beam, light.upper_beam, t);
+}
+
 // The broad sun lobe, forward peak and weak return lobe form a
 // normalized angular mixture. The weights and gains below are calibrated
 // for the sky irradiance units of this renderer.
@@ -129,11 +136,10 @@ vec3 cloud_source_radiance(CloudLighting light, vec3 sample_position, int level,
         float delta = mix(14.0 * (density - profile), segment.x - segment.y, saturate(sun.y));
         column.y = max(0.0, column.y + cloud_extinction() * delta);
     }
-    float height = saturate((sample_position.y - CLOUD_BASE) / CLOUD_EXTENT);
-    vec3 beam = mix(light.lower_beam, light.upper_beam, height);
+    vec3 beam = liquidBeam(light, sample_position.y);
     // Our correction for the difference between the low frequency P*W
     // integral and the nonlinear, eroded density near the interface.
-    optical_depth *= 1.54;
+    optical_depth *= LIQUID_BEAM_EXTINCTION;
     vec3 power = beam * (1.34 * light.single_scattering_phase * exp(-optical_depth));
     // Page 142. Scattering is progressively more probable inside
     // the profile. Deep, sunward paths attenuate as slowly as exp(-.05 t).
@@ -321,7 +327,6 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     float exit_distance =
         min(109000.0 * inverse_horizontal_speed, max_distance == CLOUD_SKY ? 115000.0 : max_distance);
     if (!clip_to_cloud_layer(camera_height, ray_direction.y, ray_distance, exit_distance)) return near_layer;
-    vec3 beam = mix(light.lower_beam, light.upper_beam, 0.34);
     vec2 shift = cloudResidual[3].xy;
     vec2 origin = vec2((cloudWindow[3].xy >> 1) & 511);
     float pitch = cloudResidual[3].w * 0.5;
@@ -350,6 +355,7 @@ vec4 traceCumulus(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     if (opacity < 0.0001) return near_layer;
     float sun = irradiance / opacity;
     float range = distance_moment / opacity;
+    vec3 beam = liquidBeam(light, camera_height + range * ray_direction.y);
     vec3 color = light.sky * (0.46 + 0.54 * sun) + light.ground * 0.6
                  + beam * (0.033 + (0.095 + 0.81 * light.single_scattering_phase) * sun);
     float amount = (1.0 - near_layer.a) * opacity * (1.0 - smoothstep(68000.0, 108000.0, range * horizontal_speed));

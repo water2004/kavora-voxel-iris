@@ -5,6 +5,7 @@ layout(rgba16f) uniform image2D weatherMap;
 
 #ifdef WEATHER_SPECTRUM
 #include "/lib/core/periodic_lattice.glsl"
+#include "/lib/cloud/wind.glsl"
 
 // A circular complex Gaussian yields two independent real fields after
 // inversion, without the conjugate pairing a real-only transform needs.
@@ -18,13 +19,15 @@ vec4 spectrum(ivec2 index) {
     const int halfN = FFT_SIZE / 2;
     vec2 wave_vector = vec2(((index + halfN) & (FFT_SIZE - 1)) - halfN);
     if (dot(wave_vector, wave_vector) == 0.0) return vec4(0.0);
-    // A 32.768 km torus. Broad humid fronts and convection on a 5.6 km
-    // scale, torn into smaller patches by two ~1 km wind-aligned fields.
-    vec2 along = vec2(dot(wave_vector, vec2(0.8, 0.6)), dot(wave_vector, vec2(-0.6, 0.8)));
-    vec2 frequency_radius = vec2(length(along * vec2(1.38, 0.80)), length(along * vec2(1.15, 0.92)));
-    vec2 log_frequency = log(frequency_radius / vec2(5.8, 32.0)) / vec2(0.74, 0.75);
+    // The broad front can cross the wind. Narrower patches of lift
+    // run along it. Each pair uses an independent Gaussian spectrum.
+    vec2 front = vec2(dot(wave_vector, vec2(0.8, 0.6)), dot(wave_vector, vec2(-0.6, 0.8)));
+    vec2 downwind = normalize(CLOUD_WIND);
+    vec2 rolls = vec2(dot(wave_vector, downwind), dot(wave_vector, vec2(-downwind.y, downwind.x)));
+    vec2 frequency_radius = vec2(length(front * vec2(1.38, 0.80)), length(rolls * vec2(3.2, 0.72)));
+    vec2 log_frequency = log(frequency_radius / vec2(5.8, 28.0)) / vec2(0.74, 0.65);
     // Log-normal energy per octave. Normalize sum(amplitude^2) over k to 1.
-    vec2 amplitude = vec2(0.30768048, 0.29954363) * exp(-0.25 * log_frequency * log_frequency) / frequency_radius;
+    vec2 amplitude = vec2(0.30768048, 0.47451511) * exp(-0.25 * log_frequency * log_frequency) / frequency_radius;
     return vec4(amplitude.x * gaussianMode(index, 158u), amplitude.y * gaussianMode(index, 426u));
 }
 #endif
@@ -47,8 +50,7 @@ void main() {
 #ifdef WEATHER_SPECTRUM
         imageStore(weatherMap, ivec2(lane_index, line), frequency_sample);
 #else
-        vec2 state =
-            vec2(0.44, 0.47) + vec2(0.161, 0.191) * frequency_sample.xy + vec2(0.094, 0.076) * frequency_sample.zw;
+        vec2 state = vec2(0.44, 0.47) + vec2(0.161, 0.191) * frequency_sample.xy;
         imageStore(weatherMap, ivec2(line, lane_index), vec4(state, 0.32 * frequency_sample.zw));
 #endif
     }

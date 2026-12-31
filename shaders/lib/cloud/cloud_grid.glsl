@@ -18,6 +18,9 @@ const vec3 cloud_atlas_size =
 
 // RG8 stores the square root of scaled sun and sky optical depth.
 const vec2 cloud_depth_scale = vec2(48.0, 192.0);
+// Convert the eroded liquid estimate to optical depth. Ice columns
+// already store true optical depth, so they do not use this factor.
+const float LIQUID_BEAM_EXTINCTION = 1.54;
 
 const float CLOUD_RANGE = 24000.0;
 float cloud_extinction() {
@@ -27,12 +30,6 @@ float cloud_extinction() {
 // Reserve the first 48 m for high frequency self-shadowing. The
 // optical grid stores the remaining sun integral at the shading point.
 const float CLOUD_NEAR_SUN = 48.0;
-
-// Above terrain the upper deck remains sunlit for longer. The beam
-// lookup in skyview.comp uses this same solar to lunar transition.
-vec3 cloudLight() {
-    return sunDir().y < -0.061 ? -sunDir() : sunDir();
-}
 
 const vec4 CLOUD_JOIN = vec4(1190.0, 3230.0, 8640.0, 21000.0);
 const vec4 CLOUD_END = vec4(1650.0, 4260.0, 11520.0, CLOUD_RANGE);
@@ -116,7 +113,7 @@ ivec2 cloudBlock(ivec2 cell, int level) {
 
 // In overcast conditions the gap between convection towers fills
 // progressively with layered condensate. Keep this envelope independent
-// of the four convective families and use it in every distance band.
+// of the individual formations and use it in every distance band.
 float deckFraction() {
     float rain_deck = smoothstep(0.04, 0.86, rainStrength) * saturate(cloudCover());
     return max(rain_deck, smoothstep(1.07, 1.83, cloudCover()));
@@ -136,15 +133,11 @@ float surviving_cloud_fraction(vec4 material) {
     return exp2(-pow(half_coverage / profile, 2.25 + 4.0 * kind * kind));
 }
 
-float convectiveGrowth(float height_cell, vec2 state, vec4 mass) {
+float convectiveGrowth(float height_cell, vec2 state, float threshold) {
     float height_factor = smoothstep(15.0, 78.0, height_cell);
-    float humidity = mix(state.x, state.y, 0.19 + 0.54 * height_factor);
-    float threshold = mass.w / max(0.001, mass.r);
+    // A strong updraft cannot grow a detached crown above a dry base.
+    float humidity = mix(state.x, min(state.y, state.x + 0.10), 0.19 + 0.54 * height_factor);
     return smoothstep(max(0.0, threshold - 0.17), threshold + 0.075, humidity);
-}
-
-vec2 forecastOrigin() {
-    return vec2(uvec2(cloudSeed, cloudSeed >> 16) & 65535u) * (1.0 / 65536.0);
 }
 
 // Distant liquid uses the last snap origin. One column is twice as
@@ -171,7 +164,8 @@ void addDeck(inout vec4 field, vec4 air, float height_cell, float front, float w
     float inward = min(height_above_base, air.w - height_above_base);
     float deck_water = water * smoothstep(0.0, min(168.0, air.w * 0.43), inward);
     float layer = deck_water * (1.0 - field.r);
-    field.rgb +=
-        layer * vec3(1.0, 0.295 + 0.03 * rainStrength + 0.025 * saturate(thunderStrength), 0.075 + 0.26 * air.g);
+    float crest = smoothstep(0.45 * air.w, max(1.0, air.w), height_above_base);
+    field.rgb += layer * vec3(1.0, 0.295 + 0.03 * rainStrength + 0.025 * saturate(thunderStrength),
+                               0.075 + 0.26 * air.g + 0.42 * crest);
     field.a = max(field.a, front * clamp(inward / 128.0, 0.0, 1.0));
 }

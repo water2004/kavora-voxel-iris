@@ -198,6 +198,33 @@ vec3 fog_beam_transmittance(MediumLight field, vec3 eye_offset, vec3 ray, float 
     return mix(incident, field.beam_transmission, probe_weight);
 }
 
+float fogPhase(float cosine, float anisotropy) {
+    return mix(henyey_greenstein(cosine, anisotropy), henyey_greenstein(cosine, 0.81), 0.16);
+}
+
+// The host provides one shadow map. Near the horizon both discs can
+// illuminate the air, but only the one above it has a map. Let the
+// resolved visibility take over from sky access across one disc radius.
+// The sunset colour and intensity already live in the two beam probes.
+vec3 fogBeam(vec3 direction, float cosine, float anisotropy, float extinction, float sky_access, vec3 visibility) {
+    float low_sun_weight = is_end ? 0.0
+                                  : (1.0 - smoothstep(0.2, 0.78, sunDir().y)) * smoothstep(0.02, 0.18, sunDir().y)
+                                        * (1.0 - rainStrength);
+    float phase = mix(fogPhase(cosine, anisotropy),
+                      mix(henyey_greenstein(cosine, 0.51), henyey_greenstein(cosine, 0.75), 0.35), low_sun_weight);
+    float optical_depth = max(0.0, extinction - 0.001) * mix(12.0, 5.2, low_sun_weight);
+    float transmission = exp(-optical_depth / max(0.075, direction.y));
+    vec3 tint = is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight);
+    vec3 opposite = vec3(0.0);
+    if (is_overworld && direction.y < SUN_RADIUS - tangentMu(airHeight())) {
+        float horizon = smoothstep(0.58, 1.0, sky_access);
+        visibility = mix(vec3(horizon), visibility, smoothstep(0.0, SUN_RADIUS, direction.y));
+        vec3 other_beam = airLight(dot(sunDir(), direction) > 0.0 ? 1 : 0) / AIR_PI;
+        opposite = other_beam * (horizon * fogPhase(-cosine, anisotropy) * exp(-optical_depth / 0.075));
+    }
+    return atmosphericBeam() * visibility * tint * (phase * transmission) + opposite;
+}
+
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     if (!camera_ready() || any(greaterThanEqual(output_pixel, fogCells() * ivec2(8, 6)))) return;
@@ -242,17 +269,8 @@ void main() {
     float scatter_cosine = dot(ray, light_direction);
     vec3 transmittance =
         fog_beam_transmittance(field, eye_offset, ray, slice_start, slice_length, light_direction, scatter_cosine);
-    vec3 beam = atmosphericBeam();
-    float lobe = mix(henyey_greenstein(scatter_cosine, anisotropy), henyey_greenstein(scatter_cosine, 0.81), 0.16);
-    float low_sun_weight = is_end ? 0.0
-                                  : (1.0 - smoothstep(0.2, 0.78, sunDir().y)) * smoothstep(0.02, 0.18, sunDir().y)
-                                        * (1.0 - rainStrength);
-    lobe = mix(lobe, mix(henyey_greenstein(scatter_cosine, 0.51), henyey_greenstein(scatter_cosine, 0.75), 0.35),
-               low_sun_weight);
-    float beam_attenuation =
-        exp(-max(0.0, extinction - 0.001) * mix(12.0, 5.2, low_sun_weight) / max(0.075, light_direction.y));
-    vec3 radiance = (KV_SHAFTS * lobe * beam_attenuation) * beam * transmittance
-                    * (is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight));
+    vec3 radiance = KV_SHAFTS * fogBeam(light_direction, scatter_cosine, anisotropy, extinction,
+                                       sky_access, transmittance);
     radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * hazeTint(climate);
     if (flash_active()) {
         vec3 direction;

@@ -1,5 +1,6 @@
 #include "/lib/cloud/plane.glsl"
 #include "/lib/cloud/cloud_material.glsl"
+#include "/lib/cloud/ice_field.glsl"
 layout(rgba16f) uniform writeonly image2D cloudShadowOut;
 
 // Project the same advected field into four receivers on the light plane.
@@ -25,5 +26,7 @@ void main() {
         optical_depth += water_density * width;
         lower_height = upper_height;
     }
-    imageStore(cloudShadowOut, output_pixel, exp((-cloud_extinction() / light.y) * optical_depth));
+    vec3 receiver = origin + light * ((CLOUD_BASE - origin.y) / light.y);
+    float ice_depth = incidentIceDepth(receiver, light);
+    imageStore(cloudShadowOut, output_pixel, exp((-cloud_extinction() / light.y) * optical_depth - ice_depth));
 }

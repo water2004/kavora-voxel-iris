@@ -38,8 +38,7 @@ void main() {
         ivec3 texel = cloud_material_texel(level, column, first + slice_index);
         vec4 mass = texelFetch(structureTex, texel, 0);
         // Moist air activates each convective shaft from the bottom.
-        // Threshold and material channels were both premultiplied by P.
-        float growth = convectiveGrowth(float(first + slice_index) + 0.5, air.xy, mass);
+        float growth = convectiveGrowth(float(first + slice_index) + 0.5, air.xy, mass.w);
         vec4 field = vec4(mass.rgb, texelFetch(insideTex, texel, 0).r) * growth;
         if (bank) addDeck(field, air, float(first + slice_index) + 0.5, front, water);
         imageStore(materialOut, texel, field);

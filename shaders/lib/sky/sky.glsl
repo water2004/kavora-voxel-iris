@@ -11,7 +11,7 @@
 
 // Visible solar disc brightness attenuated by rain.
 vec3 solarDisc() {
-    return (56.0 / AIR_PI) * airLight(0) * (1.0 - rainStrength);
+    return (56.0 / AIR_PI) * airLight(0) * (1.0 - overheadRain());
 }
 
 // Draws the crisp sun square or shaded moon disc when the view ray aligns with the sun/moon axis.
@@ -24,7 +24,7 @@ vec3 skyDiscs(vec3 ray_dir, vec3 sun_dir) {
     float sun_square_mask = 1.0 - smoothstep(0.025, 0.028, max(abs(disc_uv.x), abs(disc_uv.y)));
 
     float pixel_angle = render_pixel_span(1.0);
-    vec3 moon_radiance = airLight(1) / vec3(0.157, 0.244, 0.322) * (1.0 - rainStrength);
+    vec3 moon_radiance = airLight(1) / vec3(0.157, 0.244, 0.322) * (1.0 - overheadRain());
     float horizon_cos = tangentMu(airHeight());
     vec3 body_color = cos_angle > 0.0 ? solarDisc() * sun_square_mask
                                       : moon_radiance * lunarDisc(disc_uv / 0.033, moonPhase, pixel_angle / 0.033);

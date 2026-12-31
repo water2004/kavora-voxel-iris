@@ -5,6 +5,14 @@
 #endif
 const ivec3 workGroups = ivec3(1, 1, 1);
 layout(local_size_x = 1, local_size_y = 1) in;
+// GLSL 4.30 does not define integer % for negative operands. Keep
+// the remainder of a moving world coordinate in [0, period) even
+// as the wind carries it across zero, independently on each axis.
+ivec2 periodicOrigin(ivec2 position, int period) {
+    ivec2 remainder = position - (position / period) * period;
+    return remainder + ivec2(lessThan(remainder, ivec2(0))) * period;
+}
+
 void main() {
 #ifdef RESET_CLIPMAP
     validCloudState = 0;
@@ -30,7 +38,7 @@ void main() {
     bool jump = reset;
     for (int level_index = 0; level_index < cloud_level_count; level_index++) {
         int period = pitch[level_index] * cloud_scroll_step;
-        ivec2 remainder = ((origin % period) + period) % period;
+        ivec2 remainder = periodicOrigin(origin, period);
         ivec2 nearest_step = ivec2(floor((vec2(remainder) + residual) / float(period) + 0.5));
         ivec2 center = ((origin - remainder) / period + nearest_step) * cloud_scroll_step;
         ivec2 delta = reset ? ivec2(cloud_window_width)
@@ -40,27 +48,30 @@ void main() {
         cloudResidual[level_index] = vec4(vec2(origin - center * pitch[level_index]) + residual, pitch[level_index],
                                           1.0 / float(pitch[level_index]));
     }
-    vec3 beam = keyDir();
+    vec3 sun = sunDir();
     float change = reset ? 1.0 : max(abs(lastWeather - rainStrength), abs(lastThunder - thunderStrength));
-    cloudRelight =
-        int(jump || distance(beam, previousLight.xyz) > 0.03 || abs(simulationDelta) > 2.0 || change > 0.06);
+    // Keep the cloud history and density field through a normal sunset.
+    // Only cloud columns storing projected light need to switch directions.
+    bool switched = (sun.y < LIQUID_TWILIGHT) != (previousSun.y < LIQUID_TWILIGHT);
+    cloudRelight = int(jump || distance(sun, previousSun) > 0.03 || abs(simulationDelta) > 2.0 || change > 0.06);
+    refreshOpticalDepth = int(cloudRelight != 0 || switched);
     responseMask = change > 0.0021 ? 0 : change > 0.00055 ? 1 : 3;
-    previousLight = vec4(beam, 0.0);
+    previousSun = sun;
     lastWeather = rainStrength;
     lastThunder = thunderStrength;
-    detailOrigin = vec2(origin % 1000) + residual;
+    detailOrigin = vec2(periodicOrigin(origin, 1000)) + residual;
     updraftTurns = fract(simulation_time / 384.0);
     // Rotate in integer fifths to preserve the exact phase at the world border.
     ivec2 camera_cell = cameraPositionInt.xz;
     ivec2 axes = ivec2(4 * camera_cell.x + 3 * camera_cell.y, -3 * camera_cell.x + 4 * camera_cell.y);
     vec2 rotated_offset = mat2(0.8, -0.6, 0.6, 0.8) * cameraPositionFract.xz;
-    icePhaseUV = fract(vec4(vec2(axes % 81920) * 0.2 + rotated_offset - simulation_time * vec2(31.0, -2.0),
-                            vec2(axes % 491520) * 0.2 + rotated_offset - simulation_time * vec2(18.0, 3.0))
-                       / vec4(16384.0, 16384.0, 98304.0, 98304.0));
+    icePhaseUV = fract(vec4(vec2(periodicOrigin(axes, 245760)) * 0.2 + rotated_offset - simulation_time * vec2(31.0, -2.0),
+                            vec2(periodicOrigin(axes, 655360)) * 0.2 + rotated_offset - simulation_time * vec2(18.0, 3.0))
+                       / vec4(49152.0, 49152.0, 131072.0, 131072.0));
     weatherDrift = fract(vec4(3.3, -1.4, -2.1, 2.8) * (simulation_time / 32768.0));
-    // One local forecast covers the entire game precipitation field.
-    // Fade falling particles into the rain deck when flying through it.
-    if (rainStrength > 0.0 && render_clouds) {
+    // Precipitation and lightning share the weather column even when
+    // clouds are hidden. Fade particles as the observer crosses the deck.
+    if (rainStrength > 0.0) {
         vec4 air = storm_column(vec2(0.0), drift);
         precipitationCeiling = air.z + 0.36 * air.w - cameraPosition.y;
     } else {

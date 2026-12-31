@@ -1,5 +1,6 @@
 #include "/lib/cloud/cloud_grid.glsl"
 #include "/lib/cloud/cloud_forecast.glsl"
+#include "/lib/cloud/ice_field.glsl"
 #include "/lib/core/storage.glsl"
 #include "/lib/core/bindings.glsl"
 layout(std430, binding = KV_BIND_CONVECTION) readonly buffer RemoteConvection {
@@ -13,16 +14,22 @@ layout(rg8) uniform writeonly image3D outerOut;
 void main() {
     ivec2 local = ivec2(gl_GlobalInvocationID.xy);
     ivec2 cell = farCell(local);
-    if (cloudRelight == 0 && !farNew(local) && (cell.y & 7) != ((frameCounter * 5) & 7)) return;
-    vec4 air = columnClimate(farBlock(cell));
+    if (refreshOpticalDepth == 0 && !farNew(local) && (cell.y & 7) != ((frameCounter * 5) & 7)) return;
+    ivec2 center = farBlock(cell);
+    vec4 air = columnClimate(center);
     float front = deckFraction();
     float water = layerWater(front, air.w);
-    float optical_depth = 0.0;
+    // Beyond the detailed rings the lighting is a single hemispherical
+    // estimate. Project the ice at the middle of the sunlit deck once per
+    // column, keeping the same broad extinction law as the liquid above.
+    vec2 horizontal = vec2(center - cloudWindow[3].xy * int(cloudResidual[3].z)) - cloudResidual[3].xy;
+    float height = 0.5 * (CLOUD_BEAM_HEIGHTS.x + CLOUD_BEAM_HEIGHTS.y);
+    float optical_depth = incidentIceDepth(vec3(horizontal.x, height, horizontal.y), cloudLight());
     for (int layer_index = 15; layer_index >= 0; layer_index--) {
         ivec3 output_cell = ivec3(cell & 511, layer_index);
         vec4 mass = unpackUnorm4x8(remoteData[flatten(output_cell, ivec2(512))]);
         float height_cell = 8.0 * (float(layer_index) + 0.5);
-        vec4 field = mass * convectiveGrowth(height_cell, air.xy, mass);
+        vec4 field = mass * convectiveGrowth(height_cell, air.xy, mass.w);
         if (water > 0.0) addDeck(field, air, height_cell, front, water);
         float layer_thickness = cloudHeight(height_cell + 4.0) - cloudHeight(height_cell - 4.0);
         float optical = cloud_extinction() * layer_thickness * field.g;
