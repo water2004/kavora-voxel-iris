@@ -84,8 +84,15 @@ void main() {
     SurfaceResponse response =
         surface_response(surface, source, material, dir_to_camera, visibility.submerged, view_path);
     vec4 irradiance = vec4(0.0);
-    if (trace_diffuse && material_id != MAT_HAND)
+    if (trace_diffuse && material_id != MAT_HAND) {
         irradiance = upsample_irradiance(pixel, opaque.position, flat_face_normal, response.highlight.normal);
+        // A refracted lake bed leaves the viewport before the surface above it.
+        // Match its off-screen probe lighting while depth and motion are still valid.
+        if (behind_water && visibility.submerged) {
+            float screen_weight = screen_edge_support(uv, 0.07 * renderSize().y);
+            irradiance *= mix(1.0, screen_weight, voxel_support(opaque.position));
+        }
+    }
 
     LampOwner owner = emitter_owner(camera_to_grid(opaque.position), flat_face_normal, lighting.emitter_class);
     LocalLighting local = camera_lamps(pixel, surface, owner, response);

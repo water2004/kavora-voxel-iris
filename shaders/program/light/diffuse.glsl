@@ -65,7 +65,7 @@ float screen_radiance(ScreenHit hit, float support, out vec3 radiance) {
     return screen_edge_support(history_uv);
 }
 
-vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
+vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight, WaterColumn water) {
     float support = voxel_support(origin);
     float confidence = 0.0;
     vec3 on_screen = vec3(0.0);
@@ -78,7 +78,7 @@ vec3 trace_irradiance(vec3 origin, vec3 direction, float skylight) {
             if (confidence >= 0.999) return on_screen;
         }
     }
-    return mix(world_incident(origin, direction, skylight, support), on_screen, confidence);
+    return mix(world_incident(origin, direction, skylight, support, water), on_screen, confidence);
 }
 
 void trace_receiver(ivec2 sample_pixel, ivec2 size, out vec3 incident_sample, out vec4 receiver_geometry) {
@@ -99,12 +99,15 @@ void trace_receiver(ivec2 sample_pixel, ivec2 size, out vec3 incident_sample, ou
     vec3 normal = visible_normal(face, octDecode(material.xy), normalize(-receiver.position));
     float range = length(receiver.position);
     vec3 origin = receiver.position + face * max(0.015, render_pixel_span(range) * 0.55);
+    // This pass precedes the translucent raster. Use the same column as
+    // a receiver seen through a window, once for all its diffuse samples.
+    WaterColumn water = water_above(camera_to_grid(origin));
     vec2 sequence = diffuse_sample(sample_pixel);
     vec3 estimate = vec3(0.0);
     for (int index = 0; index < KV_DIFFUSE_SAMPLES; ++index) {
         vec2 sample_pair = fract(sequence + float(index) * vec2(1.0 / float(KV_DIFFUSE_SAMPLES), 0.61803399));
         vec3 direction = diffuse_direction(normal, face, sample_pair);
-        estimate += trace_irradiance(origin, direction, surface_sky(material.w));
+        estimate += trace_irradiance(origin, direction, surface_sky(material.w), water);
     }
     incident_sample = estimate / float(KV_DIFFUSE_SAMPLES);
     receiver_geometry = receiver_plane(receiver.position, face);

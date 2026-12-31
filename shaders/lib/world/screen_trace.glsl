@@ -17,11 +17,6 @@ struct ScreenHit {
     float travel;
 };
 
-float screen_edge_support(vec2 screen_uv) {
-    vec2 edge_pixels = min(screen_uv, 1.0 - screen_uv) / pixelSize();
-    return smoothstep(0.0, 2.0, min(edge_pixels.x, edge_pixels.y));
-}
-
 // Keep distance in blocks along the same ray in both coordinate systems.
 // The homogeneous direction includes the change in w per block.
 struct ProjectedRay {

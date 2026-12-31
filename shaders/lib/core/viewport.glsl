@@ -46,6 +46,15 @@ vec2 pixelSize() {
     return 1.0 / renderSize();
 }
 
+float screen_edge_support(vec2 screen_uv, float fade_pixels) {
+    vec2 edge_pixels = min(screen_uv, 1.0 - screen_uv) * renderSize();
+    return smoothstep(0.0, fade_pixels, min(edge_pixels.x, edge_pixels.y));
+}
+
+float screen_edge_support(vec2 screen_uv) {
+    return screen_edge_support(screen_uv, 2.0);
+}
+
 #ifdef KV_SR_JITTER
 uniform vec2 SRJitterOffset;
 #endif

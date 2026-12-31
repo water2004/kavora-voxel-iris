@@ -21,18 +21,28 @@ float traced_emission(uvec2 cell, vec3 displacement) {
     return smoothstep(0.25, 1.0, dot(displacement, displacement) / (reach * reach));
 }
 
-vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) {
+// Surface traversal skips water interiors. Attenuate only the incident
+// segment up to the water surface or the first solid, whichever is nearer.
+// Refraction separately attenuates the receiver-to-camera segment.
+vec3 diffuse_transmission(WaterColumn water, float elevation, float reach) {
+    if (water.depth <= 0.0) return vec3(1.0);
+    float travel = min(reach, water.depth / max(1e-5, elevation));
+    return exp(-water.extinction * travel);
+}
+
+vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support, WaterColumn water) {
     vec3 transmission = vec3(1.0);
     float sky_escape = 0.0;
     if (support > 0.0) {
+        float reach = length(vec3(voxel_extent));
         OpticalHit hit;
-        if (trace_world_ray(origin, direction, length(vec3(voxel_extent)), hit, transmission)) {
+        if (trace_world_ray(origin, direction, reach, hit, transmission)) {
             float weight = min(support, voxel_support(hit.point));
             Shading shaded = shade_hit(hit, direction, DRY, diffuse_return);
             vec3 displacement = hit.point - origin;
             float share = traced_emission(hit.cell, displacement);
             vec3 outgoing = shaded.outgoing - (1.0 - share) * shaded.emitted;
-            vec3 incoming = transmission * outgoing;
+            vec3 incoming = transmission * diffuse_transmission(water, direction.y, length(displacement)) * outgoing;
             if (weight < 1.0) incoming = mix(diffuse_boundary(direction, skylight, 0.0), incoming, weight);
             return incoming;
         }
@@ -40,6 +50,7 @@ vec3 world_incident(vec3 origin, vec3 direction, float skylight, float support) 
         vec3 distance_to_edge = room / max(abs(direction), vec3(1e-6));
         if (direction.y > 0.0 && distance_to_edge.y < min(distance_to_edge.x, distance_to_edge.z))
             sky_escape = support;
+        transmission *= diffuse_transmission(water, direction.y, reach);
     }
     vec3 environment = diffuse_boundary(direction, skylight, sky_escape);
     return mix(vec3(1.0), transmission, support) * environment;
