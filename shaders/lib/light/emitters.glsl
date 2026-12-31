@@ -44,7 +44,7 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
     ivec3 cell;
     bool clear_path;
     BlockLamp lamp;
-    DiffuseSupport support;
+    float detail_share = 1.0;
     lamp.parts = 0u;
     // Drain each source before advancing the cell cursor. Visibility bits
     // index blocks, so additional faces never shift the next lamp's bit.
@@ -53,8 +53,13 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
             if (!next_candidate(candidates, cursor, cell, clear_path)) break;
             if (owner.present && cell == owner.cell) continue;
             PreparedLamp record = prepared_lamp(cell);
+            // Every part of an emitter has the same probe footprint.
+            // Reject the whole source before decoding any of its faces.
+            if (isolated < 1.0) {
+                detail_share = mix(near_diffuse_share(footprint, cell, record.support), 1.0, isolated);
+                if (detail_share <= 0.0) continue;
+            }
             lamp = record.source;
-            support = record.support;
         }
         LampGeometry shape = take_lamp_part(lamp);
         vec3 to_light = vec3(cell) + shape.center - receiver_position;
@@ -64,13 +69,6 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
         if (plane_cosine <= minimum_lamp_cosine) continue;
         float intensity = lamp_intensity(lamp.normalized_level, distance_squared, shape.radius);
         if (intensity <= 0.0) continue;
-        float detail_share = 1.0;
-        if (isolated < 1.0) {
-            detail_share = mix(near_diffuse_share(footprint, cell, support), 1.0, isolated);
-        }
-        // The projected lobe and the residual field own the complement
-        // of this exact share, for both diffuse and specular light.
-        if (detail_share <= 0.0) continue;
         vec3 incoming = lamp.tint * intensity;
         float radius_squared = shape.radius * shape.radius;
         float angular_radius_squared = radius_squared / (distance_squared + radius_squared);

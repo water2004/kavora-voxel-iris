@@ -12,14 +12,13 @@ struct DiffuseSupport {
 };
 
 DiffuseSupport diffuse_support(float normalized_level, float radius, vec3 tint) {
-    const float outer_radius = NEAR_LAMP_RADIUS - 1.0;
     const float inner_radius = 0.5 * NEAR_LAMP_RADIUS;
     float reference = lamp_intensity(1.0, inner_radius * inner_radius, panel_radius);
     float power = peak(tint) * lamp_intensity(normalized_level, inner_radius * inner_radius, radius);
     float importance = saturate(power / reference);
     const float cell_diagonal_squared = 3.0;
     float inner = mix(cell_diagonal_squared, inner_radius * inner_radius, importance);
-    float outer = mix(inner_radius * inner_radius, outer_radius * outer_radius, importance);
+    float outer = mix(inner_radius * inner_radius, max_detail_radius * max_detail_radius, importance);
     return DiffuseSupport(outer, 1.0 / (outer - inner));
 }
 

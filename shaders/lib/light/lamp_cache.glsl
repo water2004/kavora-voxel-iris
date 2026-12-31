@@ -11,6 +11,9 @@ const int receiver_tile_edge = voxel_scroll_step;
 const int near_bricks_per_axis = receiver_tile_edge / brick_edge + 2;
 const int receiver_tile_count = voxel_count / (receiver_tile_edge * receiver_tile_edge * receiver_tile_edge);
 const int sparse_lamp_capacity = 8;
+// Dense tiles evaluate only the fraction missing from the eight probes.
+// The one-brick apron also covers the outermost interpolation corner.
+const float max_detail_radius = NEAR_LAMP_RADIUS - 1.0;
 // A bit per 4³ source brick, plus a summary of the occupied words.
 // The same index covers the near list and every extended shadow caster.
 const int lamp_halo = int(ceil(LAMP_RADIUS / float(brick_edge)));
@@ -154,14 +157,15 @@ bool next_lamp(inout LampCursor cursor, out ivec3 cell, out int ordinal) {
             ivec3 brick_offset = brick_offset_from_bit(take_first_bit(cursor.remaining_bricks));
             cursor.brick_origin = near_list_origin(receiver) + brick_edge * brick_offset;
             vec3 gap = source_brick_gap(cursor.brick_origin - receiver, 0.5);
-            if (dot(gap, gap) >= NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) continue;
+            if (dot(gap, gap) >= max_detail_radius * max_detail_radius) continue;
             cursor.remaining_cells = brick_lamp_mask(cursor.brick_origin);
         }
         cell = take_lamp_cell(cursor.remaining_cells, cursor.brick_origin);
-        // A source may sit against any wall. Bound both cells before
-        // looking up the model, keeping the mask order receiver-independent.
+        // The normal offset is less than half a cell. All eight probe
+        // indices are within one step of the receiver on every axis.
+        // Outside this bound no probe assigns any share to the pixel.
         vec3 gap = max(vec3(abs(cell - receiver)) - 1.0, vec3(0.0));
-        if (dot(gap, gap) < NEAR_LAMP_RADIUS * NEAR_LAMP_RADIUS) break;
+        if (dot(gap, gap) < max_detail_radius * max_detail_radius) break;
     }
     ++cursor.next_ordinal;
     return true;
