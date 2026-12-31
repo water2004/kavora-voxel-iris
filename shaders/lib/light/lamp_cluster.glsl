@@ -37,7 +37,8 @@ BeamMasks read_beam_masks(int probe_index, bool dense) {
 // always uses the full brick walk, even in a scene of all emitters.
 const float minimum_lamp_cosine = 0.001;
 const int cluster_capacity = 64;
-const int cluster_masks = 7; // all directions and six axial half-spaces
+const int first_footprint_mask = 1 + 6; // all directions, then the six axial half-spaces
+const int cluster_masks = first_footprint_mask + 8;
 const int cluster_pairs = cluster_masks + cluster_capacity / 4;
 
 int cluster_base(int probe_index) {
@@ -54,7 +55,15 @@ int half_space_mask(int axis, bool negative) {
     return 1 + 2 * axis + int(negative);
 }
 
-// Four 16-bit source records per uvec2, after the directional masks.
+// surface_probe_grid shifts the biased receiver by -0.5 plus a
+// normal offset shorter than half a block. Each coordinate of the
+// probe base is therefore receiver - 1 or receiver.
+int footprint_mask(ivec3 receiver, ivec3 base) {
+    ivec3 corner = base - receiver + 1;
+    return first_footprint_mask + corner.x + 2 * corner.y + 4 * corner.z;
+}
+
+// Four 16-bit source records per uvec2, after the selection masks.
 int cluster_record(int address, int ordinal) {
     return address + cluster_masks + ordinal / 4;
 }
@@ -68,8 +77,8 @@ uint cluster_offset(ivec3 receiver, ivec3 lamp) {
 
 // Bin only source identities. Receiver-specific BRDF, falloff, and
 // visibility still use the exact emitter coordinates at the pixel.
-void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 slots,
-              inout uvec2 directions[cluster_masks]) {
+void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, float outer_squared,
+              inout uvec2 slots, inout uvec2 selection_masks[cluster_masks]) {
     int component = (ordinal >> 1) & 1;
     uint offset = cluster_offset(receiver, lamp);
     if ((ordinal & 1) == 0) slots[component] = offset;
@@ -77,18 +86,26 @@ void bin_lamp(int address, int ordinal, ivec3 receiver, ivec3 lamp, inout uvec2 
     if ((ordinal & 3) == 3) probe_data[cluster_record(address, ordinal)] = slots;
 
     uvec2 bit = uvec2(ordinal < 32, ordinal >= 32) << (ordinal & 31);
-    directions[0] |= bit;
+    // Test the nearest lattice point in each interpolation cube. Beyond
+    // the outer radius all eight detail_fraction weights are zero.
+    vec3 delta = vec3(lamp - receiver);
+    for (int corner = 0; corner < 8; ++corner) {
+        vec3 cube_center = vec3((ivec3(corner) >> ivec3(0, 1, 2)) & 1) - 0.5;
+        vec3 nearest = abs(delta - cube_center) - 0.5;
+        if (dot(nearest, nearest) < outer_squared) selection_masks[first_footprint_mask + corner] |= bit;
+    }
+    selection_masks[0] |= bit;
     for (int axis = 0; axis < 3; ++axis) {
-        if (lamp[axis] >= receiver[axis]) directions[half_space_mask(axis, false)] |= bit;
-        if (lamp[axis] <= receiver[axis]) directions[half_space_mask(axis, true)] |= bit;
+        if (lamp[axis] >= receiver[axis]) selection_masks[half_space_mask(axis, false)] |= bit;
+        if (lamp[axis] <= receiver[axis]) selection_masks[half_space_mask(axis, true)] |= bit;
     }
 }
 
 // Call only after the entire list fits. The final partial record has no
 // mask bits for its unused slots, so they never become source coordinates.
-void publish_cluster(int address, int count, uvec2 slots, uvec2 directions[cluster_masks]) {
+void publish_cluster(int address, int count, uvec2 slots, uvec2 selection_masks[cluster_masks]) {
     if ((count & 3) != 0) probe_data[cluster_record(address, count - 1)] = slots;
-    for (int side = 0; side < cluster_masks; ++side) probe_data[address + side] = directions[side];
+    for (int mask = 0; mask < cluster_masks; ++mask) probe_data[address + mask] = selection_masks[mask];
 }
 
 ivec3 cluster_source(int address, ivec3 receiver, int ordinal) {
@@ -116,7 +133,7 @@ struct LampCandidates {
     uvec2 remaining;
 };
 
-LampCandidates select_lamps(LampCursor cursor, vec3 normal) {
+LampCandidates select_lamps(LampCursor cursor, vec3 normal, ivec3 probe_base) {
     LampCandidates selection = LampCandidates(BeamMasks(0u, 0u), -1, uvec2(0));
     ivec3 probe_cell = cursor.receiver - probe_grid_origin();
     if (!in_probe_grid(probe_cell)) return selection;
@@ -130,6 +147,7 @@ LampCandidates select_lamps(LampCursor cursor, vec3 normal) {
     if ((all_sources.x | all_sources.y) == 0u) return selection;
     selection.cluster = address;
     selection.remaining = cluster_mask(address, normal, all_sources);
+    selection.remaining &= probe_data[address + footprint_mask(cursor.receiver, probe_base)];
     selection.remaining.x &= ~selection.visibility.opaque;
     return selection;
 }

@@ -34,8 +34,7 @@ struct LampTile {
     uint projected_bricks[brick_words];
 };
 
-// The projected list bounds a whole tile. The dense iterator tightens
-// the same test to one receiver cell. Both offsets use minimum corners.
+// Minimum gap between a source brick and a projected receiver tile.
 vec3 source_brick_gap(ivec3 brick_offset, float receiver_half_extent) {
     const float brick_half_extent = 0.5 * float(brick_edge);
     vec3 center_delta = vec3(brick_offset) - (receiver_half_extent - brick_half_extent);
@@ -124,6 +123,8 @@ int bounce_index(ivec3 cell) {
 // Walk the latter lazily so a dense group never truncates the source set.
 struct LampCursor {
     ivec3 receiver;
+    vec3 probe_center;
+    float probe_half_span;
     int tile;
     int source_count;
     int next_ordinal;
@@ -136,11 +137,12 @@ LampCursor begin_lamps(ivec3 receiver, int tile, int count) {
     uvec2 bricks = uvec2(0u);
     if (count > sparse_lamp_capacity)
         bricks = uvec2(lamp_tiles[tile].near_sources[0], lamp_tiles[tile].near_sources[1]);
-    return LampCursor(receiver, tile, count, 0, bricks, ivec3(0), uvec2(0));
+    // Every probe that can contribute inside the whole receiving cell.
+    return LampCursor(receiver, vec3(receiver), 1.0, tile, count, 0, bricks, ivec3(0), uvec2(0));
 }
 
-// Every point in a receiver cell must enumerate the same lights in
-// the same order, including lights near the edge of their range.
+// When using visibility bits the builder and the pixel use identical
+// bounds, so the lamp ordinal keeps its meaning across both walks.
 bool next_lamp(inout LampCursor cursor, out ivec3 cell, out int ordinal) {
     ordinal = cursor.next_ordinal;
     if (cursor.source_count <= sparse_lamp_capacity) {
@@ -156,15 +158,15 @@ bool next_lamp(inout LampCursor cursor, out ivec3 cell, out int ordinal) {
             if ((cursor.remaining_bricks.x | cursor.remaining_bricks.y) == 0u) return false;
             ivec3 brick_offset = brick_offset_from_bit(take_first_bit(cursor.remaining_bricks));
             cursor.brick_origin = near_list_origin(receiver) + brick_edge * brick_offset;
-            vec3 gap = source_brick_gap(cursor.brick_origin - receiver, 0.5);
+            // The brick spans four discrete source positions along each axis.
+            const float source_extent = 0.5 * float(brick_edge - 1);
+            vec3 separation = abs(vec3(cursor.brick_origin) + source_extent - cursor.probe_center);
+            vec3 gap = max(separation - (source_extent + cursor.probe_half_span), vec3(0.0));
             if (dot(gap, gap) >= max_detail_radius * max_detail_radius) continue;
             cursor.remaining_cells = brick_lamp_mask(cursor.brick_origin);
         }
         cell = take_lamp_cell(cursor.remaining_cells, cursor.brick_origin);
-        // The normal offset is less than half a cell. All eight probe
-        // indices are within one step of the receiver on every axis.
-        // Outside this bound no probe assigns any share to the pixel.
-        vec3 gap = max(vec3(abs(cell - receiver)) - 1.0, vec3(0.0));
+        vec3 gap = max(abs(vec3(cell) - cursor.probe_center) - cursor.probe_half_span, vec3(0.0));
         if (dot(gap, gap) < max_detail_radius * max_detail_radius) break;
     }
     ++cursor.next_ordinal;

@@ -38,7 +38,13 @@ void shade_near_lamps(vec3 receiver_position, LampOwner owner, Surface surface, 
     int source_count = int(lamp_tiles[tile].source_count);
     if (source_count == 0) return;
     LampCursor cursor = begin_lamps(receiver, tile, source_count);
-    LampCandidates candidates = select_lamps(cursor, surface.face_normal);
+    LampCandidates candidates = select_lamps(cursor, surface.face_normal, footprint.base);
+    // With no per-cell beam ordinals to preserve, the brick walk can
+    // restrict its search to the eight probes of this pixel.
+    if ((candidates.visibility.clear_path | candidates.visibility.opaque) == 0u) {
+        cursor.probe_center = vec3(footprint.base) + 0.5;
+        cursor.probe_half_span = 0.5;
+    }
 
     float field_radiance = peak(albedo * diffuse_light * KV_LAMPS);
     ivec3 cell;

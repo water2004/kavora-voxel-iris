@@ -64,22 +64,21 @@ BeamMasks classify_lamps(ivec3 cell, uint receiver_kind, int cluster) {
     ivec3 lamp;
     int ordinal;
     uvec2 slots = uvec2(0);
-    uvec2 directions[cluster_masks];
-    for (int side = 0; side < cluster_masks; ++side) directions[side] = uvec2(0);
+    uvec2 selection_masks[cluster_masks];
+    for (int mask = 0; mask < cluster_masks; ++mask) selection_masks[mask] = uvec2(0);
     while (next_lamp(cursor, lamp, ordinal)) {
-        if (dense) {
-            if (ordinal >= cluster_capacity) return masks;
-            bin_lamp(cluster, ordinal, cell, lamp, slots, directions);
-        }
+        if (dense && ordinal >= cluster_capacity) return masks;
+        PreparedLamp record = prepared_lamp(lamp);
+        if (dense)
+            bin_lamp(cluster, ordinal, cell, lamp, record.support.outer_squared, slots, selection_masks);
         uint lamp_bit = beam_bit(ordinal);
         if (lamp_bit == 0u) continue;
         vec3 delta = vec3(lamp - cell);
         if (dot(delta, delta) > 15.0 * 15.0) continue;
-        BlockLamp source = prepared_lamp(lamp).source;
-        uint code = classify_beam(cell, lamp, source.shape);
+        uint code = classify_beam(cell, lamp, record.source.shape);
         if (code == CLEAR_BEAM) masks.clear_path |= lamp_bit;
         if (code == BLOCKED_BEAM) masks.opaque |= lamp_bit;
     }
-    if (dense) publish_cluster(cluster, cursor.next_ordinal, slots, directions);
+    if (dense) publish_cluster(cluster, cursor.next_ordinal, slots, selection_masks);
     return masks;
 }
