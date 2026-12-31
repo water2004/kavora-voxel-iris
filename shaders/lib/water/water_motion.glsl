@@ -54,7 +54,7 @@ vec2 wave_motion_offset(vec3 eye_offset, float surface_tag, vec3 receiver_delta,
     mat3 wave = (KV_SWELL * wave_patch(swellTex, world_xz, swell_band, footprint)
                  + KV_CHOP * wave_patch(chopTex, world_xz, chop_band, footprint))
                 * surface_wind(world_xz, sky_access);
-    wave += rainPatch(eye_in_grid() + eye_offset, footprint, true) * sky_access;
+    wave += ripple_patch(eye_in_grid() + eye_offset, footprint, true) * sky_access;
     vec3 axis = vec3(0, 1, 0) - wave[2];
     float inverse_length = inversesqrt(dot(axis, axis));
     vec3 wave_normal = axis * inverse_length;

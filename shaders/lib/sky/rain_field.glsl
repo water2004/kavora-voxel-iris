@@ -28,7 +28,23 @@ vec2 rain_texel_center(vec2 position, vec2 eye) {
     return (position - (floor(eye) + 0.5)) * RIPPLE_TEXELS_PER_BLOCK + 0.5 * float(RIPPLE_SIDE);
 }
 
-int slopeIndex(ivec2 column) {
+const float ripple_slope_scale = 16384.0;
+const float ripple_velocity_scale = 1024.0;
+
+// One signed sum in each radix-65536 digit. Add signed x before casting
+// to uint, and subtract the recovered low digit before unpacking y.
+uint pack_ripple_vector(vec2 slope, float scale) {
+    ivec2 quantized_slope = ivec2(round(slope * scale));
+    return (uint(quantized_slope.y) << 16u) + uint(quantized_slope.x);
+}
+
+vec2 unpack_ripple_vector(uint code) {
+    int packed_x = bitfieldExtract(int(code), 0, 16);
+    int packed_z = int(code - uint(packed_x)) >> 16;
+    return vec2(packed_x, packed_z);
+}
+
+int ripple_index(ivec2 column) {
     return column.y * RIPPLE_SIDE + column.x;
 }
 

@@ -21,13 +21,6 @@ vec4 precipitation_noise(ivec2 column_position, uint drop_index) {
 
 const vec2 RAIN_WIND = vec2(1.25, 0.5);
 
-// One signed sum in each radix-65536 digit. Add signed x before casting
-// to uint, and subtract the recovered low digit before unpacking y.
-uint slopePair(vec2 slope, float scale) {
-    ivec2 quantized_slope = ivec2(round(slope * scale));
-    return (uint(quantized_slope.y) << 16u) + uint(quantized_slope.x);
-}
-
 const float ripple_lifetime = 0.65;
 
 // Each incoming drop can land once. Share its crest with the workgroup
@@ -88,11 +81,11 @@ void draw_ripple(RainRipple ring) {
             float slope_rate = slope_scale * (1.0 - 7.0 * offset * offset) * (-ring.speed / ring.width);
             vec2 gradient = radial * (ring.amplitude * slope);
             vec2 velocity = radial * (ring.amplitude_rate * slope + ring.amplitude * slope_rate);
-            uint packed_slope = slopePair(gradient, 16384.0);
-            uint packed_velocity = slopePair(velocity, 1024.0);
+            uint packed_slope = pack_ripple_vector(gradient, ripple_slope_scale);
+            uint packed_velocity = pack_ripple_vector(velocity, ripple_velocity_scale);
             // Add signed gradients before reconstructing the normal, so
             // crossing waves can reinforce or cancel one another.
-            int texel = slopeIndex(ivec2(column, row));
+            int texel = ripple_index(ivec2(column, row));
             if (packed_slope != 0u) atomicAdd(slopes[texel], packed_slope);
             if (packed_velocity != 0u) atomicAdd(slopes[texel + RIPPLE_PLANE], packed_velocity);
         }
