@@ -1,6 +1,7 @@
 // Debug modes replace only the display radiance. Preserve the lighting
 // outputs used by reflections, the water interface and post-processing.
 vec3 display_lighting(Shading shaded, Surface surface, MaterialSample source, bool distant) {
+    if (KV_DEBUG == 0) return shaded.camera;
     if (KV_DEBUG == 1) return source.base_color * source.base_color;
     if (KV_DEBUG == 2) return 0.5 + 0.5 * surface.shading_normal;
     if (KV_DEBUG == 3) return shaded.transmittance;

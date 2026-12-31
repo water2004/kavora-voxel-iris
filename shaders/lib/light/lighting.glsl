@@ -22,7 +22,7 @@ struct Shading {
     vec3 outgoing;
     vec3 emitted;
     vec3 camera;
-    vec3 sharp;
+    vec3 mirror;
     vec3 transmittance;
     float roughness;
     float puddle;
