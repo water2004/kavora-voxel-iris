@@ -3,11 +3,6 @@
 #include "/lib/light/lamp_geometry.glsl"
 #include "/lib/world/regional_lamps.glsl"
 
-float regional_coverage(vec3 eye_offset) {
-    return (1.0 - smoothstep(192.0, 224.0, max(abs(eye_offset.x), abs(eye_offset.z))))
-           * (1.0 - smoothstep(76.0, 104.0, abs(eye_offset.y)));
-}
-
 // The regional directory separates vanilla lamps from extra material glow.
 // Only vanilla lamps must be backed by the receiver's block light.
 struct RegionalLighting {
@@ -69,18 +64,6 @@ void add_regional_lamp(RegionalLamp source, vec3 to_cell_center, vec3 normal, fl
         else
             lighting.vanilla += contribution;
     }
-}
-
-// A 16-block section contains 4 x 4 x 4 bricks. Clip the two light classes
-// separately here. The brick walk tests the sphere inside this box.
-uvec2 section_support(vec3 to_section_origin, float radius) {
-    vec3 receiver_in_section = -to_section_origin;
-    const float half_section = 0.5 * float(section_edge);
-    const float blocks_to_bricks = 1.0 / float(brick_edge);
-    if (any(greaterThanEqual(abs(receiver_in_section - half_section), vec3(half_section + radius)))) return uvec2(0u);
-    ivec3 first = max(ivec3(0), ivec3(floor((receiver_in_section - radius) * blocks_to_bricks)));
-    ivec3 last = min(ivec3(section_brick_edge - 1), ivec3(floor((receiver_in_section + radius) * blocks_to_bricks)));
-    return brick_box(first, last);
 }
 
 void gather_section_lights(int page, vec3 to_section_origin, ivec3 owner_in_section, vec3 normal,
@@ -149,37 +132,18 @@ vec3 regional_lighting(vec3 eye_offset, LampOwner owner, vec3 surface_normal, fl
     float coverage = regional_coverage(eye_offset);
     if (coverage <= 0.0) return fallback;
 
-    // The receiver is camera-relative and the owner is a near-grid cell.
-    // Subtract the directory origin in integer space to retain sub-block
-    // precision even at large world coordinates.
     ivec3 directory_origin = regional_section_origin() * section_edge;
-    // Only now is a negative index outside all searchable sections.
     ivec3 regional_owner = owner.present ? owner.cell + voxel_origin() - directory_origin : ivec3(-1);
-    vec3 receiver = eye_offset + cameraPositionFract + vec3(cameraPositionInt - directory_origin);
-
-    // The search visits cell centers, but a source can sit near a face.
-    // Reserve a block of margin before testing exact emitter positions.
+    vec3 receiver = regional_position(eye_offset);
+    // A source can sit near a face. Reserve one block for the final aperture test.
     float search_radius = (block_light > 0.0 ? LAMP_RADIUS : NEAR_LAMP_RADIUS) + 1.0;
-    ivec3 first_section = max(ivec3(0), ivec3(floor((receiver - search_radius) / float(section_edge))));
-    ivec3 last_section = min(regional_extent - 1, ivec3(floor((receiver + search_radius) / float(section_edge))));
-    if (any(greaterThan(first_section, last_section))) return fallback;
-
+    RegionalSearch search = regional_search(receiver, search_radius);
     RegionalLighting lighting = RegionalLighting(vec3(0.0), vec3(0.0), 0.0);
-    // Walk X, then Z, then Y. Each section already has nested sparse
-    // brick and emitter lists, so keep the outer traversal one-dimensional.
-    ivec3 section = first_section;
-    while (section.y <= last_section.y) {
-        ivec3 section_origin = section * section_edge;
-        vec3 to_section_origin = vec3(section_origin) - receiver;
-        gather_section_lights(regional_section_index(section), to_section_origin, regional_owner - section_origin,
+    ivec3 section_origin;
+    int page;
+    while (next_lamp_section(search, section_origin, page)) {
+        gather_section_lights(page, vec3(section_origin) - receiver, regional_owner - section_origin,
                               surface_normal, search_radius, block_light, lighting);
-        if (++section.x > last_section.x) {
-            section.x = first_section.x;
-            if (++section.z > last_section.z) {
-                section.z = first_section.z;
-                ++section.y;
-            }
-        }
     }
 
     vec3 direct = lighting.material_glow + lighting.vanilla * smoothstep(0.0, 0.12, block_light);

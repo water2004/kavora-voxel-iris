@@ -30,14 +30,20 @@ float lamp_reach(float normalized_level) {
     return min(LAMP_RADIUS, 4.0 + normalized_level * 15.0);
 }
 
+float lamp_spread_squared(float radius) {
+    const float small_area = filament_radius * filament_radius;
+    const float area_range = panel_radius * panel_radius - small_area;
+    return mix(filament_spread_squared, 1.82, (radius * radius - small_area) / area_range);
+}
+
+float lamp_power(float normalized_level) {
+    return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lamp_level_gain(normalized_level);
+}
+
 float lamp_intensity(float normalized_level, float dist_squared, float radius) {
     float reach_radius = lamp_reach(normalized_level);
     float edge_fade = max(0.0, 1.0 - dist_squared / (reach_radius * reach_radius));
-    const float small_area = filament_radius * filament_radius;
-    const float area_range = panel_radius * panel_radius - small_area;
-    float area_spread = mix(filament_spread_squared, 1.82, (radius * radius - small_area) / area_range);
-    return 5.8 * normalized_level * normalized_level * sqrt(normalized_level) * lamp_level_gain(normalized_level)
-           * edge_fade * edge_fade / (dist_squared + area_spread);
+    return lamp_power(normalized_level) * edge_fade * edge_fade / (dist_squared + lamp_spread_squared(radius));
 }
 
 // Compare peak irradiance at the edge of the near query with a full

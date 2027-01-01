@@ -181,7 +181,7 @@ void main() {
     }
     vec3 world_position = cameraPosition.xyz + eye_offset;
     float anisotropy = is_nether ? 0.18 : 0.45;
-    MediumLight field = medium_incident_light(sample_position, ray, anisotropy, false);
+    MediumLight field = medium_incident_light(sample_position, ray, anisotropy, false, slice_length);
     if (field.medium_fraction <= 0.0) {
         imageStore(colorimg7, output_pixel, vec4(0.0));
         return;

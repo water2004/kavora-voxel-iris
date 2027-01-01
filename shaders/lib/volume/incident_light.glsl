@@ -28,23 +28,33 @@ struct MediumLight {
     float medium_fraction;
 };
 
-vec3 scatter_lamp_field(uvec2 entry, vec3 ray, float anisotropy) {
-    if (!has_incident_light(entry)) return vec3(0.0);
-    vec3 lamp_energy = unpack_radiance(entry.y);
-    vec3 direction_moment = light_direction_moment(entry);
+vec3 scatter_lamps(vec3 lamp_energy, vec3 direction_moment, vec3 ray, float anisotropy) {
     float directionality = length(direction_moment);
     float cosine = clamp(dot(direction_moment, ray) / max(0.001, directionality), -1.0, 1.0);
     float width = inversesqrt(1.0 + luminance(lamp_energy));
     return lamp_energy * mix(1.0, 4.0 * henyey_greenstein(cosine, anisotropy * width), min(1.0, directionality));
 }
 
-MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotropy, bool underwater) {
+vec3 scatter_lamp_field(uvec2 entry, vec3 ray, float anisotropy) {
+    if (!has_incident_light(entry)) return vec3(0.0);
+    return scatter_lamps(unpack_radiance(entry.y), light_direction_moment(entry), ray, anisotropy);
+}
+
+vec3 medium_skylight(vec3 ray, float anisotropy) {
+#ifdef KV_END
+    return max(vec3(0.0), diffuse_sky_light() + anisotropy * (end_sky_gradient() * ray));
+#else
+    return diffuse_sky_light() * 0.63;
+#endif
+}
+
+MediumLight local_medium_light(vec3 sample_position, vec3 ray, float anisotropy, bool underwater,
+                               float distant_sky_access, vec3 sky) {
     MediumLight lighting = MediumLight(vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0);
     vec3 grid_position = sample_position - 0.5;
     ivec3 base = ivec3(floor(grid_position));
     vec3 cell_fraction = fract(grid_position);
     float local_coverage = voxel_window_weight(sample_position);
-    float distant_sky_access = is_nether ? 0.0 : (is_end ? 1.0 : eye_sky_access());
     float sky_weight = 0.0;
     // Missing cells have ambient sky, never a stale wrapped light sample.
     // Mask the other medium before normalization. Its share of the path
@@ -87,11 +97,6 @@ MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotro
             sky_weight += outer_weight * (is_end ? 1.0 : sky_access);
         }
     }
-#ifdef KV_END
-    vec3 sky = max(vec3(0.0), diffuse_sky_light() + anisotropy * (end_sky_gradient() * ray));
-#else
-    vec3 sky = diffuse_sky_light() * 0.63;
-#endif
     float inverse_fill = 1.0 / max(1e-5, lighting.medium_fraction);
     lighting.indirect = (lighting.indirect + sky_weight * sky) * inverse_fill;
     lighting.lamps *= inverse_fill;
@@ -99,4 +104,30 @@ MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotro
     lighting.probe_coverage *= inverse_fill;
     lighting.sky_access *= inverse_fill;
     return lighting;
+}
+
+#include "/lib/volume/regional.glsl"
+
+// Weight light by the fraction of the slice occupied by the medium.
+// The overlap follows the eye continuously across grid recentres.
+MediumLight medium_incident_light(vec3 sample_position, vec3 ray, float anisotropy, bool underwater, float width) {
+    vec3 eye_offset = sample_position - eye_in_grid();
+    float local_weight = voxel_support(eye_offset, NEAR_LAMP_RADIUS);
+    float sky_access = is_nether ? 0.0 : (is_end ? 1.0 : eye_sky_access());
+    vec3 sky = medium_skylight(ray, anisotropy);
+    MediumLight light = MediumLight(sky * sky_access, vec3(0.0), vec3(0.0), 0.0, sky_access, 1.0);
+    if (local_weight > 0.0) {
+        light = local_medium_light(sample_position, ray, anisotropy, underwater, sky_access, sky);
+        if (local_weight >= 1.0) return light;
+    }
+    vec3 lamps = vec3(0.0);
+    if (underwater || KV_FOG_LAMPS > 0.0) lamps = regional_scattering(eye_offset, ray, width, anisotropy);
+    float distant_fill = 1.0 - local_weight;
+    light.medium_fraction = local_weight * light.medium_fraction + distant_fill;
+    float distant_share = distant_fill / light.medium_fraction;
+    light.indirect = mix(light.indirect, sky * sky_access, distant_share);
+    light.lamps = mix(light.lamps, lamps, distant_share);
+    light.sky_access = mix(light.sky_access, sky_access, distant_share);
+    light.probe_coverage *= 1.0 - distant_share;
+    return light;
 }

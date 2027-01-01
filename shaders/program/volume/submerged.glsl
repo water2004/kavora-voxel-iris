@@ -51,6 +51,6 @@ vec3 submerged_source(vec3 receiver_in_grid, vec3 ray, float slice_length) {
         gain = underwater_shaft_gain(receiver_in_grid, to_light, to_surface, path.distance, footprint);
     }
     vec3 sun = atmospheric_beam() * transmittance * lobe * gain * vec3(1.24, 1.65, 1.47);
-    MediumLight field = medium_incident_light(receiver_in_grid, ray, anisotropy, true);
+    MediumLight field = medium_incident_light(receiver_in_grid, ray, anisotropy, true, slice_length);
     return KV_SHAFTS * sun + field.indirect + KV_LAMPS * field.lamps;
 }

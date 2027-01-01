@@ -74,6 +74,10 @@ const uint previous_cell_base = face_table_base + 6u * uint(voxel_count);
 const uint regional_brick_base = previous_cell_base + 2u * uint(voxel_count);
 const uint regional_brick_count = uint(regional_section_count * bricks_per_section);
 const uint words_per_regional_brick = 3u; // representative and a 64-bit cell mask
+// Fog reads only occupied bricks. Keep the summaries out of the table
+// cleared every frame and write them once after both terrain draws.
+const uint fog_source_base = regional_brick_base + words_per_regional_brick * regional_brick_count;
+const uint words_per_fog_source = 2u; // flux and spatial moments
 
 uint lamp_slot_index(uint hash) {
     return hash & (lamp_slot_count - 1u);
@@ -89,6 +93,10 @@ uvec2 directory_pair(uint slot_index) {
 
 uint regional_brick_address(int brick_index) {
     return regional_brick_base + words_per_regional_brick * uint(brick_index);
+}
+
+uint fog_source_address(int brick_index) {
+    return fog_source_base + words_per_fog_source * uint(brick_index);
 }
 
 int brick_bit_index(ivec3 local_offset) {

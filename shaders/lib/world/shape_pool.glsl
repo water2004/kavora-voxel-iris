@@ -7,7 +7,7 @@
 const uint cell_slots = uint(voxel_count);
 // Shadow vertices publish a list head here. Prepare replaces it with a
 // geometry record before any visibility query reads the same address.
-const uint cell_geometry_base = regional_brick_base + words_per_regional_brick * regional_brick_count;
+const uint cell_geometry_base = fog_source_base + words_per_fog_source * regional_brick_count;
 const uint previous_shape_base = cell_geometry_base + cell_slots;
 const uint corner_base = previous_shape_base + cell_slots;
 const uint corner_words = 4u;
