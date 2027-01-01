@@ -79,10 +79,12 @@ vec3 probe_hit_radiance(ivec3 adjacent, uvec2 voxel, uint kind, vec3 face_normal
                                     : vec3(smoothstep(0.68, 1.0, sky_access));
         flux += illumination.direct * cosine * sun_transmission;
     }
-    vec3 albedo = cell_color(voxel.x);
-    vec3 tint = emitter_tint(cell_material(voxel.x), albedo);
-    vec3 outgoing = min(vec3(0.83), albedo * albedo) * flux + KV_LAMPS * tint * cell_light_fraction(voxel.x) * 0.06;
-    if (kind == KV_LEAVES && !submerged) outgoing += albedo * albedo * foliage_skylight(face_normal, sky_access);
+    vec3 sprite_color = cell_color(voxel.x);
+    vec3 linear_albedo = sprite_color * sprite_color;
+    vec3 reflected = min(vec3(0.83), linear_albedo) * flux;
+    vec3 lamp_tint = emitter_tint(cell_material(voxel.x), sprite_color);
+    vec3 outgoing = reflected + KV_LAMPS * lamp_tint * cell_light_fraction(voxel.x) * 0.06;
+    if (kind == KV_LEAVES && !submerged) outgoing += linear_albedo * foliage_skylight(face_normal, sky_access);
     return min(vec3(3.0), outgoing);
 }
 
