@@ -9,7 +9,10 @@
 #endif
 #endif
 
+// Iris discovers boolean menu options through a direct #ifdef or #ifndef.
 #define KV_TAA
-#if defined(KV_TAA) && !defined(KV_UPSCALE)
+#ifdef KV_TAA
+#ifndef KV_UPSCALE
 #define KV_PACK_TAA 1
+#endif
 #endif
