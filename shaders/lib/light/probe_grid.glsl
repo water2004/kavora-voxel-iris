@@ -56,4 +56,20 @@ float probe_window_weight(vec3 delta) {
 float probe_grid_weight(ivec3 probe_cell) {
     return probe_window_weight(vec3(probe_cell - probe_extent / 2) + 0.5 - fract(eye_in_grid()));
 }
+
+// Bit 0 moves along X, bit 1 along Y, bit 2 along Z. XOR with the
+// nearest corner visits the receiver's cell first. Removing a step
+// always gives a smaller index, so all shorter paths are known.
+int nearest_probe_corner(vec3 fraction) {
+    ivec3 high = ivec3(greaterThanEqual(fraction, vec3(0.5)));
+    return high.x | (high.y << 1) | (high.z << 2);
+}
+
+// A diagonal probe can be empty even inside rock with no exposed faces.
+// Require a face-connected path within the footprint. If the receiver
+// itself is solid (e.g. a partial volume sample), keep the open neighbors.
+bool connected_probe_corner(int steps, uint reachable) {
+    uint neighbors = (1u << (steps ^ 1)) | (1u << (steps ^ 2)) | (1u << (steps ^ 4));
+    return (reachable & 1u) == 0u || (reachable & neighbors) != 0u;
+}
 #endif

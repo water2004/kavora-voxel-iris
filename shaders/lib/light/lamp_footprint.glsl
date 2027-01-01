@@ -2,6 +2,7 @@
 #define KV_LAMP_FOOTPRINT
 #include "/lib/world/shape_pool.glsl"
 #include "/lib/light/prepared_lamp.glsl"
+#include "/lib/light/probe_grid.glsl"
 
 // The camera and the projection pass must replace exactly the energy the
 // same eight probes omitted. Each vec4 spans an XY plane, X varying first.
@@ -19,7 +20,10 @@ vec3 surface_probe_grid(vec3 position, vec3 face_normal) {
 
 // Return the unnormalized weight so shading can accumulate light in this
 // same walk. Projection needs only the footprint and never fetches a lobe.
-float add_probe_corner(inout LampFootprint footprint, vec3 fraction, int corner, out ivec3 cell) {
+float add_probe_corner(inout LampFootprint footprint, vec3 fraction, int steps, inout uint reachable,
+                       out ivec3 cell) {
+    if (!connected_probe_corner(steps, reachable)) return 0.0;
+    int corner = nearest_probe_corner(fraction) ^ steps;
     ivec3 offset = (ivec3(corner) >> ivec3(0, 1, 2)) & 1;
     cell = footprint.base + offset;
     vec3 axis_weight = mix(1.0 - fraction, fraction, vec3(offset));
@@ -27,6 +31,7 @@ float add_probe_corner(inout LampFootprint footprint, vec3 fraction, int corner,
     if (weight <= 0.0) return 0.0;
     uint kind = kind_at(cell);
     if (kind == KV_SOLID || kind == KV_UNKNOWN) return 0.0;
+    reachable |= 1u << steps;
     if (corner < 4)
         footprint.lower_z[corner] = weight;
     else

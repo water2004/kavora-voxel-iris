@@ -49,9 +49,10 @@ ProbeLighting sample_probes(Surface surface, bool use_full_lamp_field) {
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
     vec3 indirect = vec3(0.0), lamps = vec3(0.0);
     float valid_weight = 0.0;
-    for (int corner = 0; corner < 8; ++corner) {
+    uint reachable = 0u;
+    for (int steps = 0; steps < 8; ++steps) {
         ivec3 cell;
-        float weight = add_probe_corner(footprint, fract(grid), corner, cell);
+        float weight = add_probe_corner(footprint, fract(grid), steps, reachable, cell);
         if (weight <= 0.0) continue;
         vec3 direct;
         indirect += weight * probe_irradiance(cell, surface.face_normal, sky_access, use_full_lamp_field, direct);

@@ -75,9 +75,10 @@ vec3 evaluate_receiver(ProjectionReceiver hit, out vec3 moment) {
     vec3 grid = surface_probe_grid(position, normal);
     LampFootprint footprint = LampFootprint(ivec3(floor(grid)), vec4(0.0), vec4(0.0));
     float valid_weight = 0.0;
-    for (int corner = 0; corner < 8; ++corner) {
+    uint reachable = 0u;
+    for (int steps = 0; steps < 8; ++steps) {
         ivec3 cell;
-        valid_weight += add_probe_corner(footprint, fract(grid), corner, cell);
+        valid_weight += add_probe_corner(footprint, fract(grid), steps, reachable, cell);
     }
     normalize_footprint(footprint, valid_weight);
     LampOwner owner = emitter_owner(position, normal, hit.emitter_class);
