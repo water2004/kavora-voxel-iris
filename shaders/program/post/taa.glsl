@@ -95,8 +95,10 @@ HistoryWeights history_weights(Reprojection motion, HistorySurface previous, His
     bool wind_changed = motion.foliage != previous.foliage;
     bool moving_interface = optical && wind_in_either_frame;
     if (optical && wind_changed) reuse = 0.0;
-    bool sky_in_both_frames = neighborhood.only_sky && previous.sky;
-    bool stable_geometry = !(validity.involves_actor || sky_in_both_frames || motion.liquid);
+    // Streaming terrain can replace sky without moving the camera. Retain
+    // edge coverage, but never carry an unbounded sun disc onto a new face.
+    bool stable_geometry = !validity.involves_actor && !motion.liquid && !neighborhood.only_sky
+                           && motion.sky == previous.sky;
     float unclipped_weight = stable_geometry && !validity.edit_requires_clipping
                                  ? (1.0 - validity.disocclusion) / (1.0 + 0.5 * motion.travel_pixels)
                                  : 0.0;
