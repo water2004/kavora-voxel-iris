@@ -42,8 +42,8 @@ struct HistoryValidity {
     bool edit_requires_clipping;
 };
 
-HistoryValidity assess_history(Reprojection motion, HistorySurface previous, float camera_travel,
-                               float image_height) {
+HistoryValidity assess_history(Reprojection motion, HistorySurface previous, bool actor_in_filter,
+                               float camera_travel, float image_height) {
     float expected_distance = motion.sky ? sky_history_distance : max(length(motion.previous_position), 0.1);
     float distance_error =
         motion.sky != previous.sky ? 1.0 : abs(previous.distance_to_eye - expected_distance) / expected_distance;
@@ -67,10 +67,15 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, flo
     float light_change = motion.sky ? 0.0 : max(held_light_change(motion.position),
                                                1.0 - exp2(-8.0 * motion.light_change));
     history_weight *= 1.0 - light_change;
-    if (motion.actor != previous.actor)
+    // A jittered sample can land on either side of a stationary silhouette.
+    // Only allow that change of coverage while the actor still contributes.
+    if (motion.actor != previous.actor && !actor_in_filter)
         history_weight = 0.0;
-    else if (motion.actor)
-        history_weight *= (motion.hand ? 0.94 : 0.24) * (1.0 - smoothstep(0.025, 0.12, distance_error));
+    else if (motion.actor && previous.actor) {
+        history_weight *= 1.0 - smoothstep(0.025, 0.12, distance_error);
+        // Hands and refracted actors do not have a direct skin footprint.
+        if (!actor_in_filter) history_weight *= motion.hand ? 0.94 : 0.24;
+    }
 
     // A lamp edit can affect just part of a reflected or transmitted
     // source. Keep subpixel history but constrain it to this frame's colours.
@@ -78,5 +83,5 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, flo
     bool lamp_path_changed = !motion.sky && lamp_paths_edited(ivec3(floor(lamp_receiver)));
     bool edit_requires_clipping = receiver_edited || lamp_path_changed;
     return HistoryValidity(history_weight, expected_distance, distance_error, disocclusion, light_change,
-                           motion.actor || previous.actor, edit_requires_clipping);
+                           actor_in_filter || motion.actor || previous.actor, edit_requires_clipping);
 }

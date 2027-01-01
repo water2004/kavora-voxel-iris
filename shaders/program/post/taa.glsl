@@ -9,12 +9,14 @@ struct PixelNeighborhood {
     vec3 min_color;
     vec3 max_color;
     vec3 filtered_color;
+    bool has_actor;
     bool only_sky;
     bool only_water;
 };
 
 PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 center_color, Reprojection motion) {
     vec3 min_color = center_color, max_color = min_color;
+    bool has_actor = false;
     bool only_sky = motion.sky;
     bool only_water = motion.liquid;
     vec2 jitter = current_jitter_pixels();
@@ -25,6 +27,7 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             vec4 neighbor =
                 texelFetch(colortex7, clamp(pixel + ivec2(offset_x, offset_y), ivec2(0), render_size - 1), 0);
             vec3 neighbor_color = neighbor.rgb;
+            has_actor = has_actor || neighbor.w == ACTOR_TAG;
             only_sky = only_sky && is_sky_tag(neighbor.w);
             only_water = only_water && is_water_tag(neighbor.w);
             min_color = min(min_color, neighbor_color);
@@ -35,7 +38,7 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             weighted_color += sample_weight * neighbor_color;
             total_weight += sample_weight;
         }
-    return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, only_sky, only_water);
+    return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, has_actor, only_sky, only_water);
 }
 
 // Sample cloud coverage at the background's prior position. A moving
@@ -118,7 +121,8 @@ HistoryWeights history_weights(Reprojection motion, HistorySurface previous, His
     return HistoryWeights(reuse, unclipped_weight, water_history_support);
 }
 
-vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, float overlay_alpha) {
+vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, float overlay_alpha,
+                      inout float history_tag) {
     ivec2 render_size = textureSize(colortex7, 0);
     vec2 previous_uv = motion.history_uv;
     float camera_travel = length(camera_displacement());
@@ -132,7 +136,13 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     if (is_end && neighborhood.only_sky && overlay_alpha == 0.0) {
         return current_sample.rgb;
     }
-    vec3 color = mix(current_sample.rgb, neighborhood.filtered_color, 0.93 * motion_weight);
+    // Camera motion omits animation. Reconstruct the pixel centre even
+    // at rest on a skin or its silhouette, using the current jitter.
+    bool actor_in_filter = neighborhood.has_actor
+                           && (current_sample.a == ACTOR_TAG || current_sample.a == OPAQUE_TAG || motion.sky);
+    if (actor_in_filter && !motion.actor && overlay_alpha == 0.0) history_tag = ACTOR_EDGE_HISTORY;
+    float reconstruction = actor_in_filter ? 1.0 : 0.93 * motion_weight;
+    vec3 color = mix(current_sample.rgb, neighborhood.filtered_color, reconstruction);
 
     // A camera cut or a newly visible pixel has no usable previous sample.
     bool inside_screen = all(lessThan(abs(previous_uv - 0.5), vec2(0.5)));
@@ -140,10 +150,11 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
 
     vec4 history = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
                                         : nearest_history(colortex10, previous_uv);
+    if (history.a == ACTOR_EDGE_HISTORY && !actor_in_filter) return color;
     vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(history.a);
-    HistoryValidity validity = assess_history(motion, previous, camera_travel, float(render_size.y));
+    HistoryValidity validity = assess_history(motion, previous, actor_in_filter, camera_travel, float(render_size.y));
     bool optical = motion.liquid || is_glass_tag(current_sample.a);
     if (render_clouds && isEyeInWater != 1 && !validity.involves_actor && overlay_alpha == 0.0) {
         bool sky_edge = motion.sky && !neighborhood.only_sky;
@@ -158,6 +169,14 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     float history_weight = weights.reuse;
     vec3 clamped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
     vec3 history_to_blend = mix(clamped_history, previous_color, weights.unclipped);
+
+    if (actor_in_filter) {
+        // A changing pose can move the texture without changing its depth.
+        // Measure the discrepancy relative to the local skin contrast.
+        float range = luminance(neighborhood.max_color - neighborhood.min_color);
+        float change = luminance(abs(history_to_blend - color)) / (0.002 + range);
+        history_weight *= 1.0 - smoothstep(0.30, 0.68, change);
+    }
 
     float contrast =
         abs(luminance(history_to_blend - color)) / (0.06 + luminance(color) + luminance(history_to_blend));

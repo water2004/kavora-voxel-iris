@@ -5,6 +5,9 @@
 const float sky_history_distance = 1e4;
 const float SKY_HISTORY = -1.0;
 const float FORWARD_HISTORY = -1.5;
+// The centre hit the background, but the reconstruction filter also
+// covered a moving model. This colour cannot become static history.
+const float ACTOR_EDGE_HISTORY = -1.75;
 const float ACTOR_HISTORY = -2.0;
 // (-1, 0) holds the inverse range of wind-deformed geometry. Reciprocal
 // depth keeps half-float relative precision without reserving a far plane.
@@ -34,7 +37,7 @@ struct HistorySurface {
 };
 
 HistorySurface previous_surface(float tag) {
-    bool actor = tag < FORWARD_HISTORY;
+    bool actor = tag <= ACTOR_HISTORY;
     bool sky = tag == SKY_HISTORY || tag == FORWARD_HISTORY;
     bool foliage = tag > SKY_HISTORY && tag < 0.0;
     float distance_to_eye = max(tag, 0.1);

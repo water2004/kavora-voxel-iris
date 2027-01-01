@@ -45,7 +45,7 @@ void main() {
     float history = encode_history(motion.position, motion.sky, motion.actor, motion.foliage, coverage);
     vec3 color = current.rgb;
 #if defined(KV_PACK_TAA) && KV_DEBUG == 0
-    color = accumulate_color(pixel, current, motion, coverage);
+    color = accumulate_color(pixel, current, motion, coverage, history);
 #endif
     resolved = vec4(color, history);
 #endif
