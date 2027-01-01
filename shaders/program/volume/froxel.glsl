@@ -10,9 +10,6 @@
 layout(rgba16f) uniform writeonly image2D colorimg7;
 layout(local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 0.75);
-#ifdef KV_OVERWORLD
-#include "/lib/sky/falling_weather.glsl"
-#endif
 #include "/lib/volume/incident_light.glsl"
 
 // Only the Overworld has a running wind simulation.
@@ -41,9 +38,9 @@ vec4 volcanic_aerosol(vec3 world) {
     return medium;
 }
 
-// Low-frequency world-locked moist air near the condensation layer.
-// Voxel data contains a habitat estimate at quart-biome resolution.
-float mist_extinction(vec3 world, vec4 climate, float sky_access, out float dry_air) {
+// Haze varies continuously through an opening. The particle renderer's
+// roof test describes falling drops and has no bearing on suspended mist.
+float mist_extinction(vec3 world, vec4 climate, float sky_access, out float storm_haze) {
     float humidity = 0.425 + dot(climate, vec4(0.575, -0.378, -0.11, -0.055));
     float height_above_sea = world.y - 64.0;
     float exposure = mix(0.14, 1.0, smoothstep(0.0, 0.46, sky_access));
@@ -77,34 +74,21 @@ float mist_extinction(vec3 world, vec4 climate, float sky_access, out float dry_
         }
     }
     float profile = exp(-max(0.0, height_above_sea) / KV_HAZE_HEIGHT);
-    dry_air = haze_density(climate, 0.0) * profile;
-    return haze_density(climate, exposure * rainStrength) * profile + exposure * mist;
+    float below_cloud = precipitation_ceiling - (world.y - cameraPosition.y);
+    float wet_air = exposure * rainStrength * smoothstep(0.0, 80.0, below_cloud);
+    storm_haze = storm_haze_density(climate, wet_air);
+    return haze_density(climate, wet_air) * profile + exposure * mist;
 }
 
-#ifdef KV_OVERWORLD
-// The rain shaft ends at the local roof. The density of falling drops
-// is independent of the ground mist's exponential height profile.
-float precipitation_fraction(vec3 position) {
-    ivec3 cell = ivec3(floor(position));
-    bool outside = !in_voxel_window(cell);
-    if (precipitation_radius == 0u || outside) return 0.0;
-    WeatherColumn weather = falling_weather(cell.xz, int(precipitation_radius));
-    if (weather.kind == NO_PRECIPITATION) return 0.0;
-    float below_cloud = precipitation_ceiling - (position.y - eye_in_grid().y);
-    return smoothstep(0.0, 1.0, position.y - float(weather.roof_height)) * smoothstep(0.0, 80.0, below_cloud);
-}
-
-// Lamp energy scattered per block. Let weak light carry outwards, but
-// soften the bright core so it cannot bleach an emitter's own texture.
-vec3 lamp_scattering(vec3 lamps, vec3 position, float extinction, float dry_air) {
+// Preserve ordinary in-scattering in clear air and ground fog. Humid
+// air gives weak coloured light a broader halo without bleaching the core.
+vec3 lamp_scattering(vec3 lamps, float extinction, float storm_haze) {
     float energy = peak(lamps);
-    if (rainStrength <= 0.0 || energy <= 0.0) return lamps * extinction;
+    if (storm_haze <= 0.0 || energy <= 0.0) return lamps * extinction;
     vec3 tint = lamps / max(energy, 1e-5);
-    float droplet_density = 0.0062 * precipitation_fraction(position);
     vec3 glint = lamps * mix(vec3(1.0), tint, 0.76) * inversesqrt(1.0 + 0.42 * energy);
-    return mix(lamps * extinction, KV_FOG * (lamps * dry_air + droplet_density * glint), rainStrength);
+    return lamps * extinction + glint * (KV_FOG * storm_haze);
 }
-#endif
 
 #include "/program/volume/submerged.glsl"
 
@@ -215,8 +199,8 @@ void main() {
     float sky_access = field.sky_access;
     vec4 dust = is_end ? island_dust(world_position, ray, slice_length) : vec4(0.0);
     vec4 climate = viewer_climate();
-    float dry_air = 0.0;
-    float extinction = KV_FOG * (is_end ? dust.a : mist_extinction(world_position, climate, sky_access, dry_air));
+    float storm_haze = 0.0;
+    float extinction = KV_FOG * (is_end ? dust.a : mist_extinction(world_position, climate, sky_access, storm_haze));
     vec3 light_direction = key_light_direction();
     float scatter_cosine = dot(ray, light_direction);
     vec3 transmittance =
@@ -230,11 +214,7 @@ void main() {
         radiance += light * (0.048 + 0.29 * pow(saturate(dot(direction, ray)), 9.0));
     }
     vec3 source = (0.91 * radiance + dust.rgb) * extinction;
-#ifdef KV_OVERWORLD
-    vec3 lamp_source = lamp_scattering(field.lamps, sample_position, extinction, dry_air);
-#else
-    vec3 lamp_source = field.lamps * extinction;
-#endif
+    vec3 lamp_source = lamp_scattering(field.lamps, extinction, storm_haze);
     source += 0.91 * KV_FOG_LAMPS * KV_LAMPS * lamp_source;
     imageStore(colorimg7, output_pixel, vec4(source, extinction) * filled_distance);
 }
