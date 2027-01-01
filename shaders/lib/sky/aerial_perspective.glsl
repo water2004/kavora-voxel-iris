@@ -30,16 +30,26 @@ vec3 air_path_density(float altitude_km, float zenith_cosine, float segment_leng
 
 // One segment with a constant incident field at the observer. Does not
 // include local mist, in-scattering from blocks or a camera-path fog pass.
-vec3 apply_aerial_perspective(vec3 scene_radiance, vec3 ray, float meters) {
+vec3 apply_aerial_perspective(vec3 scene_radiance, vec3 ray, float meters, vec3 beam_visibility) {
     float segment_length = max(0.0, meters) * 0.001;
     vec3 density = air_path_density(eye_altitude_km(), ray.y, segment_length) * KV_AERIAL;
     vec3 optical_depth = air_extinction(density, rainStrength) * segment_length;
     vec3 transmittance = exp(-optical_depth);
     float light_cosine = dot(ray, world_sun_direction());
-    vec3 source = air_scattering_source(density, air_phase(light_cosine, rainStrength), rainStrength) * sky_probe(sun_at_eye)
-                  + air_scattering_source(density, air_phase(-light_cosine, rainStrength), rainStrength) * sky_probe(moon_at_eye)
+    vec3 sunlight = sky_probe(sun_at_eye);
+    vec3 moonlight = sky_probe(moon_at_eye);
+    if (sun_is_key_light()) sunlight *= beam_visibility;
+    else moonlight *= beam_visibility;
+    vec3 source = air_scattering_source(density, air_phase(light_cosine, rainStrength), rainStrength) * sunlight
+                  + air_scattering_source(density, air_phase(-light_cosine, rainStrength), rainStrength) * moonlight
                   + air_scattering(density, rainStrength) * sky_probe(air_multiple_scattering);
     return scene_radiance * transmittance + source * scattering_step_weight(optical_depth, transmittance, segment_length);
+}
+
+// The atmosphere between the viewer and the cloud layers is outside
+// the range of the local terrain shadow.
+vec3 apply_aerial_perspective(vec3 scene_radiance, vec3 ray, float meters) {
+    return apply_aerial_perspective(scene_radiance, ray, meters, vec3(1.0));
 }
 
 #include "/lib/volume/haze.glsl"
