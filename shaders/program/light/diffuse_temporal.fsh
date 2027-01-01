@@ -63,7 +63,10 @@ void main() {
 
     vec4 surface = texelFetch(colortex3, full_pixel, 0);
     int material = unpack_surface_id(surface);
-    if (!temporal_sampling_enabled || material == MAT_ENTITY) return;
+    // This history stores incident light at a world position, before
+    // albedo. A pose change can move the skin across the same lit plane.
+    // Test that plane below even when the model has no motion vectors.
+    if (!temporal_sampling_enabled) return;
     vec3 previous_position = position + camera_displacement();
     if (is_foliage(material)) previous_position.xz += wind_displacement(surface);
     vec2 previous_uv;
