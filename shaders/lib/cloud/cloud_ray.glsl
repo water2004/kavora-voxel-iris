@@ -224,13 +224,14 @@ vec4 trace_cloud_layers(vec3 ray_direction, float max_distance, vec2 jitter, boo
     return combined;
 }
 
-// Weight the haze by the cloud opacity just as the pipeline weights
-// the unoccluded background by its complementary transmittance.
+// A cloud lost in haze converges to the same atmosphere as an empty ray.
+// Retain its opacity so it can still hide the sun, moon and stars.
 vec4 trace_clouds(vec3 ray_direction, float max_distance, vec2 jitter, bool reflection, out float mean_distance) {
     vec4 layer = trace_cloud_layers(ray_direction, max_distance, jitter, reflection, mean_distance);
-    if (layer.a < 0.0001) return layer;
-    layer.rgb =
-        layer.a * apply_distant_haze(layer.rgb / layer.a, ray_direction, mean_distance, cameraPosition.y, reflection,
-                                     vec3(1.0));
+    float prefix = reflection ? 0.0 : air_fog_limit;
+    if (layer.a < 0.0001 || mean_distance <= prefix || KV_FOG <= 0.0) return layer;
+    float transmission = haze_transmission(ray_direction.y, prefix, mean_distance, viewer_climate());
+    vec3 air = atmospheric_radiance(ray_direction, world_sun_direction(), rainStrength);
+    layer.rgb = mix(air * layer.a, layer.rgb, transmission);
     return layer;
 }

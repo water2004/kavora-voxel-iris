@@ -78,11 +78,15 @@ CloudNeighborhood gather_cloud_samples(float scene_distance) {
                              weight_sum > 0.001);
 }
 
-// Both windows expand the same premultiplied bounds. Clamp opacity to
-// one only at the call sites: the wider window tests its alpha first.
+// Move towards the new sample with one weight for all four channels.
+// Clipping each channel independently leaves bright fringes when a small
+// opacity change cuts off the radiance of a nearly transparent cloud.
 vec4 clip_cloud_layer(vec4 history_color, CloudNeighborhood fresh, float scale, vec4 padding) {
     vec4 margin = scale * (fresh.maximum_sample - fresh.minimum_sample) + padding;
-    return clamp(history_color, max(vec4(0.0), fresh.minimum_sample - margin), fresh.maximum_sample + margin);
+    vec4 delta = history_color - fresh.radiance_opacity;
+    vec4 bound = mix(fresh.minimum_sample, fresh.maximum_sample, greaterThan(delta, vec4(0.0)));
+    vec4 ratio = abs(delta) / (abs(bound - fresh.radiance_opacity) + margin);
+    return fresh.radiance_opacity + delta / max(1.0, max(peak(ratio.rgb), ratio.a));
 }
 
 vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distance) {
@@ -119,7 +123,6 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
     float endpoint_agreement = cloud_depth_weight(scene_distance, previous_depths);
     float history_confidence = endpoint_agreement * (1.0 - depth_rejection * motion_weight);
     vec4 clipped = clip_cloud_layer(history_color, fresh, 0.12, vec4(0.006, 0.006, 0.006, 0.012));
-    clipped.a = min(1.0, clipped.a);
     float opacity_change = abs(fresh.radiance_opacity.a - clipped.a);
     float history_weight =
         history_confidence * mix(0.925 - 0.35 * fresh.sample_alignment, 0.15, smoothstep(0.09, 0.51, opacity_change));
@@ -139,8 +142,7 @@ vec4 reproject_cloud(CloudNeighborhood fresh, vec2 raster_uv, float scene_distan
         clipped = mix(clipped, limited, relaxed_clip_weight);
         history_weight = mix(history_weight, 0.938 - 0.048 * fresh.sample_alignment, relaxed_clip_weight);
     }
-    clipped.a = clamp(clipped.a, 0.0, 1.0);
-    if (clipped.a < 0.0001) clipped.rgb = vec3(0.0);
+    clipped = clipped.a < 0.0001 ? vec4(0.0) : max(vec4(0.0), clipped) / max(1.0, clipped.a);
     // A flash changes radiance instantly. Keep the accumulated
     // silhouette and depth rather than resetting the cloud geometry.
     float response = saturate(3.0 * flash_change() / max(0.001, max(flash_intensity(), previous_flash_intensity())));

@@ -29,7 +29,7 @@ vec3 outdoor_haze(vec3 hdr_color, vec3 ray_dir, float start, float end, float su
         float ray_distance = end - start;
         vec3 visibility = aerial_beam_visibility(ray_dir, start, end, surface_sky_light);
         vec3 air = apply_aerial_perspective(hdr_color, ray_dir, ray_distance, visibility);
-        vec3 distant_haze = apply_distant_haze(air, ray_dir, ray_distance, cameraPosition.y, false, visibility);
+        vec3 distant_haze = terrain_haze(air, ray_dir, ray_distance, visibility);
         hdr_color = mix(hdr_color, distant_haze, outdoor_openness);
     }
     return hdr_color;
