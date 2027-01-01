@@ -79,7 +79,7 @@ void main() {
     vec2 fraction = fract(texel);
     float pixel_span = render_pixel_span(length(previous_position));
     float support = 0.0;
-    float history_length = 0.0;
+    float weighted_count = 0.0;
     vec3 previous_sum = vec3(0.0);
     float variance_sum = 0.0;
     for (int corner = 0; corner < 4; ++corner) {
@@ -93,7 +93,7 @@ void main() {
 
         vec4 history = texelFetch(colortex19, neighbor, 0);
         support += weight;
-        history_length += weight * geometry.w;
+        weighted_count += weight * geometry.w;
         previous_sum += weight * history.rgb;
         variance_sum += weight * geometry.w * history.a * history.a;
     }
@@ -101,16 +101,22 @@ void main() {
 
     vec3 history_mean = previous_sum / support;
     float history_variance = variance_sum / support;
+    // Rejected neighbours belong to other planes. They have no vote
+    // in the age of this one. Below one average bilinear tap, fade out
+    // the contribution so a sliver cannot inherit a full history.
+    float history_count = weighted_count / max(support, 0.25);
 
     // The tile flags only schedule recomputation. Validate the old
     // lighting on this plane instead of resetting an entire tile.
     // Clip the RGB displacement along its original direction: a single
     // newly visible light must not independently clip three channels.
     float reuse = 1.0 - held_light_change(position);
-    float previous_count = reuse * history_length;
+    float previous_count = reuse * history_count;
     vec3 deviation = history_mean - current.mean;
-    vec3 combined_variance = current.mean_variance + history_variance / max(history_length, 1.0);
-    float error_squared = dot(deviation, deviation) / max(1e-12, dot(combined_variance, vec3(1.0)));
+    // Both estimates store a luminance-weighted sum of channel variances.
+    // Use the same channel weights for the squared RGB residual.
+    float combined_variance = current_variance + history_variance / max(history_count, 1.0);
+    float error_squared = luminance(deviation * deviation) / max(1e-12, combined_variance);
     float confidence = inversesqrt(max(1.0, error_squared / 9.0));
     float count = min(16.0, 1.0 + previous_count * confidence);
     float previous_weight = confidence * (1.0 - 1.0 / count);
