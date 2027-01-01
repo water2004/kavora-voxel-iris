@@ -2,11 +2,11 @@
 #define KV_WET_SURFACE
 #include "/lib/core/view.glsl"
 
-// The height pass sees the unquantized lightmap. Lighting sees that same
-// value after packing. Keep the exposure curve common to both.
-float rain_film(float sky_access, float face_up) {
+// The terrain draw precedes weather capture. Its height samples only
+// describe potential basins. The actual film is decided at the receiver.
+float potential_film(float sky_access, float face_up) {
     if (!is_overworld) return 0.0;
-    return saturate(wetness * KV_WET * smoothstep(0.8, 0.99, sky_access) * max(0.0, face_up));
+    return wetness * KV_WET * smoothstep(0.8, 0.99, sky_access) * max(0.0, face_up);
 }
 
 // Coverage goes to colortex2.a (UNORM8). Below half a step even a filled

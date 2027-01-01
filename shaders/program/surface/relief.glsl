@@ -133,7 +133,7 @@ ReliefSurface relief_surface(vec2 surface_uv, mat3 texture_to_world, vec2 uv_ste
     int material = block_material(surface_class);
     if (!has_sprite || is_foliage(material) || dot(texture_to_world[0], texture_to_world[0]) < 0.5) return surface;
     float face_up = texture_to_world[2].y;
-    bool wet_top = can_pool(material, face_up, rain_film(block_and_sky_light.y, face_up));
+    bool wet_top = can_pool(material, face_up, potential_film(block_and_sky_light.y, face_up));
     if (!enable_parallax && !wet_top) return surface;
     vec3 tangent_view = (pos_relative_to_camera - gbufferModelViewInverse[3].xyz) * texture_to_world;
     if (tangent_view.z >= 0.0) return surface;

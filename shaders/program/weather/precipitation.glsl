@@ -127,11 +127,26 @@ void launch_particle(ivec2 offset, int rain_radius) {
     draw_precipitation(FallingParticle(position, speed, seed, snow, spin), above_roof, float(rain_radius));
 }
 
+// Keep the local rain/snow boundary fixed in world space as the camera
+// moves. Only native columns are observations. Extrapolated particles
+// and their wind offsets must never leave wet marks in the next biome.
+void record_ground_weather(ivec2 offset, int radius) {
+    if (any(greaterThanEqual(uvec2(offset + WEATHER_WIDTH / 2), uvec2(WEATHER_WIDTH)))) return;
+    if (radius > 0 && max(abs(offset.x), abs(offset.y)) > radius) return;
+    ivec2 column = ivec2(floor(eye_in_grid().xz)) + offset;
+    // With no weather draw at all, release the old footprint to Iris's
+    // climate value. A missing column inside a valid draw is dry.
+    uint exposure = unobserved_column;
+    if (radius > 0) exposure = precipitation_column(column).kind == RAIN_COLUMN ? rainy_column : dry_column;
+    rain_exposure[rain_exposure_index(column)] = exposure;
+}
+
 void main() {
     if (rainStrength <= 0.0 || !camera_ready()) return;
     int rain_radius = int(precipitation_radius);
-    if (rain_radius == 0 || precipitation_ceiling <= -0.5 * fall_period) return;
     ivec2 offset = ivec2(gl_WorkGroupID.xy) - ivec2(gl_NumWorkGroups.xy / 2u);
+    if (KV_WET > 0.0 && gl_LocalInvocationIndex == 0u) record_ground_weather(offset, rain_radius);
+    if (rain_radius == 0 || precipitation_ceiling <= -0.5 * fall_period) return;
     if (length(vec2(offset)) > float(gl_NumWorkGroups.x / 2u)) return;
     if (gl_LocalInvocationIndex == 0u) {
         crystal_mask = 0u;

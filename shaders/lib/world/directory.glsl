@@ -40,6 +40,9 @@ layout(std430, binding = KV_BIND_BRICK_INDEX) buffer BrickIndex {
     uvec2 column_surfaces[voxel_extent.x * voxel_extent.z];
     // Rain stops on canopies and glass too. Never use this height to infer submersion.
     uint weather_roofs[voxel_extent.x * voxel_extent.z];
+    // Unlike the per-frame roof, this belongs to a world column. A puddle
+    // can survive the last weather quad while Iris dries the ground.
+    uint rain_exposure[voxel_extent.x * voxel_extent.z];
     // A mixed brick appears in both sets. Each mask is published independently.
     uvec2 vanilla_lamp_bricks[regional_section_count];
     uvec2 glow_lamp_bricks[regional_section_count];
@@ -109,6 +112,13 @@ int local_brick_index(ivec3 cell) {
 
 int surface_column_index(ivec3 cell) {
     return cell.x + voxel_extent.x * cell.z;
+}
+
+const uint unobserved_column = 0u, dry_column = 1u, rainy_column = 2u;
+
+int rain_exposure_index(ivec2 column) {
+    ivec2 slot = (column + voxel_origin().xz) & (voxel_extent.xz - 1);
+    return slot.x + voxel_extent.x * slot.y;
 }
 
 bool brick_was_edited(ivec3 cell) {

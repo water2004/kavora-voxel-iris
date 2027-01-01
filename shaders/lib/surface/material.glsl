@@ -1,6 +1,7 @@
 #include "/lib/surface/emission.glsl"
 #include "/lib/surface/finish.glsl"
 #include "/lib/surface/wetness.glsl"
+#include "/lib/world/directory.glsl"
 #include "/lib/water/medium.glsl"
 #include "/lib/surface/lab_pbr.glsl"
 
@@ -61,6 +62,23 @@ float submerged_reflectance(float in_air) {
     return relative * relative;
 }
 
+// Iris smooths the world's precipitation intensity, including snowfall.
+// A local observation takes precedence over the viewer's biome even
+// after the rain stops. Secondary rays use the same world coordinates.
+uniform float kvRainClimate;
+
+float rain_film(vec3 position, float sky_access, float face_up) {
+    float film = potential_film(sky_access, face_up);
+    if (film <= 0.0) return 0.0;
+
+    ivec2 column = ivec2(floor(camera_to_grid(position).xz));
+    if (all(lessThan(uvec2(column), uvec2(voxel_extent.xz)))) {
+        uint exposure = rain_exposure[rain_exposure_index(column)];
+        if (exposure != unobserved_column) return exposure == rainy_column ? saturate(film) : 0.0;
+    }
+    return saturate(film * kvRainClimate);
+}
+
 SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool submerged) {
     vec3 albedo = source.base_color * source.base_color;
     SurfaceFinish finish = default_finish(source.id, albedo);
@@ -90,7 +108,7 @@ SurfaceMaterial evaluate_material(Surface surface, MaterialSample source, bool s
     finish.roughness = saturate(KV_ROUGHNESS * finish.roughness);
 
     // Wetting affects both reflected and emitted colour. Evaluate emission last.
-    float wet_film = submerged ? 0.0 : rain_film(surface.sky_access, surface.face_normal.y);
+    float wet_film = submerged ? 0.0 : rain_film(surface.position, surface.sky_access, surface.face_normal.y);
     if (submerged && finish.metallic < 1.0) {
         float in_air = finish.metallic > 0.0 ? 0.043 : finish.f0.x;
         finish.f0 += (submerged_reflectance(in_air) - in_air) * (1.0 - finish.metallic);

@@ -92,6 +92,14 @@ void main() {
     if (invocation_index < uint(column_surfaces.length())) {
         column_surfaces[invocation_index] = uvec2(0u);
         weather_roofs[invocation_index] = 0u;
+        if (is_overworld && KV_WET > 0.0) {
+            // A wrapped slot belongs to a new world column on the entering edge.
+            ivec2 column = ivec2(invocation_index % uint(voxel_extent.x), invocation_index / uint(voxel_extent.x));
+            ivec2 previous = column + voxel_origin().xz - cell_origin_at(previousCameraPositionInt).xz;
+            if (frameCounter <= 1 || wetness * KV_WET < 0.5 / 255.0
+                || any(greaterThanEqual(uvec2(previous), uvec2(voxel_extent.xz))))
+                rain_exposure[rain_exposure_index(column)] = unobserved_column;
+        }
     }
     if (invocation_index < lamp_slot_count) {
         directory[invocation_index] = 0u;
