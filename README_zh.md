@@ -7,7 +7,8 @@
 ## 兼容性
 
 - [Iris](https://modrinth.com/mod/iris) 1.10.5 及以上版本
-- 支持 GLSL 4.30 的 OpenGL
+- 支持 GLSL 4.30 的 OpenGL，或使用 Iris 1.12+ 的 Vulkan 后端
+- 烟花闪光与火星特效需要 Iris 1.12.5 或更高版本
 - 支持 LabPBR 1.3 材质
 - 支持 [Voxy](https://modrinth.com/mod/voxy)
 - 支持 [Super Resolution](https://modrinth.com/mod/superresolution)
@@ -31,6 +32,14 @@ shadow_solid: java.lang.IllegalArgumentException: Invalid identifier name: mat3(
 解决方法：如果你使用 Minecraft 26.1.2（Fabric），可以下载 [Iris 非官方修复版](https://github.com/water2004/Iris/releases/download/1.11.4-mc26.1.2-bff1e69/iris-fabric-1.11.4-snapshot-mc26.1.2-bff1e69.jar)，直接替换 mods 文件夹中原有的 Iris 文件即可。
 
 注意：不建议通过降级到 Iris 1.11.2 来绕过此问题。该版本存在另一个 [Bug](https://github.com/IrisShaders/Iris/pull/3231)，开启视差映射后会导致部分方块贴图消失。
+
+### Iris 1.12+ 使用 OpenGL 时黑屏或云层不显示
+
+在 Iris 1.12 及以上版本（如 Minecraft 26.3、26.4）中使用 OpenGL 后端时，在部分分辨率或画面比例下可能会出现黑屏或画面元素缺失。例如：在 1280×720 或 1600×900 下会黑屏；在 1920×1080 下世界可以正常渲染，但云层可能不显示（超宽屏比例更容易稳定触发）。
+
+**原因**：Iris 1.12+ 的 OpenGL 后端在生成多级纹理（Mipmap）时，当纹理宽高落在不同的 2 的幂次区间内，会错误地将最后一级的高度计算为 `0`。
+
+**解决方法**：将渲染后端切换为 **Vulkan**。如果暂时需要继续使用 OpenGL，可以尝试调整游戏窗口大小或更改画面比例来临时规避。
 
 ## 致谢
 
