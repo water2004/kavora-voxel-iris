@@ -24,6 +24,7 @@ void accumulate_prefix(int lane, int first, int offset, inout vec4 sum) {
 }
 
 void main() {
+    if (KV_CLOUD_SHADOW == 0.0) return;
     float elevation_sine = key_light_direction().y;
     if (elevation_sine <= 0.04) return;
     int lane = int(gl_LocalInvocationIndex);

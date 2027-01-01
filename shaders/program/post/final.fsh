@@ -125,7 +125,7 @@ void main() {
     hdr_color += KV_BLOOM * (textureLod(colortex12, uv, 0.0).rgb - bloom_flux(hdr_color));
 #ifdef KV_OVERWORLD
     // Rain and lightning share a sparse display-resolution layer.
-    if (rainStrength > 0.0 || flash_active()) {
+    if (weather_overlay_active()) {
         uint weather = weather_pixels[weather_index(ivec2(gl_FragCoord.xy))];
         hdr_color = weather_over_scene(weather, uv, hdr_color);
     }

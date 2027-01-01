@@ -12,7 +12,7 @@ const vec2 workGroupsRender = vec2(0.125, 0.125);
 void main() {
     ivec2 column = ivec2(gl_GlobalInvocationID.xy);
     ivec2 columns = fog_grid_size();
-    if (!camera_ready() || any(greaterThanEqual(column, columns))) return;
+    if (!needs_volume_grid() || !camera_ready() || any(greaterThanEqual(column, columns))) return;
 
     vec3 accumulated_radiance = vec3(0.0);
     if (isEyeInWater == 1) {

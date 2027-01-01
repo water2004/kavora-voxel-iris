@@ -11,6 +11,7 @@ vec4 sample_fog_slice(vec2 xy, int slice_index) {
 }
 
 vec4 sample_fog(vec2 uv, float range) {
+    if (!needs_volume_grid()) return vec4(0.0, 0.0, 0.0, 1.0);
     float layer = clamp(fog_radial_coordinate(range), 0.0, float(fog_slice_count));
     int slice_index = min(int(layer), fog_slice_count - 1);
     return mix(sample_fog_slice(uv, slice_index - 1), sample_fog_slice(uv, slice_index), layer - float(slice_index));

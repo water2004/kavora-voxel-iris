@@ -165,7 +165,7 @@ vec3 scattered_beam(vec3 direction, float cosine, float anisotropy, float extinc
 void main() {
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 columns = fog_grid_size();
-    if (!camera_ready() || any(greaterThanEqual(output_pixel, columns * fog_tiles))) return;
+    if (!needs_volume_grid() || !camera_ready() || any(greaterThanEqual(output_pixel, columns * fog_tiles))) return;
     // Each tile in the 8 x 6 atlas stores one depth slice for every view ray.
     ivec2 tile = output_pixel / columns;
     int slice_index = tile.x + tile.y * fog_tiles.x;

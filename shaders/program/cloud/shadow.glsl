@@ -6,6 +6,7 @@ layout(rgba16f) uniform writeonly image2D cloudShadowOut;
 // Project the same advected field into four receivers on the light plane.
 // Height-space quadrature keeps every interval anchored during flight.
 void main() {
+    if (KV_CLOUD_SHADOW == 0.0) return;
     ivec2 output_pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 shadow_size = imageSize(cloudShadowOut);
     vec3 light = key_light_direction();

@@ -11,6 +11,11 @@ const float fog_length_scale = 4.0;
 const float air_octaves = 5.0;
 const float air_fog_limit = fog_length_scale * (exp2(air_octaves) - 1.0);
 
+// The water pass still needs the scattering integral when air fog is off.
+bool needs_volume_grid() {
+    return KV_FOG > 0.0 || isEyeInWater == 1;
+}
+
 ivec2 fog_grid_size() {
     return max(ivec2(1), ivec2(render_extent()) / KV_FOG_PIXEL);
 }

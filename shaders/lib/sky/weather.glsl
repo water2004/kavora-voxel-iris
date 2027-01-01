@@ -14,7 +14,7 @@ uniform sampler2D cloudShadowTex;
 float cloud_shadow(vec3 pos_relative_to_camera) {
     vec3 light_dir = key_light_direction();
     float world_y = cameraPosition.y + pos_relative_to_camera.y;
-    if (world_y >= CLOUD_BASE + CLOUD_EXTENT || light_dir.y <= 0.04) return 1.0;
+    if (KV_CLOUD_SHADOW == 0.0 || world_y >= CLOUD_BASE + CLOUD_EXTENT || light_dir.y <= 0.04) return 1.0;
 
     vec2 shadow_uv_offset =
         (pos_relative_to_camera * cloud_shadow_basis(light_dir)) / (cloud_shadow_pitch * vec2(textureSize(cloudShadowTex, 0)));

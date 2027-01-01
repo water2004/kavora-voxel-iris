@@ -146,6 +146,7 @@ void main() {
     int rain_radius = int(precipitation_radius);
     ivec2 offset = ivec2(gl_WorkGroupID.xy) - ivec2(gl_NumWorkGroups.xy / 2u);
     if (KV_WET > 0.0 && gl_LocalInvocationIndex == 0u) record_ground_weather(offset, rain_radius);
+    if (!show_precipitation && KV_RIPPLES == 0.0) return;
     if (rain_radius == 0 || precipitation_ceiling <= -0.5 * fall_period) return;
     if (length(vec2(offset)) > float(gl_NumWorkGroups.x / 2u)) return;
     if (gl_LocalInvocationIndex == 0u) {

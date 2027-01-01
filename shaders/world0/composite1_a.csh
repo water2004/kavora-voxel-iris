@@ -1,3 +1,3 @@
 #version 430 core
 #define KV_OVERWORLD
-#include "/program/cloud/clouds.glsl"
+#include "/program/weather/reset_pixels.glsl"

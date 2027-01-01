@@ -20,7 +20,8 @@ float local_exposure_gain(vec4 log_luma_pyramid, float ev_stops, float strength)
 
 // A half-resolution bloom pixel covers two display pixels. Sample each
 // footprint once so a point light cannot fall between the Gaussian taps.
-const int bloom_radius = 9;
+// Keep the center luminance for local exposure even with bloom disabled.
+const int bloom_radius = KV_BLOOM > 0.0 ? 9 : 0;
 const float bloom_sigma = 3.68; // half-resolution pixels
 
 float bloom_weight(float offset) {

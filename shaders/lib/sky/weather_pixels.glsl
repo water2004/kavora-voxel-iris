@@ -7,6 +7,12 @@ layout(std430, binding = KV_BIND_WEATHER_PX) buffer WeatherPixels {
     uint weather_pixels[];
 };
 
+const bool show_precipitation = KV_RAIN_OPACITY > 0.0 || KV_SNOW_OPACITY > 0.0 || KV_SPLASHES > 0.0;
+
+bool weather_overlay_active() {
+    return (show_precipitation && rainStrength > 0.0) || flash_active();
+}
+
 int weather_index(ivec2 pixel) {
     return pixel.y * int(viewWidth) + pixel.x;
 }
