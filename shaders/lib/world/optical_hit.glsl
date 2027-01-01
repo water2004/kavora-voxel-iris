@@ -1,16 +1,5 @@
-#include "/lib/world/scene.glsl"
+#include "/lib/world/traversal.glsl"
 #include "/lib/world/face_material.glsl"
-
-// The same ray in two coordinate systems. DDA uses the voxel window,
-// while shading needs camera-relative positions. Distances are in blocks.
-struct OpticalRay {
-    vec3 camera_relative_origin;
-    vec3 grid_origin;
-    vec3 direction;
-    vec3 inverse_direction;
-    ivec3 step_direction;
-    vec3 crossing_stride;
-};
 
 // A negative mip means only the block color was captured. The shading
 // pass reads normal and specular maps only for the accepted atlas texel.
