@@ -18,14 +18,14 @@ vec4 canopy_transfer(vec4 separation_blocks) {
 
 // Secondary hits and volumetric queries need only the center sample.
 // Compare both layers before interpreting a colored surface as foliage.
-SunShadow point_sun_shadow(vec3 shadow_position, float blocks_per_depth, float coverage) {
+SunShadow point_sun_shadow(vec3 shadow_position, float blocks_per_depth, float coverage, float texel_span) {
     float front_layer_depth = textureLod(shadowtex0, shadow_position.xy, 0.0).r;
-    if (shadow_position.z <= front_layer_depth) return SunShadow(vec3(1.0), 0.0, coverage);
+    if (shadow_position.z <= front_layer_depth) return SunShadow(vec3(1.0), 0.0, coverage, texel_span);
     float opaque_depth = textureLod(shadowtex1, shadow_position.xy, 0.0).r;
     vec4 blocker = textureLod(shadowcolor0, shadow_position.xy, 0.0);
-    if (shadow_position.z <= opaque_depth) return SunShadow(blocker.rgb, 0.0, coverage);
+    if (shadow_position.z <= opaque_depth) return SunShadow(blocker.rgb, 0.0, coverage, texel_span);
     float depth_gap_blocks = (shadow_position.z - opaque_depth) * blocks_per_depth;
-    return SunShadow(vec3(0.0), (1.0 - blocker.a) * canopy_transfer(vec4(depth_gap_blocks)).x, coverage);
+    return SunShadow(vec3(0.0), (1.0 - blocker.a) * canopy_transfer(vec4(depth_gap_blocks)).x, coverage, texel_span);
 }
 
 // Both the blocker search and the final filter use the same rotated disk.
@@ -63,7 +63,7 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
     // camera in the light plane, before snapping and radial compression.
     vec3 light_offset = mat3(shadowModelView) * camera_relative_position;
     float radius = length(light_offset.xy) / shadow_outer_radius;
-    if (radius >= 1.0) return SunShadow(vec3(1.0), 0.0, 0.0);
+    if (radius >= 1.0) return SunShadow(vec3(1.0), 0.0, 0.0, 0.0);
 
     vec3 light_view = light_offset + shadowModelView[3].xyz + mat3(shadowModelView) * (face_normal * 0.028);
     ShadowProjection projected = project_shadow(light_view, shadowProjection);
@@ -75,13 +75,13 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
     vec2 edge_distance = 0.5 * (1.0 - abs(projected.clip_position.xy));
     float available_uv_radius = min(edge_distance.x, edge_distance.y) - texel_uv;
     coverage *= smoothstep(0.0, texel_uv, available_uv_radius);
-    if (coverage <= 0.0) return SunShadow(vec3(1.0), 0.0, 0.0);
+    if (coverage <= 0.0) return SunShadow(vec3(1.0), 0.0, 0.0, 0.0);
 
     vec3 shadow_position = projected.clip_position * 0.5 + 0.5;
     float blocks_per_depth = projected.blocks_per_depth;
     float blocks_per_texel = projected.blocks_per_uv * texel_uv;
     shadow_position.z -= (0.012 + 1.1 * blocks_per_texel) / blocks_per_depth;
-    if (sample_count <= 1) return point_sun_shadow(shadow_position, blocks_per_depth, coverage);
+    if (sample_count <= 1) return point_sun_shadow(shadow_position, blocks_per_depth, coverage, blocks_per_texel);
 
     float rotation_seed = hash12(shadow_position.xy / texel_uv + current_jitter_pixels() * 31.71);
     float rotation_angle = rotation_seed * 6.2831853;
@@ -90,7 +90,7 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
     float separation_blocks = blocker_distance_blocks(shadow_position, search_radius, rotation_angle, blocks_per_depth);
     // The outer solar disc contributes less. Bilinear filtering already
     // covers one texel even when the receiver touches the blocker.
-    float penumbra_blocks = separation_blocks * (0.45 * SUN_RADIUS);
+    float penumbra_blocks = separation_blocks * penumbra_slope;
     float filter_texels = 0.68 + min(5.5, penumbra_blocks / blocks_per_texel);
     float filter_radius = min(available_uv_radius, texel_uv * filter_texels * KV_SHADOW_SOFTNESS);
 
@@ -121,5 +121,5 @@ SunShadow sample_sun_shadow(vec3 camera_relative_position, vec3 face_normal, int
         vec4 leaf_transfer = foliage * vec4(lessThan(opaque_depths, receiver_depth)) * canopy_transfer(depth_gap_blocks);
         canopy_sum += shadow_bilinear(leaf_transfer, fraction);
     }
-    return SunShadow(transmission_sum / float(sample_count), canopy_sum / float(sample_count), coverage);
+    return SunShadow(transmission_sum / float(sample_count), canopy_sum / float(sample_count), coverage, blocks_per_texel);
 }

@@ -1,6 +1,7 @@
 #include "/lib/light/daylight.glsl"
 #include "/lib/sky/weather.glsl"
 #include "/lib/light/water_sun.glsl"
+#include "/lib/light/beam_occlusion.glsl"
 #include "/lib/water/caustic_sample.glsl"
 
 struct SolarVisibility {
@@ -82,7 +83,10 @@ SolarVisibility trace_sunlight(vec3 position, vec3 face, int material_id, float 
         return SolarVisibility(vec3(beam), 0.0, false, 0.0);
     }
     SunShadow shadow = sample_sun_shadow(position, leaves ? light_direction : face, shadow_samples);
+    vec3 transmission = solar_visibility(shadow, position, sky_access);
+    if (!leaves)
+        transmission = resolve_beam(transmission, position + face * 0.002, light_direction, sky_access, shadow.texel_span);
     float incident = height_visibility * cloud_shadow(position);
-    return SolarVisibility(incident * solar_visibility(shadow, position, sky_access),
+    return SolarVisibility(incident * transmission,
                            incident * shadow.coverage * shadow.canopy, false, 0.0);
 }

@@ -3,6 +3,9 @@
 #include "/lib/sky/sky_air.glsl"
 #include "/lib/sky/climate.glsl"
 
+// Effective angular radius after weighting the outer solar disc.
+const float penumbra_slope = 0.45 * SUN_RADIUS;
+
 // Beam visibility controls sharp highlights. A blocked path through a
 // thin crown can still illuminate another leaf diffusely. Coverage marks
 // where the shadow projection can actually answer the query.
@@ -10,6 +13,7 @@ struct SunShadow {
     vec3 beam;
     float canopy;
     float coverage;
+    float texel_span; // world-space width of the local shadow texel
 };
 
 // Each dimension defines the same lighting queries. Shading code can
@@ -25,7 +29,7 @@ struct SunShadow {
 #endif
 // Neither dimension renders the Overworld sun shadow map.
 SunShadow sample_sun_shadow(vec3 position, vec3 normal, int sample_count) {
-    return SunShadow(vec3(1.0), 0.0, 1.0);
+    return SunShadow(vec3(1.0), 0.0, 1.0, 0.0);
 }
 #endif
 

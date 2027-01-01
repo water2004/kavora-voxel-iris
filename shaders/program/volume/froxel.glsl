@@ -3,6 +3,7 @@
 #include "/lib/sky/weather.glsl"
 #include "/lib/sky/lightning.glsl"
 #include "/lib/light/water_sun.glsl"
+#include "/lib/light/beam_occlusion.glsl"
 #include "/lib/water/caustic_sample.glsl"
 #include "/lib/volume/noise_volume.glsl"
 #include "/lib/core/noise.glsl"
@@ -205,6 +206,7 @@ void main() {
     float scatter_cosine = dot(ray, light_direction);
     vec3 transmittance =
         fog_beam_transmittance(field, eye_offset, ray, slice_start, slice_length, light_direction, scatter_cosine);
+    transmittance = resolve_beam(transmittance, eye_offset, light_direction, sky_access, slice_length);
     vec3 radiance = KV_SHAFTS * scattered_beam(light_direction, scatter_cosine, anisotropy, extinction,
                                        sky_access, transmittance);
     radiance = (radiance + KV_FOG_INDIRECT * field.indirect) * haze_tint(climate);
