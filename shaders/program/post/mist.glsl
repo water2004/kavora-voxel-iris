@@ -8,8 +8,12 @@ vec3 aerial_beam_visibility(vec3 ray, float start, float end, float sky_access) 
     vec3 direction = key_light_direction();
     float alignment = dot(ray, direction);
     // Match the forward cone used by the local fog lighting.
-    float forward_weight = smoothstep(0.55, 0.8, alignment);
+    float forward_weight = smoothstep(0.55, 0.8, abs(alignment));
     if (forward_weight == 0.0) return vec3(1.0);
+    if (alignment < 0.0) {
+        float visible = both_discs_visible(direction.y) ? horizon_beam_visibility(sky_access) : 0.0;
+        return vec3(mix(1.0, visible, forward_weight));
+    }
     vec3 visibility = vec3(0.0);
     const int samples = 4;
     for (int i = 0; i < samples; ++i) {
@@ -25,7 +29,7 @@ vec3 outdoor_haze(vec3 hdr_color, vec3 ray_dir, float start, float end, float su
         float ray_distance = end - start;
         vec3 visibility = aerial_beam_visibility(ray_dir, start, end, surface_sky_light);
         vec3 air = apply_aerial_perspective(hdr_color, ray_dir, ray_distance, visibility);
-        vec3 distant_haze = apply_distant_haze(air, ray_dir, ray_distance, cameraPosition.y, false);
+        vec3 distant_haze = apply_distant_haze(air, ray_dir, ray_distance, cameraPosition.y, false, visibility);
         hdr_color = mix(hdr_color, distant_haze, outdoor_openness);
     }
     return hdr_color;

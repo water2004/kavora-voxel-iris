@@ -230,6 +230,7 @@ vec4 trace_clouds(vec3 ray_direction, float max_distance, vec2 jitter, bool refl
     vec4 layer = trace_cloud_layers(ray_direction, max_distance, jitter, reflection, mean_distance);
     if (layer.a < 0.0001) return layer;
     layer.rgb =
-        layer.a * apply_distant_haze(layer.rgb / layer.a, ray_direction, mean_distance, cameraPosition.y, reflection);
+        layer.a * apply_distant_haze(layer.rgb / layer.a, ray_direction, mean_distance, cameraPosition.y, reflection,
+                                     vec3(1.0));
     return layer;
 }

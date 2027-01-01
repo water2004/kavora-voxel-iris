@@ -15,6 +15,16 @@ bool sun_is_key_light() {
     return dot(world_sun_direction(), key_light_direction()) > 0.0;
 }
 
+// The disc without a shadow map is above the planet's limb only briefly.
+bool both_discs_visible(float key_height) {
+    return key_height < SUN_RADIUS - horizon_cosine(eye_altitude_km());
+}
+
+float horizon_beam_visibility(float sky_access) {
+    vec2 disc = sky_probe(horizon_disc).rg;
+    return disc.x + disc.y * smoothstep(0.58, 1.0, sky_access);
+}
+
 // The cloud boundary and the surface share this beam. Surface gains and
 // biome-dependent sky return are applied only in the environment model.
 vec3 eye_beam_over_pi() {

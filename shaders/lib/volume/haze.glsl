@@ -14,7 +14,8 @@ float haze_column(float start, float finish, float distance) {
 
 // Apply the remaining low-altitude aerosol to a radiance that already
 // includes atmospheric scattering. Only the eye path has a froxel prefix.
-vec3 apply_distant_haze(vec3 scene_radiance, vec3 ray, float meters, float start_altitude, bool reflected) {
+vec3 apply_distant_haze(vec3 scene_radiance, vec3 ray, float meters, float start_altitude, bool reflected,
+                        vec3 beam_visibility) {
     float prefix = reflected ? 0.0 : air_fog_limit;
     if (meters <= prefix || KV_FOG <= 0.0) return scene_radiance;
     float mass = haze_column(start_altitude + prefix * ray.y, start_altitude + meters * ray.y, meters - prefix);
@@ -26,6 +27,10 @@ vec3 apply_distant_haze(vec3 scene_radiance, vec3 ray, float meters, float start
     // disappear into each other. The lower atmosphere also sees the land.
     vec3 horizon = atmospheric_radiance(ray, world_sun_direction(), rainStrength);
     float land = 1.0 - smoothstep(-0.4, 0.14, ray.y);
-    vec3 source = mix(horizon, diffuse_air_light() * 0.78, land * 0.48) * haze_tint(climate);
+    // The sky LUT includes the bright forward lobe. A shadow removes its
+    // excess over diffuse sky light, leaving the ambient haze intact.
+    vec3 diffuse = diffuse_air_light();
+    horizon -= (1.0 - beam_visibility) * max(horizon - diffuse, vec3(0.0));
+    vec3 source = mix(horizon, diffuse * 0.78, land * 0.48) * haze_tint(climate);
     return mix(source, scene_radiance, transmission);
 }

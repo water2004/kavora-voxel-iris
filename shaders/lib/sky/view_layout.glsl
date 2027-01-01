@@ -16,7 +16,9 @@ const int upper_liquid_beam = 8;
 // Two adjacent angles per light span a bank of high ice near the horizon.
 const int ice_sun_pair = 9;
 const int ice_moon_pair = 11;
-const int atmosphere_probe_count = ice_moon_pair + 2;
+// Filled after opaque terrain, once the depth of the horizon is known.
+const int horizon_disc = ice_moon_pair + 2;
+const int atmosphere_probe_count = horizon_disc + 1;
 
 // Row one faces the ground. The tangent sample belongs to both mappings.
 const int sky_ground_rows = 16;

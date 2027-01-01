@@ -38,7 +38,9 @@ vec3 apply_aerial_perspective(vec3 scene_radiance, vec3 ray, float meters, vec3 
     float light_cosine = dot(ray, world_sun_direction());
     vec3 sunlight = sky_probe(sun_at_eye);
     vec3 moonlight = sky_probe(moon_at_eye);
-    if (sun_is_key_light()) sunlight *= beam_visibility;
+    // Visibility belongs to the forward lobe, even just after the host
+    // hands the shadow map to the opposite light.
+    if (light_cosine >= 0.0) sunlight *= beam_visibility;
     else moonlight *= beam_visibility;
     vec3 source = air_scattering_source(density, air_phase(light_cosine, rainStrength), rainStrength) * sunlight
                   + air_scattering_source(density, air_phase(-light_cosine, rainStrength), rainStrength) * moonlight

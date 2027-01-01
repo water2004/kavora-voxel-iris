@@ -139,10 +139,8 @@ float mist_phase(float cosine, float anisotropy) {
     return mix(henyey_greenstein(cosine, anisotropy), henyey_greenstein(cosine, 0.81), 0.16);
 }
 
-// The host provides one shadow map. Near the horizon both discs can
-// illuminate the air, but only the one above it has a map. Let the
-// resolved visibility take over from sky access across one disc radius.
-// The sunset colour and intensity already live in the two beam probes.
+// Keep the mapped shadow all the way to the horizon. Sky access alone
+// would turn a wall transparent as the sun approaches the skyline.
 vec3 scattered_beam(vec3 direction, float cosine, float anisotropy, float extinction, float sky_access, vec3 visibility) {
     float sun_height = world_sun_direction().y;
     float low_sun_weight = is_end ? 0.0
@@ -154,10 +152,9 @@ vec3 scattered_beam(vec3 direction, float cosine, float anisotropy, float extinc
     float transmission = exp(-optical_depth / max(0.075, direction.y));
     vec3 tint = is_end ? vec3(0.47, 0.45, 0.84) : mix(vec3(1.0), vec3(1.35, 1.14, 0.84), low_sun_weight);
     vec3 opposite = vec3(0.0);
-    if (is_overworld && direction.y < SUN_RADIUS - horizon_cosine(eye_altitude_km())) {
-        float horizon = smoothstep(0.58, 1.0, sky_access);
-        visibility = mix(vec3(horizon), visibility, smoothstep(0.0, SUN_RADIUS, direction.y));
-        vec3 other_beam = sky_probe(dot(world_sun_direction(), direction) > 0.0 ? moon_at_eye : sun_at_eye) / AIR_PI;
+    if (is_overworld && both_discs_visible(direction.y)) {
+        float horizon = horizon_beam_visibility(sky_access);
+        vec3 other_beam = sky_probe(sun_is_key_light() ? moon_at_eye : sun_at_eye) / AIR_PI;
         opposite = other_beam * (horizon * mist_phase(-cosine, anisotropy) * exp(-optical_depth / 0.075));
     }
     return atmospheric_beam() * visibility * tint * (phase * transmission) + opposite;
