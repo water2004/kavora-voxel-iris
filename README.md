@@ -35,9 +35,9 @@ Avoid downgrading to Iris 1.11.2. A [separate bug](https://github.com/IrisShader
 
 With Iris 1.12 or later on Minecraft 26.3 or 26.4, some resolutions and aspect ratios can cause a black screen or missing effects on OpenGL. At 1280×720 and 1600×900, the screen goes black. At 1920×1080, the world renders but clouds may be missing. Ultrawide aspect ratios trigger the issue more consistently.
 
-**Cause** — When a texture’s width and height fall between different powers of two, the OpenGL backend can calculate a height of `0` for the last mip level.
+That's because of a bug in the OpenGL backend — When a texture’s width and height fall between different powers of two, it can calculate a height of `0` for the last mip level.
 
-**Fix** — Set **Graphics API** to **Prefer Vulkan** in Video Settings and restart Minecraft. If you need to keep using OpenGL, try resizing the game window or changing its aspect ratio.
+To fix the issue, set **Graphics API** to **Prefer Vulkan** in Video Settings and restart Minecraft. If you need to keep using OpenGL, try resizing the game window or changing its aspect ratio.
 
 ## Credits
 
