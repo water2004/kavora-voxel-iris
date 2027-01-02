@@ -15,7 +15,7 @@
 
 ## 安装
 
-将 [`kavora-voxel-0.2.1.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.2.1/kavora-voxel-0.2.1.zip) 放入你的 `shaderpacks` 文件夹，并在 Iris 中选择它。
+将 [`kavora-voxel-0.2.2.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.2.2/kavora-voxel-0.2.2.zip) 放入你的 `shaderpacks` 文件夹，并在 Iris 中选择它。
 
 ## 常见问题
 
@@ -37,9 +37,9 @@ shadow_solid: java.lang.IllegalArgumentException: Invalid identifier name: mat3(
 
 在 Iris 1.12 及以上版本（如 Minecraft 26.3、26.4）中使用 OpenGL 后端时，在部分分辨率或画面比例下可能会出现黑屏或画面元素缺失。例如：在 1280×720 或 1600×900 下会黑屏；在 1920×1080 下世界可以正常渲染，但云层可能不显示（超宽屏比例更容易稳定触发）。
 
-**原因**：Iris 1.12+ 的 OpenGL 后端在生成多级纹理（Mipmap）时，当纹理宽高落在不同的 2 的幂次区间内，会错误地将最后一级的高度计算为 `0`。
+原因：Iris 1.12+ 的 OpenGL 后端在生成多级纹理（Mipmap）时，当纹理宽高落在不同的 2 的幂次区间内，会错误地将最后一级的高度计算为 `0`。
 
-**解决方法**：将渲染后端切换为 **Vulkan**。如果暂时需要继续使用 OpenGL，可以尝试调整游戏窗口大小或更改画面比例来临时规避。
+解决方法：将渲染后端切换为 **Vulkan**。如果暂时需要继续使用 OpenGL，可以尝试调整游戏窗口大小或更改画面比例来临时规避。
 
 ## 致谢
 

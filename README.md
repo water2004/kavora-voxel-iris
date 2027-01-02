@@ -15,7 +15,7 @@
 
 ## Installation
 
-Place [`kavora-voxel-0.2.1.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.2.1/kavora-voxel-0.2.1.zip) in your `shaderpacks` folder and select it in Iris.
+Place [`kavora-voxel-0.2.2.zip`](https://github.com/water2004/kavora-voxel-iris/releases/download/0.2.2/kavora-voxel-0.2.2.zip) in your `shaderpacks` folder and select it in Iris.
 
 ## Troubleshooting
 
