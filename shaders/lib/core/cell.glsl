@@ -75,7 +75,11 @@ bool voxel_window_moved() {
     return cell_origin_at(previousCameraPositionInt) != voxel_origin();
 }
 
-const uint model_bits = (1u << 27u) - 1u;
+// Each axis records the occupied planes at eighth-block intervals, including
+// both endpoints. The remaining five bits record skylight independently.
+const int model_axis_bits = 9;
+const int sky_sample_shift = 3 * model_axis_bits;
+const uint model_bits = (1u << sky_sample_shift) - 1u;
 const uint attachment_mask = 63u;
 
 // Facing a sheet from either side must identify the same attachment.
@@ -108,28 +112,32 @@ uint window_vertex(vec2 offset_to_center) {
     return arms | (1u << (4u + half_width));
 }
 
+uint model_plane_bit(int axis, int plane) {
+    return 1u << (axis * model_axis_bits + plane);
+}
+
 // A waterlogged model and its fluid share a cell. Only the model contributes
 // geometry. Both may contribute to the five sky bits above it.
 uint model_vertex(int block_class, vec3 offset_to_center, vec3 normal) {
     if (is_water_material(block_material(block_class))) return 0u;
     if (attached_faces(block_class)) return attachment_face(offset_to_center, normal);
     if (is_window_glass(block_material(block_class))) return window_vertex(offset_to_center.xz);
-    // Nine positions per axis, including both ends of the block.
     ivec3 vertex = ivec3(clamp(round(4.0 - offset_to_center * 0.125), 0.0, 8.0));
-    return (1u << vertex.x) | (1u << (9 + vertex.y)) | (1u << (18 + vertex.z));
-}
-
-uint sky_sample(float sky_light_uv) {
-    uint sky_level = uint(clamp(round((sky_light_uv + 8.0) / 64.0), 0.0, 4.0));
-    return 1u << (27u + sky_level);
+    return model_plane_bit(0, vertex.x) | model_plane_bit(1, vertex.y) | model_plane_bit(2, vertex.z);
 }
 
 uvec3 unpack_model_axes(uint bounds) {
-    return (uvec3(bounds) >> uvec3(0, 9, 18)) & 511u;
+    const ivec3 shifts = ivec3(0, model_axis_bits, 2 * model_axis_bits);
+    return (uvec3(bounds) >> shifts) & ((1u << model_axis_bits) - 1u);
+}
+
+uint sky_sample(float sky_light_uv) {
+    int sky_level = int(clamp(round((sky_light_uv + 8.0) / 64.0), 0.0, 4.0));
+    return 1u << (sky_sample_shift + sky_level);
 }
 
 float captured_sky_light(uint bounds) {
-    return float(max(0, findMSB(bounds >> 27u))) * 0.25;
+    return float(max(0, findMSB(bounds >> sky_sample_shift))) * 0.25;
 }
 
 // Packs one voxel's material, glow level, and 6-bit RGB color into a 32-bit uint for atomicMax capture:

@@ -9,7 +9,8 @@ uniform sampler2D blockAtlas;
 // on the third (2 + 2 + 1 bits). This works in any orientation.
 uint complete_model_bounds(ivec3 cell, uint captured) {
     if (bitCount(captured & model_bits) != 5) return captured;
-    const uint both_ends = (1u << 8u) | 1u;
+    const int last_plane = model_axis_bits - 1;
+    const uint both_ends = (1u << last_plane) | 1u;
     uvec3 axes = unpack_model_axes(captured);
     bvec3 full = equal(axes, uvec3(both_ends));
     if (int(full.x) + int(full.y) + int(full.z) != 2) return captured;
@@ -17,11 +18,11 @@ uint complete_model_bounds(ivec3 cell, uint captured) {
     if ((axes[axis] & both_ends) != 0u) return captured;
 
     // Extend behind the outward normal only when the face is one-sided.
-    bool negative = directory[face_address(cell, 2 * axis)] != 0u;
-    bool positive = directory[face_address(cell, 2 * axis + 1)] != 0u;
-    if (negative == positive) return captured;
-    int hidden_end = positive ? 0 : 8;
-    return captured | (1u << (9 * axis + hidden_end));
+    bool faces_negative = directory[face_address(cell, 2 * axis)] != 0u;
+    bool faces_positive = directory[face_address(cell, 2 * axis + 1)] != 0u;
+    if (faces_negative == faces_positive) return captured;
+    int hidden_plane = faces_positive ? 0 : last_plane;
+    return captured | model_plane_bit(axis, hidden_plane);
 }
 
 // Occupancy uses one bit per subcell. A word contains two X rows.
