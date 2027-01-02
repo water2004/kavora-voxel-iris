@@ -45,7 +45,11 @@ shadow_solid: java.lang.IllegalArgumentException: Invalid identifier name: mat3(
 
 体积云的形态源自 Lovis Odin 的 [Cloud Lab](https://github.com/lovisdotio/cloud-lab)。
 
-末地天空的视觉效果参考 [Caustica Horizon](https://github.com/West68/Caustica-Horizon)。
+末地天空的设计灵感来自 [Caustica Horizon](https://github.com/West68/Caustica-Horizon)。
+
+黑洞渲染参考了 Eric Bruneton 的论文 [Real-time High-Quality Rendering of Non-Rotating Black Holes](https://arxiv.org/abs/2010.08735)。
+
+漫反射全局光照的降噪采用了 Christoph Schied 等人提出的[时空方差引导滤波（SVGF）](https://research.nvidia.com/labs/rtr/publication/schied2017spatiotemporal/)方法。
 
 银河与月球贴图分别取自 NASA 的 [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) 和 [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/)。详细信息请参见 [NOTICE](NOTICE)。
 

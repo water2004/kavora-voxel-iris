@@ -45,6 +45,10 @@ The volumetric cloud formations are based on [Cloud Lab](https://github.com/lovi
 
 The sky in the End was inspired by [Caustica Horizon](https://github.com/West68/Caustica-Horizon).
 
+The black hole renderer draws on Eric Bruneton’s [Real-time High-Quality Rendering of Non-Rotating Black Holes](https://arxiv.org/abs/2010.08735).
+
+The diffuse GI denoiser is based on [Spatiotemporal Variance-Guided Filtering (SVGF)](https://research.nvidia.com/labs/rtr/publication/schied2017spatiotemporal/) by Christoph Schied et al.
+
 The Milky Way and Moon textures are based on NASA’s [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) and [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). See [NOTICE](NOTICE) for details.
 
 ## License
