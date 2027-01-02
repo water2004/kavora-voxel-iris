@@ -47,6 +47,9 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, boo
     float expected_distance = motion.sky ? sky_history_distance : max(length(motion.previous_position), 0.1);
     float distance_error =
         motion.sky != previous.sky ? 1.0 : abs(previous.distance_to_eye - expected_distance) / expected_distance;
+    // A filtered print spans two depths. Its presence, verified before
+    // this point, is the correspondence test for that footprint.
+    if (previous.tag == GLASS_PRINT_HISTORY) distance_error = 0.0;
     float disocclusion = disocclusion_weight(expected_distance, previous.distance_to_eye, distance_error,
                                              camera_travel, image_height);
     // A cutout can cross a stationary background even with a still camera.

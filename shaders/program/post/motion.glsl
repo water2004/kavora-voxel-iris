@@ -30,7 +30,9 @@ struct Reprojection {
 // from their displaced optical hit. The opaque pixel belongs to neither.
 vec4 visible_receiver(ivec2 pixel, float tag, bool optical, bool sky_or_hand) {
     if (tag == EMISSIVE_SHEET_TAG) return vec4(static_receiver.xyz, 1.0);
-    if (sky_or_hand) return static_receiver;
+    // Painted texels already track their pane. The optical hit can be
+    // a moving animal or leaf several metres behind it.
+    if (sky_or_hand || is_glass_print(tag)) return static_receiver;
     return optical ? texelFetch(colortex1, pixel, 0) : texelFetch(colortex23, pixel, 0);
 }
 

@@ -4,6 +4,9 @@
 // A common finite distance lets sky pixels use the same relative-error test.
 const float sky_history_distance = 1e4;
 const float SKY_HISTORY = -1.0;
+// The pane and its clear holes have identical front depth, but their
+// colours follow different images. Keep the printed footprint separate.
+const float GLASS_PRINT_HISTORY = -1.25;
 const float FORWARD_HISTORY = -1.5;
 // The centre hit the background, but the reconstruction filter also
 // covered a moving model. This colour cannot become static history.

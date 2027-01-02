@@ -86,9 +86,9 @@ void compose_window(inout ViewLight light, vec3 ray, float front_distance, float
         if (!redirected && !reaches_water(target)) clouds_behind_interface(light, foreground, cloud);
         light.scatter *= transmission.rgb;
     }
-    vec3 decoration = decode_window_print(texelFetch(colortex4, pixel, 0).rgb);
-    light.radiance = transmission.rgb * light.radiance + decoration;
-    light.motion_tag = glass_tag(front_distance, transmission.a);
+    vec4 decoration = texelFetch(colortex4, pixel, 0);
+    light.radiance = transmission.rgb * light.radiance + decode_window_print(decoration.rgb);
+    light.motion_tag = glass_tag(front_distance, transmission.a, decoration.a > 0.5);
 }
 
 void compose_sheet(inout ViewLight light, vec3 position, vec3 ray, InterfaceLayer layer) {
@@ -173,8 +173,8 @@ void main() {
     }
 
     vec4 reflected = texelFetch(colortex22, pixel, 0);
-    if (window && luminance(reflected.rgb) > luminance(light.radiance))
-        light.motion_tag = glass_tag(front_distance, front_distance + reflected.a);
+    if (window && !is_glass_print(light.motion_tag) && luminance(reflected.rgb) > luminance(light.radiance))
+        light.motion_tag = glass_tag(front_distance, front_distance + reflected.a, false);
     light.radiance += reflected.rgb;
 
     if (!opaque_hand)

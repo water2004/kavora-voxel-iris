@@ -9,7 +9,15 @@ const float EMISSIVE_SHEET_TAG = 0.75;
 const float OPAQUE_TAG = 1.0;
 const float WATER_TAG = 2.0;
 const float GLASS_TAG = 4.0;
+// Both intervals carry the same parallax ratio. A printed rim can be
+// on a second pane, so its motion cannot be inferred from the ratio.
+const float GLASS_PRINT_TAG = 6.0;
 const float CLOUD_DISTANCE_SCALE = 4096.0;
+
+bool is_glass_print(float tag) {
+    return tag >= GLASS_PRINT_TAG;
+}
+
 bool is_glass_tag(float tag) {
     return tag >= GLASS_TAG;
 }
@@ -47,12 +55,13 @@ float water_distance_ratio(float tag) {
     return min(0.999, fract(tag) / 0.99);
 }
 
-// A frame or overlay stays at the front depth (4). A transmitted
+// A print on the front pane has zero displacement. A transmitted
 // background moves progressively less as its apparent depth increases.
-float glass_tag(float front_distance, float apparent_distance) {
-    return GLASS_TAG + 1.0 - clamp(front_distance / max(0.001, apparent_distance), 0.0, 1.0);
+float glass_tag(float front_distance, float apparent_distance, bool printed) {
+    float base = printed ? GLASS_PRINT_TAG : GLASS_TAG;
+    return base + 1.0 - clamp(front_distance / max(0.001, apparent_distance), 0.0, 1.0);
 }
 
 float glass_displacement(float tag) {
-    return tag - GLASS_TAG;
+    return tag - (is_glass_print(tag) ? GLASS_PRINT_TAG : GLASS_TAG);
 }

@@ -10,6 +10,7 @@ struct PixelNeighborhood {
     vec3 max_color;
     vec3 filtered_color;
     bool has_actor;
+    bool has_print;
     bool only_sky;
     bool only_water;
 };
@@ -17,6 +18,7 @@ struct PixelNeighborhood {
 PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 center_color, Reprojection motion) {
     vec3 min_color = center_color, max_color = min_color;
     bool has_actor = false;
+    bool has_print = false;
     bool only_sky = motion.sky;
     bool only_water = motion.liquid;
     vec2 jitter = current_jitter_pixels();
@@ -28,6 +30,7 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
                 texelFetch(colortex7, clamp(pixel + ivec2(offset_x, offset_y), ivec2(0), render_size - 1), 0);
             vec3 neighbor_color = neighbor.rgb;
             has_actor = has_actor || neighbor.w == ACTOR_TAG;
+            has_print = has_print || is_glass_print(neighbor.w);
             only_sky = only_sky && is_sky_tag(neighbor.w);
             only_water = only_water && is_water_tag(neighbor.w);
             min_color = min(min_color, neighbor_color);
@@ -38,7 +41,8 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             weighted_color += sample_weight * neighbor_color;
             total_weight += sample_weight;
         }
-    return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, has_actor, only_sky, only_water);
+    return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, has_actor, has_print,
+                             only_sky, only_water);
 }
 
 // Sample cloud coverage at the background's prior position. A moving
@@ -143,7 +147,11 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     bool actor_in_filter = neighborhood.has_actor
                            && (current_sample.a == ACTOR_TAG || current_sample.a == OPAQUE_TAG || motion.sky);
     if (actor_in_filter && !motion.actor && overlay_alpha == 0.0) history_tag = ACTOR_EDGE_HISTORY;
-    float reconstruction = actor_in_filter ? 1.0 : 0.93 * motion_weight;
+    // A clear texel next to a rim also inherits paint from reconstruction.
+    // Retire the whole footprint when the rim moves, including that fringe.
+    bool print_in_filter = neighborhood.has_print && !actor_in_filter && !motion.hand && overlay_alpha == 0.0;
+    if (print_in_filter) history_tag = GLASS_PRINT_HISTORY;
+    float reconstruction = actor_in_filter || print_in_filter ? 1.0 : 0.93 * motion_weight;
     vec3 color = mix(current_sample.rgb, neighborhood.filtered_color, reconstruction);
 
     // A camera cut or a newly visible pixel has no usable previous sample.
@@ -153,6 +161,9 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     vec4 history = motion_weight > 0.01 ? sample_cubic_history(colortex10, previous_uv)
                                         : nearest_history(colortex10, previous_uv);
     if (history.a == ACTOR_EDGE_HISTORY && !actor_in_filter) return color;
+    // The rim can move many pixels while the sky seen through it stays
+    // still. Its old colour cannot become history for that revealed sky.
+    if (print_in_filter != (history.a == GLASS_PRINT_HISTORY)) return neighborhood.filtered_color;
     vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(history.a);
@@ -169,6 +180,12 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     HistoryWeights weights = history_weights(motion, previous, validity, neighborhood, optical,
                                              camera_travel, motion_weight);
     float history_weight = weights.reuse;
+    if (print_in_filter) {
+        // The image seen through the painted texel still has its own
+        // parallax. Keep only locally supported colour during motion.
+        weights.unclipped = 0.0;
+        history_weight *= 1.0 - motion_weight;
+    }
     vec3 clamped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
     vec3 history_to_blend = mix(clamped_history, previous_color, weights.unclipped);
 

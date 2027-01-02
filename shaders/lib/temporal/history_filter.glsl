@@ -2,12 +2,14 @@
 
 vec4 sample_cubic_history(sampler2D history_color, vec2 previous_uv) {
     CubicKernel kernel = cubic_kernel(previous_uv, vec2(textureSize(history_color, 0)));
-    // A cubic footprint crossing an actor silhouette would feed its
-    // colour into a stationary neighbour, even if the nearest tag agrees.
+    // A cubic footprint crossing a moving silhouette or a window rim
+    // would feed its colour to the background, even if the nearest tag agrees.
     // Gather order is upper left, upper right, lower right, lower left.
     vec4 tags = textureGather(history_color, kernel.gather_uv, 3);
     bvec4 actors = lessThan(tags, vec4(FORWARD_HISTORY));
-    if (any(actors) && !all(actors)) return nearest_history(history_color, previous_uv);
+    bvec4 prints = equal(tags, vec4(GLASS_PRINT_HISTORY));
+    if ((any(actors) && !all(actors)) || (any(prints) && !all(prints)))
+        return nearest_history(history_color, previous_uv);
     bool right = kernel.inner_fraction.x >= 0.5;
     float nearest_tag = kernel.inner_fraction.y >= 0.5 ? (right ? tags.y : tags.x) : (right ? tags.z : tags.w);
 
