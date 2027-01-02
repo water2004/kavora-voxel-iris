@@ -10,18 +10,18 @@ struct PixelNeighborhood {
     vec3 max_color;
     vec3 filtered_color;
     bool has_actor;
-    bool has_print;
+    bool has_glass_print;
     bool foliage_edge;
     bool only_sky;
     bool only_water;
 };
 
-PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 center_color, Reprojection motion) {
-    vec3 min_color = center_color, max_color = min_color;
+PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec4 center, Reprojection motion) {
+    vec3 min_color = center.rgb, max_color = min_color;
     bool has_actor = false;
-    bool has_print = false;
-    bool has_foliage = false;
-    bool only_foliage = true;
+    bool has_glass_print = false;
+    bool center_is_foliage = center.a == FOLIAGE_TAG;
+    bool foliage_edge = false;
     bool only_sky = motion.sky;
     bool only_water = motion.liquid;
     vec2 jitter = current_jitter_pixels();
@@ -32,12 +32,11 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             vec4 neighbor =
                 texelFetch(colortex7, clamp(pixel + ivec2(offset_x, offset_y), ivec2(0), render_size - 1), 0);
             vec3 neighbor_color = neighbor.rgb;
-            has_actor = has_actor || neighbor.w == ACTOR_TAG;
-            has_print = has_print || is_glass_print(neighbor.w);
-            has_foliage = has_foliage || neighbor.w == FOLIAGE_TAG;
-            only_foliage = only_foliage && neighbor.w == FOLIAGE_TAG;
-            only_sky = only_sky && is_sky_tag(neighbor.w);
-            only_water = only_water && is_water_tag(neighbor.w);
+            has_actor = has_actor || neighbor.a == ACTOR_TAG;
+            has_glass_print = has_glass_print || is_glass_print(neighbor.a);
+            foliage_edge = foliage_edge || (neighbor.a == FOLIAGE_TAG) != center_is_foliage;
+            only_sky = only_sky && is_sky_tag(neighbor.a);
+            only_water = only_water && is_water_tag(neighbor.a);
             min_color = min(min_color, neighbor_color);
             max_color = max(max_color, neighbor_color);
             vec2 sample_offset = vec2(offset_x, offset_y) - jitter;
@@ -46,8 +45,8 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             weighted_color += sample_weight * neighbor_color;
             total_weight += sample_weight;
         }
-    return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, has_actor, has_print,
-                             has_foliage && !only_foliage, only_sky, only_water);
+    return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, has_actor, has_glass_print,
+                             foliage_edge, only_sky, only_water);
 }
 
 // Sample cloud coverage at the background's prior position. A moving
@@ -112,6 +111,11 @@ HistoryWeights history_weights(Reprojection motion, HistorySurface previous, His
         reuse *= 1.0 - 0.45 * parallax_slip;
     }
 
+    // A matching glass rim can still reveal a different background.
+    // Keep only locally supported colour and retire it as the pane moves.
+    if (previous.tag == GLASS_PRINT_HISTORY)
+        return HistoryWeights(reuse * (1.0 - motion_weight), 0.0, 0.0);
+
     // Relax clipping for water only inside its silhouette. The same
     // optical agreement also governs how much history to retain below.
     float water_history_support = 0.0;
@@ -139,27 +143,30 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // A turn can move a pixel without translating the camera. Use image
     // motion for filtering and camera travel for depth-based rejection.
     float motion_weight = smoothstep(0.035, 0.82, motion.travel_pixels);
-    PixelNeighborhood neighborhood = sample_neighborhood(pixel, render_size, current_sample.rgb, motion);
+    PixelNeighborhood neighborhood = sample_neighborhood(pixel, render_size, current_sample, motion);
     // End sky pixels are integrated at the display centre. Reusing
     // a static direction would drag the planet and its moving rings.
     // Retain ordinary subpixel coverage along real raster silhouettes.
     if (is_end && neighborhood.only_sky && overlay_alpha == 0.0) {
         return current_sample.rgb;
     }
-    // Camera motion omits animation. Reconstruct the pixel centre even
-    // at rest on a skin or its silhouette, using the current jitter.
+    // A filtered pixel can pick up a silhouette or a window rim even
+    // when its centre hit the background. Record who contributed that
+    // colour so the next frame can reject it when the edge moves away.
     bool actor_in_filter = neighborhood.has_actor
-                           && (current_sample.a == ACTOR_TAG || current_sample.a == OPAQUE_TAG
-                               || current_sample.a == FOLIAGE_TAG || motion.sky);
-    if (actor_in_filter && !motion.actor && overlay_alpha == 0.0) history_tag = ACTOR_EDGE_HISTORY;
-    // A clear texel next to a rim also inherits paint from reconstruction.
-    // Retire the whole footprint when the rim moves, including that fringe.
-    bool print_in_filter = neighborhood.has_print && !actor_in_filter && !motion.hand && overlay_alpha == 0.0;
-    if (print_in_filter) history_tag = GLASS_PRINT_HISTORY;
+                           && (current_sample.a == ACTOR_TAG || is_terrain_tag(current_sample.a) || motion.sky);
+    if (history_tag != FORWARD_HISTORY) {
+        if (actor_in_filter && !motion.actor)
+            history_tag = ACTOR_EDGE_HISTORY;
+        else if (neighborhood.has_glass_print && !actor_in_filter && !motion.hand)
+            history_tag = GLASS_PRINT_HISTORY;
+        else if (neighborhood.foliage_edge && history_tag == SKY_HISTORY)
+            history_tag = FOLIAGE_GAP_HISTORY;
+    }
     // Reconstruct cutout boundaries at the pixel centre. Leave continuous
     // leaf surfaces on the ordinary path to retain the texture detail.
-    if (neighborhood.foliage_edge && history_tag == SKY_HISTORY) history_tag = FOLIAGE_GAP_HISTORY;
-    bool reconstruct = actor_in_filter || print_in_filter || neighborhood.foliage_edge;
+    bool glass_print_in_filter = history_tag == GLASS_PRINT_HISTORY;
+    bool reconstruct = actor_in_filter || glass_print_in_filter || neighborhood.foliage_edge;
     float reconstruction = reconstruct ? 1.0 : 0.93 * motion_weight;
     vec3 color = mix(current_sample.rgb, neighborhood.filtered_color, reconstruction);
 
@@ -172,7 +179,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     if (history.a == ACTOR_EDGE_HISTORY && !actor_in_filter) return color;
     // The rim can move many pixels while the sky seen through it stays
     // still. Its old colour cannot become history for that revealed sky.
-    if (print_in_filter != (history.a == GLASS_PRINT_HISTORY)) return neighborhood.filtered_color;
+    if (glass_print_in_filter != (history.a == GLASS_PRINT_HISTORY)) return neighborhood.filtered_color;
     vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(history.a);
@@ -191,12 +198,6 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
 
     HistoryWeights weights = history_weights(motion, previous, validity, neighborhood, camera_travel, motion_weight);
     float history_weight = weights.reuse;
-    if (print_in_filter) {
-        // The image seen through the painted texel still has its own
-        // parallax. Keep only locally supported colour during motion.
-        weights.unclipped = 0.0;
-        history_weight *= 1.0 - motion_weight;
-    }
     vec3 clamped_history = clamp(previous_color, neighborhood.min_color, neighborhood.max_color);
     vec3 history_to_blend = mix(clamped_history, previous_color, weights.unclipped);
 

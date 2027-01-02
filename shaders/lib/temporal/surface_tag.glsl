@@ -15,6 +15,10 @@ const float GLASS_TAG = 4.0;
 const float GLASS_PRINT_TAG = 6.0;
 const float CLOUD_DISTANCE_SCALE = 4096.0;
 
+bool is_terrain_tag(float tag) {
+    return tag == OPAQUE_TAG || tag == FOLIAGE_TAG;
+}
+
 bool is_glass_print(float tag) {
     return tag >= GLASS_PRINT_TAG;
 }
@@ -24,7 +28,7 @@ bool is_glass_tag(float tag) {
 }
 
 bool is_water_tag(float tag) {
-    return tag > 1.5 && tag < GLASS_TAG;
+    return tag >= WATER_TAG && tag < GLASS_TAG;
 }
 
 bool is_sky_tag(float tag) {

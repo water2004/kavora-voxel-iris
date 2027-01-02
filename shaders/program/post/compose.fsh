@@ -109,7 +109,7 @@ void compose_sheet(inout ViewLight light, vec3 position, vec3 ray, InterfaceLaye
 float cloud_motion_tag(float surface_tag, float surface_distance, vec3 background, vec4 layer,
                        float distance_to_cloud) {
     bool covers_sky = surface_tag == SKY_TAG && layer.a > 0.01;
-    bool hides_terrain = surface_tag == OPAQUE_TAG && layer.a > 0.85 && distance_to_cloud * 1.3 < surface_distance;
+    bool hides_terrain = is_terrain_tag(surface_tag) && layer.a > 0.85 && distance_to_cloud * 1.3 < surface_distance;
     if (distance_to_cloud <= 0.0 || (!covers_sky && !hides_terrain)) return surface_tag;
 
     float cloud_luminance = luminance(layer.rgb);
@@ -145,6 +145,7 @@ void main() {
 
     int material = unpack_surface_id(texelFetch(colortex3, pixel, 0));
     bool opaque_hand = front.found && material == MAT_HAND;
+    if (front.found && is_foliage(material)) light.motion_tag = FOLIAGE_TAG;
     if (front.found && material == MAT_ENTITY) light.motion_tag = ACTOR_TAG;
     if (opaque_hand) light.motion_tag = HAND_TAG;
 
@@ -187,7 +188,6 @@ void main() {
         light.radiance = cloud.light.rgb + (1.0 - cloud.light.a) * light.radiance;
         light.scatter = mix(light.scatter, cloud.air, cloud.light.a);
     }
-    if (light.motion_tag == OPAQUE_TAG && is_foliage(material)) light.motion_tag = FOLIAGE_TAG;
     compose_forward(light);
     scatter_out = vec4(clamp(light.scatter, vec3(0.0), vec3(4096.0)), 0.0);
     composed_hdr_out = vec4(clamp(light.radiance, vec3(0.0), vec3(4096.0)), light.motion_tag);

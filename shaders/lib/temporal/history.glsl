@@ -1,6 +1,6 @@
-// colortex10.a stores the PREVIOUS frame's distance in blocks, not
-// colortex7's motion tag. Negative values exclude non-static receivers
-// from the static TAA path. Keep within the finite range of a half-float attachment.
+// colortex10.a records either a receiver distance or the coverage of
+// the reconstructed pixel. Keep every tag exactly representable in FP16.
+// Terrain uses positive distances. Foliage and actors have separate ranges.
 // A common finite distance lets sky pixels use the same relative-error test.
 const float sky_history_distance = 1e4;
 const float SKY_HISTORY = -1.0;

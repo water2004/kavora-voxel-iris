@@ -6,9 +6,9 @@ vec4 sample_cubic_history(sampler2D history_color, vec2 previous_uv) {
     // would feed its colour to the background, even if the nearest tag agrees.
     // Gather order is upper left, upper right, lower right, lower left.
     vec4 tags = textureGather(history_color, kernel.gather_uv, 3);
-    bvec4 actors = lessThan(tags, vec4(FORWARD_HISTORY));
-    bvec4 prints = equal(tags, vec4(GLASS_PRINT_HISTORY));
-    if ((any(actors) && !all(actors)) || (any(prints) && !all(prints)))
+    bvec4 actors = lessThanEqual(tags, vec4(ACTOR_EDGE_HISTORY));
+    bvec4 glass_prints = equal(tags, vec4(GLASS_PRINT_HISTORY));
+    if ((any(actors) && !all(actors)) || (any(glass_prints) && !all(glass_prints)))
         return nearest_history(history_color, previous_uv);
     bool right = kernel.inner_fraction.x >= 0.5;
     float nearest_tag = kernel.inner_fraction.y >= 0.5 ? (right ? tags.y : tags.x) : (right ? tags.z : tags.w);
