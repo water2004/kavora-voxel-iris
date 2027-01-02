@@ -7,6 +7,8 @@ const ivec3 workGroups = ivec3(32, 16, 32);
 #include "/lib/light/cell_items.glsl"
 #include "/lib/light/painted_lamp.glsl"
 
+layout(r32ui) uniform uimage3D shapeOut;
+
 shared uint emitter_mask[2];
 shared uint extended_mask[2];
 shared uint surface_mask[2];
@@ -91,7 +93,12 @@ void main() {
 
     ivec3 cell = brick_edge * ivec3(gl_WorkGroupID) + brick_offset_from_bit(int(lane));
     uint slot = uint(world_slot_index(cell));
-    uvec2 voxel = load_voxel(cell);
+    // One invocation owns this cell. Publish the completed bounds before
+    // ray queries, probe lighting and edit tracking consume the same model.
+    uint captured = imageLoad(shapeOut, cell).r;
+    uint bounds = complete_model_bounds(cell, captured);
+    if (bounds != captured) imageStore(shapeOut, cell, uvec4(bounds));
+    uvec2 voxel = uvec2(texelFetch(voxelScene, cell, 0).r, bounds);
     uint kind = voxel_kind(voxel);
     bool shape_changed = publish_geometry(cell, slot, voxel, kind, lane);
     bool lamp_changed = publish_lamp(cell, slot, voxel, kind, lane);

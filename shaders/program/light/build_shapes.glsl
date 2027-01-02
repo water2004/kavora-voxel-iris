@@ -1,6 +1,28 @@
 #include "/lib/world/panels.glsl"
+#include "/lib/world/face_material.glsl"
 
 uniform sampler2D blockAtlas;
+
+// Neighbours can hide all but the top of a slab. Its zero measured
+// thickness would make voxel_kind fall back to a full cube. A single
+// inset face spans both ends of two axes and one interior coordinate
+// on the third (2 + 2 + 1 bits). This works in any orientation.
+uint complete_model_bounds(ivec3 cell, uint captured) {
+    if (bitCount(captured & model_bits) != 5) return captured;
+    const uint both_ends = (1u << 8u) | 1u;
+    uvec3 axes = unpack_model_axes(captured);
+    bvec3 full = equal(axes, uvec3(both_ends));
+    if (int(full.x) + int(full.y) + int(full.z) != 2) return captured;
+    int axis = !full.x ? 0 : !full.y ? 1 : 2;
+    if ((axes[axis] & both_ends) != 0u) return captured;
+
+    // Extend behind the outward normal only when the face is one-sided.
+    bool negative = directory[face_address(cell, 2 * axis)] != 0u;
+    bool positive = directory[face_address(cell, 2 * axis + 1)] != 0u;
+    if (negative == positive) return captured;
+    int hidden_end = positive ? 0 : 8;
+    return captured | (1u << (9 * axis + hidden_end));
+}
 
 // Occupancy uses one bit per subcell. A word contains two X rows.
 // Panel coordinates are inclusive, so a row ending at 15 uses bit 15.
