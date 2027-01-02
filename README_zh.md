@@ -43,9 +43,11 @@ shadow_solid: java.lang.IllegalArgumentException: Invalid identifier name: mat3(
 
 ## 致谢
 
-银河贴图取自 NASA 的 [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/)，月球贴图取自 NASA 的 [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/)。
+体积云的形态源自 Lovis Odin 的 [Cloud Lab](https://github.com/lovisdotio/cloud-lab)。
 
-更多相关细节请参见本项目的 [NOTICE](NOTICE)
+末地天空的视觉效果参考 [Caustica Horizon](https://github.com/West68/Caustica-Horizon)。
+
+银河与月球贴图分别取自 NASA 的 [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) 和 [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/)。详细信息请参见 [NOTICE](NOTICE)。
 
 ## License
 

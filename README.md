@@ -41,9 +41,11 @@ To fix the issue, set **Graphics API** to **Prefer Vulkan** in Video Settings an
 
 ## Credits
 
-The Milky Way texture is based on NASA’s [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/). The Moon texture is based on NASA’s [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/).
+The volumetric cloud formations are based on [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by Lovis Odin.
 
-See [NOTICE](NOTICE) for details.
+The sky in the End was inspired by [Caustica Horizon](https://github.com/West68/Caustica-Horizon).
+
+The Milky Way and Moon textures are based on NASA’s [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) and [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). See [NOTICE](NOTICE) for details.
 
 ## License
 
