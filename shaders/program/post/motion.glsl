@@ -15,6 +15,7 @@ struct Reprojection {
     vec3 face;                 // normal of the surface at position
     vec2 history_uv;           // previous resolved image, without jitter
     float travel_pixels;       // reprojection distance on the internal render grid
+    float sway_pixels;         // plant motion relative to its background, excluding camera motion
     float optical_confidence;  // agreement of the two water paths
     float parallax_depth;      // distance along the view ray in blocks
     float light_change;        // changing light at the optical receiver
@@ -45,8 +46,7 @@ vec3 interface_motion(float tag, vec3 position, vec3 normal, vec3 receiver_delta
         previous_surface.xz += wave_motion_offset(position, tag, receiver_delta, sky_access, below, confidence);
         return previous_surface;
     }
-    float ratio = is_glass_tag(tag) ? 1.0 - glass_displacement(tag) : water_distance_ratio(tag);
-    vec3 virtual_image = position + ratio * (camera_displacement() + receiver_delta);
+    vec3 virtual_image = position + receiver_distance_ratio(tag) * (camera_displacement() + receiver_delta);
     float denominator = dot(virtual_image, normal);
     if (abs(denominator) > 1e-5) {
         float crossing = dot(previous_surface, normal) / denominator;
@@ -64,7 +64,7 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     bool actor = hand || receiver_is_actor(receiver);
     if (!has_view_history())
         return Reprojection(front.position, front.position, vec3(0.0), screen_uv, 0.0,
-                            0.0, 0.0, 0.0, false, false, sky, actor, hand, liquid);
+                            0.0, 0.0, 0.0, 0.0, false, false, sky, actor, hand, liquid);
 
     // Edits and motion refer to the same physical face. Behind an
     // interface the opaque G-buffer describes a different surface.
@@ -78,13 +78,18 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
     } else {
         vec4 metadata = texelFetch(colortex3, pixel, 0);
         face = decode_octahedral(metadata.xy);
-        // Foliage stores wind in place of relief even with animation off.
-        if (front.found && tag == OPAQUE_TAG && !is_foliage(unpack_surface_id(metadata)))
-            parallax_depth = unpack_parallax_depth(metadata);
+        if (front.found && tag == OPAQUE_TAG) parallax_depth = unpack_parallax_depth(metadata);
     }
-    bool tracks_wind = receiver_has_wind(receiver);
+    bool foliage = receiver_is_foliage(receiver);
     vec3 receiver_delta = vec3(0.0);
-    if (tracks_wind) receiver_delta.xz = receiver_wind(receiver) * wind_travel(previous_wind_delta());
+    float sway_pixels = 0.0;
+    if (foliage && KV_WAVING > 0.0) {
+        receiver_delta.xz = receiver_wind(receiver) * wind_travel(previous_wind_delta());
+        // A distant leaf seen through a nearby pane moves at the apparent
+        // distance of the leaf. The pane depth alone overstates its sway.
+        float pixel_span = render_pixel_span(max(length(front.position), 0.1));
+        sway_pixels = receiver_distance_ratio(tag) * length(receiver_delta) / pixel_span;
+    }
 
     vec3 view_ray = world_view_ray(screen_uv);
     vec3 position = front.position;
@@ -120,6 +125,6 @@ Reprojection reproject_pixel(ivec2 pixel, vec2 screen_uv, float tag, SceneHit fr
         previous_surface = position;
     }
     float travel_pixels = length((history_uv - screen_uv) * render_extent());
-    return Reprojection(position, previous_surface, face, history_uv, travel_pixels, confidence, parallax_depth,
-                        receiver.w, tracks_wind, previous_clip.w > 0.0, sky, actor, hand, liquid);
+    return Reprojection(position, previous_surface, face, history_uv, travel_pixels, sway_pixels, confidence,
+                        parallax_depth, receiver.w, foliage, previous_clip.w > 0.0, sky, actor, hand, liquid);
 }

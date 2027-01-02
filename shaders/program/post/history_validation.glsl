@@ -52,14 +52,12 @@ HistoryValidity assess_history(Reprojection motion, HistorySurface previous, boo
     if (previous.tag == GLASS_PRINT_HISTORY) distance_error = 0.0;
     float disocclusion = disocclusion_weight(expected_distance, previous.distance_to_eye, distance_error,
                                              camera_travel, image_height);
-    // A cutout can cross a stationary background even with a still camera.
-    // The newly visible pixel has no record of the departing vertex, so
-    // bound its travel at the old depth using the same two wind phases.
-    if (motion.foliage || previous.foliage) {
-        float plant_range = motion.foliage ? expected_distance : previous.distance_to_eye;
-        float sway_pixels = length(wind_travel(previous_wind_delta())) / render_pixel_span(plant_range);
-        float different_layer = motion.foliage != previous.foliage ? 1.0 : smoothstep(0.02, 0.09, distance_error);
-        disocclusion = max(disocclusion, different_layer * smoothstep(0.0, 1.0, sway_pixels));
+    // Changing from a gap to a leaf can just be jitter. Reject according
+    // to the sampled vertex motion. On the exposed side the old colour
+    // is bounded by the current neighbourhood instead.
+    if (motion.foliage) {
+        float different_layer = previous.foliage ? smoothstep(0.02, 0.09, distance_error) : 1.0;
+        disocclusion = max(disocclusion, different_layer * smoothstep(0.0, 1.0, motion.sway_pixels));
     }
     float history_weight = 1.0 - disocclusion;
     bool receiver_edited = receiver_was_edited(motion, previous, expected_distance, distance_error);

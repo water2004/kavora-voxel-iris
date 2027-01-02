@@ -4,6 +4,9 @@
 // A common finite distance lets sky pixels use the same relative-error test.
 const float sky_history_distance = 1e4;
 const float SKY_HISTORY = -1.0;
+// Sky seen through a cutout may disappear for one jitter phase. A new
+// tree loading over open sky must still discard the old sky colour.
+const float FOLIAGE_GAP_HISTORY = -1.125;
 // The pane and its clear holes have identical front depth, but their
 // colours follow different images. Keep the printed footprint separate.
 const float GLASS_PRINT_HISTORY = -1.25;
@@ -12,7 +15,7 @@ const float FORWARD_HISTORY = -1.5;
 // covered a moving model. This colour cannot become static history.
 const float ACTOR_EDGE_HISTORY = -1.75;
 const float ACTOR_HISTORY = -2.0;
-// (-1, 0) holds the inverse range of wind-deformed geometry. Reciprocal
+// (-1, 0) holds the inverse range of foliage receivers. Reciprocal
 // depth keeps half-float relative precision without reserving a far plane.
 float encode_history(vec3 position, bool sky, bool actor, bool foliage, float overlay_alpha) {
     if (overlay_alpha > 0.0) return FORWARD_HISTORY;
@@ -41,7 +44,7 @@ struct HistorySurface {
 
 HistorySurface previous_surface(float tag) {
     bool actor = tag <= ACTOR_HISTORY;
-    bool sky = tag == SKY_HISTORY || tag == FORWARD_HISTORY;
+    bool sky = tag == SKY_HISTORY || tag == FOLIAGE_GAP_HISTORY || tag == FORWARD_HISTORY;
     bool foliage = tag > SKY_HISTORY && tag < 0.0;
     float distance_to_eye = max(tag, 0.1);
     if (actor)

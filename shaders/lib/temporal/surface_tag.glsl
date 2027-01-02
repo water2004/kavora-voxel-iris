@@ -7,6 +7,7 @@ const float HAND_TAG = 0.25;
 const float ACTOR_TAG = 0.5;
 const float EMISSIVE_SHEET_TAG = 0.75;
 const float OPAQUE_TAG = 1.0;
+const float FOLIAGE_TAG = 1.25;
 const float WATER_TAG = 2.0;
 const float GLASS_TAG = 4.0;
 // Both intervals carry the same parallax ratio. A printed rim can be
@@ -62,6 +63,11 @@ float glass_tag(float front_distance, float apparent_distance, bool printed) {
     return base + 1.0 - clamp(front_distance / max(0.001, apparent_distance), 0.0, 1.0);
 }
 
-float glass_displacement(float tag) {
-    return tag - (is_glass_print(tag) ? GLASS_PRINT_TAG : GLASS_TAG);
+// The front distance divided by the apparent receiver distance scales
+// translation and wind by exactly the same amount.
+float receiver_distance_ratio(float tag) {
+    if (is_water_tag(tag)) return water_distance_ratio(tag);
+    if (!is_glass_tag(tag)) return 1.0;
+    float base = is_glass_print(tag) ? GLASS_PRINT_TAG : GLASS_TAG;
+    return 1.0 - (tag - base);
 }

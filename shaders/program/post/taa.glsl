@@ -11,6 +11,7 @@ struct PixelNeighborhood {
     vec3 filtered_color;
     bool has_actor;
     bool has_print;
+    bool foliage_edge;
     bool only_sky;
     bool only_water;
 };
@@ -19,6 +20,8 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
     vec3 min_color = center_color, max_color = min_color;
     bool has_actor = false;
     bool has_print = false;
+    bool has_foliage = false;
+    bool only_foliage = true;
     bool only_sky = motion.sky;
     bool only_water = motion.liquid;
     vec2 jitter = current_jitter_pixels();
@@ -31,6 +34,8 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             vec3 neighbor_color = neighbor.rgb;
             has_actor = has_actor || neighbor.w == ACTOR_TAG;
             has_print = has_print || is_glass_print(neighbor.w);
+            has_foliage = has_foliage || neighbor.w == FOLIAGE_TAG;
+            only_foliage = only_foliage && neighbor.w == FOLIAGE_TAG;
             only_sky = only_sky && is_sky_tag(neighbor.w);
             only_water = only_water && is_water_tag(neighbor.w);
             min_color = min(min_color, neighbor_color);
@@ -42,7 +47,7 @@ PixelNeighborhood sample_neighborhood(ivec2 pixel, ivec2 render_size, vec3 cente
             total_weight += sample_weight;
         }
     return PixelNeighborhood(min_color, max_color, weighted_color / total_weight, has_actor, has_print,
-                             only_sky, only_water);
+                             has_foliage && !only_foliage, only_sky, only_water);
 }
 
 // Sample cloud coverage at the background's prior position. A moving
@@ -90,19 +95,13 @@ struct HistoryWeights {
 };
 
 HistoryWeights history_weights(Reprojection motion, HistorySurface previous, HistoryValidity validity,
-                               PixelNeighborhood neighborhood, bool optical, float camera_travel,
-                               float motion_weight) {
+                               PixelNeighborhood neighborhood, float camera_travel, float motion_weight) {
     float reuse = validity.weight;
-    // Wind motion belongs to the hit behind a refracting interface.
-    // Across a silhouette the old surface moves independently.
-    bool wind_in_either_frame = motion.foliage || previous.foliage;
-    bool wind_changed = motion.foliage != previous.foliage;
-    bool moving_interface = optical && wind_in_either_frame;
-    if (optical && wind_changed) reuse = 0.0;
     // Streaming terrain can replace sky without moving the camera. Retain
     // edge coverage, but never carry an unbounded sun disc onto a new face.
+    bool closing_gap = motion.foliage && previous.tag == FOLIAGE_GAP_HISTORY;
     bool stable_geometry = !validity.involves_actor && !motion.liquid && !neighborhood.only_sky
-                           && motion.sky == previous.sky;
+                           && (motion.sky == previous.sky || closing_gap);
     float unclipped_weight = stable_geometry && !validity.edit_requires_clipping
                                  ? (1.0 - validity.disocclusion) / (1.0 + 0.5 * motion.travel_pixels)
                                  : 0.0;
@@ -122,7 +121,12 @@ HistoryWeights history_weights(Reprojection motion, HistorySurface previous, His
                                 * (1.0 - smoothstep(0.005, 0.025, validity.distance_error));
     }
     unclipped_weight = max(unclipped_weight, water_history_support);
-    if (moving_interface) unclipped_weight = 0.0;
+    // One phase can miss a tiny gap in all nine taps. Keep its coverage
+    // on a still leaf, including behind glass. When the background is
+    // exposed, bound the old colour to avoid a trail.
+    if (motion.foliage || previous.foliage) {
+        unclipped_weight *= motion.foliage && !motion.liquid ? 1.0 - motion_weight : 0.0;
+    }
     unclipped_weight *= 1.0 - validity.light_change;
     return HistoryWeights(reuse, unclipped_weight, water_history_support);
 }
@@ -145,13 +149,18 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     // Camera motion omits animation. Reconstruct the pixel centre even
     // at rest on a skin or its silhouette, using the current jitter.
     bool actor_in_filter = neighborhood.has_actor
-                           && (current_sample.a == ACTOR_TAG || current_sample.a == OPAQUE_TAG || motion.sky);
+                           && (current_sample.a == ACTOR_TAG || current_sample.a == OPAQUE_TAG
+                               || current_sample.a == FOLIAGE_TAG || motion.sky);
     if (actor_in_filter && !motion.actor && overlay_alpha == 0.0) history_tag = ACTOR_EDGE_HISTORY;
     // A clear texel next to a rim also inherits paint from reconstruction.
     // Retire the whole footprint when the rim moves, including that fringe.
     bool print_in_filter = neighborhood.has_print && !actor_in_filter && !motion.hand && overlay_alpha == 0.0;
     if (print_in_filter) history_tag = GLASS_PRINT_HISTORY;
-    float reconstruction = actor_in_filter || print_in_filter ? 1.0 : 0.93 * motion_weight;
+    // Reconstruct cutout boundaries at the pixel centre. Leave continuous
+    // leaf surfaces on the ordinary path to retain the texture detail.
+    if (neighborhood.foliage_edge && history_tag == SKY_HISTORY) history_tag = FOLIAGE_GAP_HISTORY;
+    bool reconstruct = actor_in_filter || print_in_filter || neighborhood.foliage_edge;
+    float reconstruction = reconstruct ? 1.0 : 0.93 * motion_weight;
     vec3 color = mix(current_sample.rgb, neighborhood.filtered_color, reconstruction);
 
     // A camera cut or a newly visible pixel has no usable previous sample.
@@ -167,6 +176,9 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
     vec3 previous_color = history.rgb;
     if (any(isnan(previous_color)) || any(isinf(previous_color))) previous_color = current_sample.rgb;
     HistorySurface previous = previous_surface(history.a);
+    // Glass and water carry the optical hit, not its neighbouring material
+    // tags. A class change also identifies a gap at a displaced sample.
+    if (motion.foliage != previous.foliage) color = neighborhood.filtered_color;
     HistoryValidity validity = assess_history(motion, previous, actor_in_filter, camera_travel, float(render_size.y));
     bool optical = motion.liquid || is_glass_tag(current_sample.a);
     if (render_clouds && isEyeInWater != 1 && !validity.involves_actor && overlay_alpha == 0.0) {
@@ -177,8 +189,7 @@ vec3 accumulate_color(ivec2 pixel, vec4 current_sample, Reprojection motion, flo
                                                 camera_travel, motion_weight, previous_color);
     }
 
-    HistoryWeights weights = history_weights(motion, previous, validity, neighborhood, optical,
-                                             camera_travel, motion_weight);
+    HistoryWeights weights = history_weights(motion, previous, validity, neighborhood, camera_travel, motion_weight);
     float history_weight = weights.reuse;
     if (print_in_filter) {
         // The image seen through the painted texel still has its own

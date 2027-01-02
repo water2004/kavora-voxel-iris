@@ -187,6 +187,7 @@ void main() {
         light.radiance = cloud.light.rgb + (1.0 - cloud.light.a) * light.radiance;
         light.scatter = mix(light.scatter, cloud.air, cloud.light.a);
     }
+    if (light.motion_tag == OPAQUE_TAG && is_foliage(material)) light.motion_tag = FOLIAGE_TAG;
     compose_forward(light);
     scatter_out = vec4(clamp(light.scatter, vec3(0.0), vec3(4096.0)), 0.0);
     composed_hdr_out = vec4(clamp(light.radiance, vec3(0.0), vec3(4096.0)), light.motion_tag);
