@@ -41,13 +41,17 @@ To fix the issue, set **Graphics API** to **Prefer Vulkan** in Video Settings an
 
 ## Credits
 
-The volumetric cloud formations are based on [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by Lovis Odin.
+The volumetric cloud formations are based on [Cloud Lab](https://github.com/lovisdotio/cloud-lab) by Lovis Odin. The cloud renderer draws on techniques from Andrew Schneider’s [Nubis³](https://www.guerrilla-games.com/read/nubis-cubed).
+
+Atmospheric multiple scattering follows the approach described in Sébastien Hillaire’s [A Scalable and Production Ready Sky and Atmosphere Rendering Technique](https://doi.org/10.1111/cgf.14050).
 
 The sky in the End was inspired by [Caustica Horizon](https://github.com/West68/Caustica-Horizon).
 
 The black hole renderer draws on Eric Bruneton’s [Real-time High-Quality Rendering of Non-Rotating Black Holes](https://arxiv.org/abs/2010.08735).
 
 The diffuse GI denoiser is based on [Spatiotemporal Variance-Guided Filtering (SVGF)](https://research.nvidia.com/labs/rtr/publication/schied2017spatiotemporal/) by Christoph Schied et al.
+
+The default tone mapper adapts Troy Sobotka’s [AgX](https://github.com/sobotka/AgX-S2O3) and uses Jed Smith’s sigmoid curve.
 
 The Milky Way and Moon textures are based on NASA’s [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/) and [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/). See [NOTICE](NOTICE) for details.
 
